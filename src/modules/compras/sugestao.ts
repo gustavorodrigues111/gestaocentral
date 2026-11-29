@@ -14,7 +14,8 @@ export type LinhaSugestao = {
   insumo: Insumo;
   contagem: number;          // qtd atual (última contagem; 0 se nunca contado)
   temContagem: boolean;      // false = insumo nunca foi contado
-  minStock: number;          // estoque mínimo cadastrado
+  minStock: number;          // estoque mínimo cadastrado (gatilho de falta)
+  idealStock: number;        // estoque ideal (alvo de reposição); 0 = usa o mínimo
   fator: number;             // múltiplo do pacote (>=1)
   minPedido: number;         // pedido mínimo por item (0 = sem)
   precoUnit?: number;
@@ -45,12 +46,16 @@ export function montarLinha(insumo: Insumo, ultimaContagem: Record<string, Conta
   const contagem = c?.qty ?? 0;
   const temContagem = !!c;
   const minStock = insumo.minStock || 0;
+  const idealStock = insumo.idealStock || 0;
   const fator = insumo.fatorCompra && insumo.fatorCompra > 0 ? insumo.fatorCompra : 1;
   const minPedido = insumo.minPedido && insumo.minPedido > 0 ? insumo.minPedido : 0;
-  const precisaPedido = minStock > 0 && contagem < minStock;
-  const necessidade = Math.max(0, minStock - contagem);
+  // Falta = abaixo do mínimo (gatilho). Se só tem ideal, falta = abaixo do ideal.
+  const precisaPedido = (minStock > 0 && contagem < minStock) || (minStock <= 0 && idealStock > 0 && contagem < idealStock);
+  // Repõe até o IDEAL (quando houver); senão até o mínimo.
+  const alvo = idealStock > 0 ? idealStock : minStock;
+  const necessidade = Math.max(0, alvo - contagem);
   return {
-    insumo, contagem, temContagem, minStock, fator, minPedido,
+    insumo, contagem, temContagem, minStock, idealStock, fator, minPedido,
     precoUnit: insumo.precoEstimado,
     precisaPedido,
     qtdSugerida: precisaPedido ? arredondarPedido(necessidade, fator, minPedido) : 0,

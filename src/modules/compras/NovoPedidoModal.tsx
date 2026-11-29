@@ -352,11 +352,13 @@ export function NovoPedidoModal({ rid, insumos, fornecedores, contagens, pedidos
 
 function Linha({ l, incluido, opaco, costuma, valor, onQtd, onToggle }: { l: LinhaSugestao; incluido: boolean; opaco?: boolean; costuma?: boolean; valor: string; onQtd: (v: string) => void; onToggle: (v: boolean) => void }) {
   const tem = l.temContagem ? l.contagem : 0;
-  const nec = Math.max(0, (l.minStock || 0) - tem);
+  const alvo = l.idealStock && l.idealStock > 0 ? l.idealStock : l.minStock;
+  const nec = Math.max(0, alvo - tem);
+  const refTxt = l.idealStock && l.idealStock > 0 ? `ideal ${l.idealStock}` : `mín ${l.minStock}`;
   const anom = !l.precisaPedido && !!costuma;   // costuma pedir, mas a contagem diz que tem
   // "Porquê" transparente da sugestão (calculadora, não IA).
   const why = l.precisaPedido
-    ? `repõe ${nec} (mín ${l.minStock} − tem ${tem})${l.fator > 1 ? `, pacote ${l.fator}` : ""}`
+    ? `repõe ${nec} (${refTxt} − tem ${tem})${l.fator > 1 ? `, pacote ${l.fator}` : ""}`
     : (l.temContagem ? "tem o suficiente" : "sem contagem");
   return (
     <div className={`grid grid-cols-[1fr_auto_auto_auto] gap-x-3 items-center px-2 py-1.5 ${opaco && !incluido && !anom ? "opacity-55" : ""}`}>

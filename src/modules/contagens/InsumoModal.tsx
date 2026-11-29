@@ -68,6 +68,7 @@ export function InsumoModal({ insumo, fornecedores, restaurantId, categoriasExis
   const [unidade, setUnidade] = useState<UnidadeMedida>(base?.unidade || "un");
   const [unidadeOutro, setUnidadeOutro] = useState(base?.unidadeOutroLabel || "");
   const [minStock, setMinStock] = useState(base?.minStock != null ? String(base.minStock) : "");
+  const [idealStock, setIdealStock] = useState(base?.idealStock != null ? String(base.idealStock) : "");
   const [minPedido, setMinPedido] = useState(base?.minPedido != null ? String(base.minPedido) : "");
   // Fornecedor por NOME (combobox) — funciona mesmo antes de o fornecedor virar
   // cadastro; é criado/casado ao salvar. Default = primário do preset/insumo.
@@ -170,6 +171,7 @@ export function InsumoModal({ insumo, fornecedores, restaurantId, categoriasExis
     try {
       const now = new Date().toISOString();
       const min = minStock.trim() ? parseFloat(minStock.replace(",", ".")) : undefined;
+      const ideal = idealStock.trim() ? parseFloat(idealStock.replace(",", ".")) : undefined;
       const minPed = minPedido.trim() ? parseFloat(minPedido.replace(",", ".")) : undefined;
       // Modo pacote: fator = qtd/pacote; unitário = preço do pacote ÷ fator.
       // Modo avulso: sem fator; preço é o unitário digitado direto.
@@ -196,6 +198,7 @@ export function InsumoModal({ insumo, fornecedores, restaurantId, categoriasExis
         unidade,
         unidadeOutroLabel: unidade === "outro" ? unidadeOutro.trim() : undefined,
         minStock: min !== undefined && !isNaN(min) ? min : undefined,
+        idealStock: ideal !== undefined && !isNaN(ideal) ? ideal : undefined,
         // aliases + fornecedores (multi-fornecedor) vêm do preset/insumo e passam direto.
         aliases: base?.aliases,
         fornecedores: base?.fornecedores,
@@ -241,6 +244,7 @@ export function InsumoModal({ insumo, fornecedores, restaurantId, categoriasExis
           <Row label="Unidade (contagem)">{unidLabel}</Row>
           {insumo.fatorCompra && insumo.fatorCompra > 1 && <Row label="Pacote de compra">{insumo.fatorCompra} un</Row>}
           <Row label="Estoque mínimo">{insumo.minStock != null ? insumo.minStock : "—"}</Row>
+          <Row label="Estoque ideal">{insumo.idealStock != null ? insumo.idealStock : "—"}</Row>
           {insumo.minPedido != null && <Row label="Pedido mínimo/item">{insumo.minPedido}</Row>}
           <Row label="Preço estimado">{insumo.precoEstimado != null ? `R$ ${insumo.precoEstimado.toFixed(2)}/un${insumo.fatorCompra && insumo.fatorCompra > 1 ? ` · pacote R$ ${(insumo.precoEstimado * insumo.fatorCompra).toFixed(2)}` : ""}` : "—"}</Row>
           <Row label="Fornecedor(es)">{fornLista.length ? fornLista.join(", ") : (fornPref || "—")}</Row>
@@ -353,17 +357,29 @@ export function InsumoModal({ insumo, fornecedores, restaurantId, categoriasExis
             />
           )}
           {!mostrarDescricaoOutro && (
-            <div>
-              <label className="text-xs font-semibold text-gray-600 dark:text-gray-400">Estoque mínimo</label>
-              <input inputMode="decimal" value={minStock} onChange={(e) => setMinStock(e.target.value.replace(/[^\d.,]/g, ""))} placeholder="0 = sem alerta" className={fieldCls} />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div>
+                <label className="text-xs font-semibold text-gray-600 dark:text-gray-400">Estoque mínimo</label>
+                <input inputMode="decimal" value={minStock} onChange={(e) => setMinStock(e.target.value.replace(/[^\d.,]/g, ""))} placeholder="0 = sem alerta" className={fieldCls} />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-gray-600 dark:text-gray-400">Estoque ideal</label>
+                <input inputMode="decimal" value={idealStock} onChange={(e) => setIdealStock(e.target.value.replace(/[^\d.,]/g, ""))} placeholder="alvo do pedido" className={fieldCls} />
+              </div>
             </div>
           )}
         </div>
 
         {mostrarDescricaoOutro && (
-          <div>
-            <label className="text-xs font-semibold text-gray-600 dark:text-gray-400">Estoque mínimo</label>
-            <input inputMode="decimal" value={minStock} onChange={(e) => setMinStock(e.target.value.replace(/[^\d.,]/g, ""))} placeholder="0 = sem alerta" className={fieldCls} />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div>
+              <label className="text-xs font-semibold text-gray-600 dark:text-gray-400">Estoque mínimo</label>
+              <input inputMode="decimal" value={minStock} onChange={(e) => setMinStock(e.target.value.replace(/[^\d.,]/g, ""))} placeholder="0 = sem alerta" className={fieldCls} />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-gray-600 dark:text-gray-400">Estoque ideal</label>
+              <input inputMode="decimal" value={idealStock} onChange={(e) => setIdealStock(e.target.value.replace(/[^\d.,]/g, ""))} placeholder="alvo do pedido" className={fieldCls} />
+            </div>
           </div>
         )}
 
