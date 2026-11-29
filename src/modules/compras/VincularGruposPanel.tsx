@@ -75,9 +75,23 @@ export function VincularGruposPanel({ rid }: { rid: string }) {
         }))
         .filter(x => x.texto.trim())
         .sort((a, b) => a.ts.localeCompare(b.ts));
-      const mensagens = msgs.slice(-500).map(x => ({ data: x.ts.slice(0, 10), autor: x.autor, texto: x.texto }));
-      if (mensagens.length === 0) { setErro(`Sem mensagens com texto no grupo de ${f.nome}.`); setAnalisando(null); return; }
+      const fsMsgs = msgs.map(x => ({ data: x.ts.slice(0, 10), autor: x.autor, texto: x.texto }));
+      const numeroId = (snap.docs.map(d => d.data() as Record<string, unknown>).find(x => x.numeroId)?.numeroId as string | undefined) || "";
       const token = await auth.currentUser?.getIdToken();
+      // Backfill automático: histórico que a Evolution já tem guardado do grupo.
+      let backMsgs: Array<{ data: string; autor: string; texto: string }> = [];
+      try {
+        const jid = (f.whatsappGrupoWaId || "").replace(/\D/g, "") + "@g.us";
+        const br = await fetch("/api/compras-backfill", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ idToken: token, instancia: numeroId, jid }) });
+        const bj = await br.json() as { mensagens?: Array<{ data: string; autor: string; texto: string }> };
+        if (Array.isArray(bj.mensagens)) backMsgs = bj.mensagens;
+      } catch { /* backfill é best-effort */ }
+      // Une capturadas + histórico, dedup (data+texto), ordena e limita.
+      const visto = new Set<string>(); const todas: Array<{ data: string; autor: string; texto: string }> = [];
+      for (const m of [...fsMsgs, ...backMsgs]) { const k = `${m.data}|${m.texto}`; if (visto.has(k)) continue; visto.add(k); todas.push(m); }
+      todas.sort((a, b) => a.data.localeCompare(b.data));
+      const mensagens = todas.slice(-800);
+      if (mensagens.length === 0) { setErro(`Sem mensagens no grupo de ${f.nome} (nem capturadas nem no histórico da Evolution).`); setAnalisando(null); return; }
       const r = await fetch("/api/compras-minerar", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ idToken: token, fornecedorNome: f.nome, mensagens }),
