@@ -3011,6 +3011,8 @@ export type Insumo = {
   restaurantId: string;
   nome: string;
   categoria?: string;                 // ex: "Bebidas", "Carnes" (texto livre)
+  area?: string;                      // equipe que conta (ex: "Bar", "Salão", "Limpeza")
+  locais?: string[];                  // locais de contagem (ex: ["Bar","Estoque"]) — somam no total
   unidade: UnidadeMedida;
   unidadeOutroLabel?: string;         // se unidade === "outro"
   minStock?: number;                  // estoque mínimo (gera alerta + sugestão)

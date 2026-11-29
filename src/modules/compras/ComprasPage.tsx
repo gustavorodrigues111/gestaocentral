@@ -10,6 +10,7 @@ import type { Contagem, Fornecedor, Insumo, Pedido, RecebimentoNota } from "../.
 import { FornecedoresTab } from "./FornecedoresTab";
 import { PedidosTab } from "./PedidosTab";
 import { NovoPedidoModal } from "./NovoPedidoModal";
+import { SeedSororocaButton } from "./seedSororoca";
 import { InsumosManager } from "../contagens/InsumosManager";
 import { PageContainer } from "../../core/ui/PageContainer";
 import { useTabPersistida } from "../../core/hooks/useTabPersistida";
@@ -174,7 +175,10 @@ export function ComprasPage() {
         />
       )}
       {tab === "produtos" && (
-        <InsumosManager rid={rid} podeConfig={podeConfig} />
+        <>
+          {podeConfig && <SeedSororocaButton rid={rid} restaurantNome={restaurant.nome} criadoPor={me?.id || ""} />}
+          <InsumosManager rid={rid} podeConfig={podeConfig} />
+        </>
       )}
       {tab === "fornecedores" && (
         <FornecedoresTab
