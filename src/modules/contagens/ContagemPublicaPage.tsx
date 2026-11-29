@@ -90,7 +90,7 @@ export function ContagemPublicaPage() {
       <p className="text-gray-500 text-sm mb-5">Escolha a categoria. Dá pra contar várias, uma de cada vez.</p>
       <div className="space-y-2.5">
         {categorias.map(c => (
-          <button key={c} onClick={() => { setCat(c); setTela("local"); }} className="w-full text-left bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-4 flex items-center gap-3 active:scale-[.99]">
+          <button key={c} onClick={() => { setCat(c); setTela("local"); }} className={`w-full text-left border rounded-2xl p-4 flex items-center gap-3 active:scale-[.99] ${catDone(c) ? "border-emerald-400 bg-emerald-50 dark:bg-emerald-900/15 dark:border-emerald-800" : "bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-800"}`}>
             <span className="w-11 h-11 rounded-xl bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-300 grid place-items-center shrink-0"><ClipboardList size={20} /></span>
             <span className="flex-1 min-w-0"><span className="block font-bold text-[16px]">{c}</span><span className="block text-xs text-gray-500">{locaisDaCat(c).length} local(is)</span></span>
             <span className={`text-xs font-semibold px-2.5 py-1 rounded-full ${catDone(c) ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300" : "bg-gray-100 text-gray-500 dark:bg-gray-800"}`}>{catDone(c) ? "✓ contado" : "contar"}</span>
@@ -108,7 +108,7 @@ export function ContagemPublicaPage() {
       <p className="text-gray-500 text-sm mb-5">Conte em cada local. O sistema soma automaticamente.</p>
       <div className="space-y-2.5">
         {locaisDaCat(cat).map(l => { const p = feitoLocal(cat, l); return (
-          <button key={l} onClick={() => { setLocal(l); setTela("contar"); }} className="w-full text-left bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-4 flex items-center gap-3 active:scale-[.99]">
+          <button key={l} onClick={() => { setLocal(l); setTela("contar"); }} className={`w-full text-left border rounded-2xl p-4 flex items-center gap-3 active:scale-[.99] ${p.done ? "border-emerald-400 bg-emerald-50 dark:bg-emerald-900/15 dark:border-emerald-800" : "bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-800"}`}>
             <span className="w-11 h-11 rounded-xl bg-gray-100 dark:bg-gray-800 text-gray-500 grid place-items-center shrink-0"><MapPin size={19} /></span>
             <span className="flex-1 min-w-0"><span className="block font-bold text-[16px]">{l}</span><span className="block text-xs text-gray-500">{p.total} produtos</span></span>
             <span className={`text-xs font-semibold px-2.5 py-1 rounded-full ${p.done ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300" : "bg-gray-100 text-gray-500 dark:bg-gray-800"}`}>{p.feitos}/{p.total}</span>
