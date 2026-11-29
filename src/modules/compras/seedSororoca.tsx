@@ -261,6 +261,8 @@ const LOCAIS_ITEM: Record<string, string[]> = {
   "iogurte fresco natural": ["Câmara fria"],
   "gema pasteurizada": ["Câmara fria"],
   "cream cheese philadelphia": ["Câmara fria"],
+  "cajuina organica": ["Bar", "Câmara fria"],
+  "suco de tomate raiola 1l": ["Bar"],
 };
 
 // Categorias (area) que NÃO passam por contagem — vão direto pro Pedido (avulso).

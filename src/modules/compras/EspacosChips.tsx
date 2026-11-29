@@ -6,13 +6,14 @@
 //  Grava insumo.locais[]. Base da contagem por espaço.
 // ════════════════════════════════════════════════════════════════════════════
 import { useEffect, useMemo, useState } from "react";
-import { MapPin, ChevronDown, ChevronRight, Search, Plus, Check, Boxes, Tag } from "lucide-react";
-import { collection, onSnapshot, query, where, updateDoc, doc, writeBatch } from "firebase/firestore";
+import { MapPin, ChevronDown, ChevronRight, Search, Plus, Check, Boxes, Tag, Trash2, TriangleAlert } from "lucide-react";
+import { collection, onSnapshot, query, where, updateDoc, doc, writeBatch, deleteDoc } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
 import type { Insumo } from "../../core/types";
 
 // Espaços padrão do Sororoca (aparecem mesmo vazios); + o que já existe + os add.
 const BASE_ESPACOS = ["Bar", "Adega", "Estoque seco", "Geladeiras de cerveja", "Congelador do bar", "Câmara fria", "Câmara congelada", "Estoque de bebidas", "Estoque de descartáveis", "Almoxarifado"];
+const BASE_AREAS = ["Bar", "Vinhos", "Cervejas", "Cozinha", "Limpeza", "Salão"];
 
 export function EspacosChipsPanel({ rid }: { rid: string }) {
   const [aberto, setAberto] = useState(false);
@@ -23,6 +24,11 @@ export function EspacosChipsPanel({ rid }: { rid: string }) {
   const [novo, setNovo] = useState("");
   const [estoqueSel, setEstoqueSel] = useState<string>("");
   const [grupoAberto, setGrupoAberto] = useState<string | null>(null);
+  const [soSemDef, setSoSemDef] = useState(false);
+
+  const areaOpts = useMemo(() => [...new Set([...BASE_AREAS, ...insumos.map(i => i.area).filter((a): a is string => !!a)])].sort((a, b) => a.localeCompare(b, "pt-BR")), [insumos]);
+  async function setArea(i: Insumo, area: string) { try { await updateDoc(doc(db, "insumos", i.id), { area }); } catch { /* snapshot */ } }
+  async function excluir(i: Insumo) { if (!confirm(`Excluir "${i.nome}" do catálogo? Não dá pra desfazer.`)) return; try { await deleteDoc(doc(db, "insumos", i.id)); } catch { /* ignora */ } }
 
   useEffect(() => {
     if (!rid) return;
@@ -40,8 +46,11 @@ export function EspacosChipsPanel({ rid }: { rid: string }) {
 
   const filtrados = useMemo(() => {
     const q = busca.trim().toLowerCase();
-    return q ? insumos.filter(i => i.nome.toLowerCase().includes(q) || grupoDe(i).toLowerCase().includes(q)) : insumos;
-  }, [insumos, busca]);
+    let arr = insumos;
+    if (soSemDef) arr = arr.filter(i => !i.area || !(i.locais && i.locais.length));
+    if (q) arr = arr.filter(i => i.nome.toLowerCase().includes(q) || grupoDe(i).toLowerCase().includes(q));
+    return arr;
+  }, [insumos, busca, soSemDef]);
 
   const grupos = useMemo(() => {
     const m: Record<string, Insumo[]> = {};
@@ -106,6 +115,10 @@ export function EspacosChipsPanel({ rid }: { rid: string }) {
               placeholder="+ novo espaço" className="flex-1 px-2.5 py-2 text-sm rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 dark:text-gray-100" />
             <button type="button" onClick={addEspaco} className="rounded-lg border border-indigo-300 dark:border-indigo-700 text-indigo-600 dark:text-indigo-300 px-2 py-2 hover:bg-indigo-50 dark:hover:bg-indigo-900/20"><Plus size={15} /></button>
           </div>
+          <label className="flex items-center gap-2 text-xs text-gray-600 dark:text-gray-300 cursor-pointer">
+            <input type="checkbox" checked={soSemDef} onChange={e => setSoSemDef(e.target.checked)} className="accent-amber-600" />
+            <TriangleAlert size={13} className="text-amber-500 shrink-0" /> Mostrar só os sem categoria/espaço <span className="text-gray-400">(produtos soltos/duplicados)</span>
+          </label>
 
           {view === "estoque" ? (
             <>
@@ -183,8 +196,15 @@ export function EspacosChipsPanel({ rid }: { rid: string }) {
                       {open && (
                         <div className="pl-5 pb-2 space-y-2">
                           {items.map(i => (
-                            <div key={i.id} className="flex flex-col gap-1">
-                              <div className="text-[13px] text-gray-800 dark:text-gray-100">{i.nome}{!(i.locais && i.locais.length) && <span className="ml-1.5 text-[10px] text-amber-600 dark:text-amber-400">sem espaço</span>}</div>
+                            <div key={i.id} className="flex flex-col gap-1 border-b border-gray-50 dark:border-gray-800/40 pb-2">
+                              <div className="flex items-center gap-2">
+                                <span className="flex-1 min-w-0 text-[13px] text-gray-800 dark:text-gray-100 truncate">{i.nome}{(!i.area || !(i.locais && i.locais.length)) && <span className="ml-1.5 text-[10px] text-amber-600 dark:text-amber-400">{!i.area ? "sem categoria" : "sem espaço"}</span>}</span>
+                                <select value={i.area || ""} onChange={e => void setArea(i, e.target.value)} className="h-7 text-[11px] px-1.5 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 shrink-0">
+                                  <option value="">categoria…</option>
+                                  {areaOpts.map(a => <option key={a} value={a}>{a}</option>)}
+                                </select>
+                                <button type="button" onClick={() => void excluir(i)} title="Excluir produto (duplicado/solto)" className="text-gray-300 hover:text-rose-500 p-1 shrink-0"><Trash2 size={13} /></button>
+                              </div>
                               <div className="flex flex-wrap gap-1">
                                 {espacos.map(esp => {
                                   const on = (i.locais || []).includes(esp);
