@@ -616,7 +616,7 @@ export function InsumosManager({ rid, podeConfig }: { rid: string; podeConfig: b
                     return (
                       <tr key={i.id} onClick={() => { if (!editandoMin) setEditing(i); }} className={`border-b border-gray-50 dark:border-gray-800/40 ${editandoMin ? "" : "cursor-pointer hover:bg-indigo-50/40 dark:hover:bg-indigo-900/10"} ${!i.ativo ? "opacity-50" : ""}`}>
                         <td className="px-3 py-1.5">
-                          <span className="font-medium text-gray-900 dark:text-gray-100">{i.nome}</span>
+                          <span className={`font-medium ${(i.nome || "").trim() ? "text-gray-900 dark:text-gray-100" : "text-amber-600 dark:text-amber-400"}`}>{(i.nome || "").trim() || "⚠ sem nome — toque pra renomear"}</span>
                           {i.fatorCompra && i.fatorCompra > 1 && <span className="ml-1.5 text-[10px] text-gray-400">pct {i.fatorCompra}</span>}
                           {!i.ativo && <span className="ml-1.5 text-[10px] uppercase text-gray-400">inativo</span>}
                           {agrupamento === "fornecedor" && i.categoria && <span className="ml-1.5 text-[10px] text-gray-400">· {i.categoria}</span>}

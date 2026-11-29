@@ -376,7 +376,7 @@ function Linha({ l, incluido, opaco, costuma, valor, onQtd, onToggle }: { l: Lin
       <div className="flex items-center gap-2 min-w-0">
         <input type="checkbox" checked={incluido} onChange={e => onToggle(e.target.checked)} className="shrink-0 w-4 h-4 accent-indigo-600" />
         <div className="min-w-0">
-          <div className="font-medium text-sm text-gray-900 dark:text-gray-100 truncate">{l.insumo.nome}</div>
+          <div className={`font-medium text-sm truncate ${(l.insumo.nome || "").trim() ? "text-gray-900 dark:text-gray-100" : "text-amber-600 dark:text-amber-400"}`}>{(l.insumo.nome || "").trim() || "⚠ produto sem nome"}</div>
           {anom
             ? <div className="text-[10px] text-amber-600 dark:text-amber-400 font-medium inline-flex items-center gap-1"><TriangleAlert size={10} /> costuma pedir, mas tem de sobra</div>
             : <div className="text-[10px] text-gray-400">{why}{l.minPedido > 0 && <> · mín/item {l.minPedido}</>}{l.precoUnit != null && <> · {fmtR$(l.precoUnit)}/{undLabel(l.insumo)}</>}</div>}
