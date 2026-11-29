@@ -3039,7 +3039,7 @@ export type Insumo = {
 // checklist). Só ao FINALIZAR vira uma leva de docs em `contagens` e a sessão some.
 // Doc id determinístico = `${restaurantId}_${data}_${turno||"_"}` (1 sessão viva por
 // data+turno — quem abrir a mesma data/turno entra na mesma contagem).
-export type ContagemSessaoValor = { qty: number; obs?: string; porId?: string; porNome?: string; em?: string };
+export type ContagemSessaoValor = { qty: number; porLocal?: { [local: string]: number }; obs?: string; porId?: string; porNome?: string; em?: string };
 // Ciclo de vida: em_andamento (ao vivo, colaborativa) → realizada (finalizada) →
 // editada (corrigida depois, com permissão) → pedido (virou pedido: TRAVADA, só o
 // pedido edita). cancelada = abortada (guardada pra retomar). A sessão ao vivo tem
@@ -3077,6 +3077,7 @@ export type Contagem = {
   insumoNomeSnapshot: string;         // pra preservar histórico
   unidadeSnapshot: UnidadeMedida;
   qty: number;
+  porLocal?: { [local: string]: number };  // quebra por local (Bar/Estoque…); qty = soma
   data: string;                       // YYYY-MM-DD
   observacao?: string;
   registradoEm: string;
