@@ -25,25 +25,25 @@ type Grupo = { fornecedor: string; area: string; locais: string[]; itens: string
 
 export const SEED_SOROROCA: Grupo[] = [
   // ─────────── VINHOS (Equipe Salão) · Adega + Estoque de bebidas ───────────
-  { fornecedor: "JfcTradbras Sakê", area: "Salão", locais: ["Adega", "Estoque de bebidas"], itens: [
+  { fornecedor: "JfcTradbras Sakê", area: "Vinhos", locais: ["Adega", "Estoque de bebidas"], itens: [
     "Sake Hakushika Josen Kuromatsu Suave 720ml", "Sake Hakushika Namachozo 300ml" ] },
-  { fornecedor: "Mega Sakê", area: "Salão", locais: ["Adega", "Estoque de bebidas"], itens: [
+  { fornecedor: "Mega Sakê", area: "Vinhos", locais: ["Adega", "Estoque de bebidas"], itens: [
     "Sake Niida Shizenshu Kan Atsurae Kimoto Junmai" ] },
-  { fornecedor: "Vinhos Berkeman", area: "Salão", locais: ["Adega", "Estoque de bebidas"], itens: [
+  { fornecedor: "Vinhos Berkeman", area: "Vinhos", locais: ["Adega", "Estoque de bebidas"], itens: [
     "Matias Riccitelli, Kung Fu Pet Nat" ] },
-  { fornecedor: "Vinhos Diasa", area: "Salão", locais: ["Adega", "Estoque de bebidas"], itens: [
+  { fornecedor: "Vinhos Diasa", area: "Vinhos", locais: ["Adega", "Estoque de bebidas"], itens: [
     "Viña Alta, Esencial Naranjo" ] },
-  { fornecedor: "Vinhos Grapy", area: "Salão", locais: ["Adega", "Estoque de bebidas"], itens: [
+  { fornecedor: "Vinhos Grapy", area: "Vinhos", locais: ["Adega", "Estoque de bebidas"], itens: [
     "Castelo D'Alba Branco, Rui Roboredo Madeira", "Les Gallinetes Tinto, Joseph Foraster", "Brisat del Coster" ] },
-  { fornecedor: "Vinhos Tanyno", area: "Salão", locais: ["Adega", "Estoque de bebidas"], itens: [
+  { fornecedor: "Vinhos Tanyno", area: "Vinhos", locais: ["Adega", "Estoque de bebidas"], itens: [
     "Calcarius Chablis" ] },
-  { fornecedor: "Vinhos VM", area: "Salão", locais: ["Adega", "Estoque de bebidas"], itens: [
+  { fornecedor: "Vinhos VM", area: "Vinhos", locais: ["Adega", "Estoque de bebidas"], itens: [
     "Arniston Bay", "Henri Kieffer & Fils, Riesling", "Naudin Doudet Chardonnay", "Rocamadre Criolla Blanca", "Krontiras Cosmic Laranja" ] },
-  { fornecedor: "Vinhos World Wine", area: "Salão", locais: ["Adega", "Estoque de bebidas"], itens: [
+  { fornecedor: "Vinhos World Wine", area: "Vinhos", locais: ["Adega", "Estoque de bebidas"], itens: [
     "Gerard Berthrand, Papilou" ] },
-  { fornecedor: "Vinhos Maximo Boschi", area: "Salão", locais: ["Adega", "Estoque de bebidas"], itens: [
+  { fornecedor: "Vinhos Maximo Boschi", area: "Vinhos", locais: ["Adega", "Estoque de bebidas"], itens: [
     "Vezzi Brut" ] },
-  { fornecedor: "Vinhos Zahil", area: "Salão", locais: ["Adega", "Estoque de bebidas"], itens: [
+  { fornecedor: "Vinhos Zahil", area: "Vinhos", locais: ["Adega", "Estoque de bebidas"], itens: [
     "La Guita Manzanilla", "Rutini Cepa Tradicional Semillon", "Quinta de Azevedo, Loureiro e Alvarinho",
     "Abbotts e Delaunay, Grenach Blanc", "The Stump Jump Riesling", "Domaine la Haute Fevrie",
     "Quinta de Azevedo, Escolha Loureiro", "Lagar de Cervera, Albariño", "Garage Wine Co., Old Wine Pale Rose",
@@ -66,7 +66,7 @@ export const SEED_SOROROCA: Grupo[] = [
     "Tequila El Jimador branca 750ml - UND", "Vodka absolut 1L - UND", "Vodka Smirnoff 998ml - UND",
     "Whisky Dewar's - UND", "Whisky Glenlivet - UND", "Whisky Jack Daniel`s 1L - UND", "Whisky Jim Beam - UND",
     "Whisky Maker's Mark - UND", "Whisky Old Parr - UND" ] },
-  { fornecedor: "Heineken", area: "Bar", locais: ["Bar", "Geladeiras de cerveja"], itens: [
+  { fornecedor: "Heineken", area: "Cervejas", locais: ["Geladeiras de cerveja", "Estoque de bebidas"], itens: [
     "Agua com gas Mamba - UND", "Agua sem gas Mamba / Sao Lourenco - UND", "Agua tonica Vys - UND",
     "Agua tonica Vys zero - UND", "Baer mate - UND", "Heineken Long Neck - UND", "Heineken Zero Long Neck - UND",
     "Heineken Ultra Long Neck - UND", "Lagunitas IPA - UND", "Praya Classica - UND", "Praya Lager sem Gluten - UND" ] },
