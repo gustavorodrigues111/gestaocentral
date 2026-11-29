@@ -12,7 +12,7 @@ import { LancarContagensTab } from "./LancarContagensTab";
 import { PainelContagensTab } from "./PainelContagensTab";
 import { HistoricoContagensTab } from "./HistoricoContagensTab";
 import { InsumosManager } from "./InsumosManager";
-import { LinkContagemPanel } from "./LinkContagemPanel";
+import { LinkContagemBotao } from "./LinkContagemBotao";
 import { ConferenciaDashboard } from "./ConferenciaDashboard";
 import { PageContainer } from "../../core/ui/PageContainer";
 
@@ -135,6 +135,7 @@ export function ContagensPage() {
       {tab === "contagens" && (
         <div className="space-y-4">
           {/* Iniciar / continuar contagem — largura completa */}
+          <LinkContagemBotao rid={rid} slug={restaurant?.subdomain || restaurant?.shortCode || rid} podeConfig={podeConfig} />
           {podeContar && (
             <button type="button" onClick={() => setContando(true)}
               className={`w-full inline-flex items-center justify-center gap-2 rounded-xl py-3.5 text-sm font-semibold text-white transition-colors ${nVivas > 0 ? "bg-emerald-600 hover:bg-emerald-700" : "bg-indigo-600 hover:bg-indigo-700"}`}>
@@ -153,12 +154,7 @@ export function ContagensPage() {
         </div>
       )}
       {tab === "conferencia" && <ConferenciaDashboard rid={rid} podeEditar={podeConferir} ocultarAreas={[...pedidoDireto]} />}
-      {tab === "config" && (
-        <>
-          {podeConfig && <LinkContagemPanel rid={rid} slug={restaurant?.subdomain || restaurant?.shortCode || rid} />}
-          <InsumosManager rid={rid} podeConfig={podeConfig} />
-        </>
-      )}
+      {tab === "config" && <InsumosManager rid={rid} podeConfig={podeConfig} />}
     </PageContainer>
   );
 }

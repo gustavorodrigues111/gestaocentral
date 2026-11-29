@@ -21,7 +21,6 @@ export function ContagemPublicaPage() {
   const [tela, setTela] = useState<"nome" | "cat" | "local" | "contar" | "mais" | "obrigado">("nome");
   const [cat, setCat] = useState<string | null>(null);
   const [local, setLocal] = useState<string | null>(null);
-  const [idx, setIdx] = useState(0);
   const [counts, setCounts] = useState<Record<string, string>>({});   // `${id}|${local}` → string
   const [enviando, setEnviando] = useState(false);
 
@@ -55,6 +54,13 @@ export function ContagemPublicaPage() {
       await fetch("/api/contagem-publica", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token, acao: "lancar", nome: nome.trim(), itens: payload.map(p => ({ insumoId: p.insumoId, local: p.local, qty: Number(String(p.qty).replace(",", ".")) })) }) });
     } catch { /* o resumo final tenta de novo */ }
     finally { setEnviando(false); }
+  }
+
+  // Salva UM item na hora (ao vivo) — pra aparecer na Conferência conforme conta.
+  async function lancarUm(insumoId: string, local: string, valueStr: string) {
+    const qty = Number(String(valueStr).replace(",", "."));
+    if (valueStr.trim() === "" || isNaN(qty)) return;
+    try { await fetch("/api/contagem-publica", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token, acao: "lancar", nome: nome.trim(), itens: [{ insumoId, local, qty }] }) }); } catch { /* o Concluir reenvia */ }
   }
 
   const btn = "w-full rounded-xl py-3.5 text-[15px] font-bold transition active:scale-[.98]";
@@ -102,7 +108,7 @@ export function ContagemPublicaPage() {
       <p className="text-gray-500 text-sm mb-5">Conte em cada local. O sistema soma automaticamente.</p>
       <div className="space-y-2.5">
         {locaisDaCat(cat).map(l => { const p = feitoLocal(cat, l); return (
-          <button key={l} onClick={() => { setLocal(l); setIdx(0); setTela("contar"); }} className="w-full text-left bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-4 flex items-center gap-3 active:scale-[.99]">
+          <button key={l} onClick={() => { setLocal(l); setTela("contar"); }} className="w-full text-left bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-4 flex items-center gap-3 active:scale-[.99]">
             <span className="w-11 h-11 rounded-xl bg-gray-100 dark:bg-gray-800 text-gray-500 grid place-items-center shrink-0"><MapPin size={19} /></span>
             <span className="flex-1 min-w-0"><span className="block font-bold text-[16px]">{l}</span><span className="block text-xs text-gray-500">{p.total} produtos</span></span>
             <span className={`text-xs font-semibold px-2.5 py-1 rounded-full ${p.done ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300" : "bg-gray-100 text-gray-500 dark:bg-gray-800"}`}>{p.feitos}/{p.total}</span>
@@ -113,34 +119,42 @@ export function ContagemPublicaPage() {
     </Tela>
   );
 
-  // CONTAR item por item
+  // CONTAR — LISTA do estoque (todos os produtos visíveis, salva ao vivo)
   if (tela === "contar" && cat && local) {
-    const its = itensDo(cat, local); if (!its.length) return null; const it = its[Math.min(idx, its.length - 1)];
-    const k = key(it.id, local); const v = counts[k] ?? "";
-    const outros = locaisDoItem(it).filter(x => x !== local);
-    const und = it.unidade === "outro" ? (it.unidadeOutroLabel || "un") : it.unidade;
-    const setV = (val: string) => setCounts(s => ({ ...s, [k]: val }));
-    const bump = (d: number) => { const n = Math.max(0, (parseFloat(v) || 0) + d); setV(String(n)); };
-    const proximo = async () => { if (idx < its.length - 1) setIdx(idx + 1); else { await enviarLocal(cat, local); setTela("local"); } };
+    const its = itensDo(cat, local);
+    const feitos = its.filter(i => { const v = counts[key(i.id, local)]; return v != null && v !== ""; }).length;
     return (
       <Tela sub={`${cat} · ${local}`} onBack={() => setTela("local")}>
-        <div className="h-1.5 bg-gray-100 dark:bg-gray-800 rounded-full overflow-hidden mb-6"><div className="h-full bg-indigo-600" style={{ width: `${Math.round(idx / its.length * 100)}%` }} /></div>
-        <div className="text-center">
-          <div className="text-[11px] uppercase tracking-wider text-gray-400 font-semibold">{idx + 1} de {its.length}</div>
-          <div className="text-[27px] font-bold tracking-tight mt-1.5">{it.nome}</div>
-          {outros.length > 0 ? <div className="text-[13px] text-indigo-500 mt-1 mb-6">também fica em: {outros.join(", ")}</div> : <div className="h-6" />}
-          <div className="flex items-center justify-center gap-3.5">
-            <button onClick={() => bump(-1)} className="w-14 h-14 rounded-2xl border border-gray-300 dark:border-gray-700 text-gray-500 text-2xl grid place-items-center active:scale-95">−</button>
-            <input type="number" inputMode="decimal" value={v} placeholder="0" onChange={e => setV(e.target.value)}
-              className="w-24 h-16 text-center text-3xl font-bold rounded-2xl border-2 border-indigo-500 bg-indigo-50 dark:bg-indigo-900/20 text-indigo-700 dark:text-indigo-300 tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none" />
-            <button onClick={() => bump(1)} className="w-14 h-14 rounded-2xl border border-indigo-500 text-indigo-600 text-2xl grid place-items-center active:scale-95">+</button>
-          </div>
-          <div className="text-[13px] text-gray-400 mt-2 mb-6">em {und}</div>
-          <div className="flex gap-2.5">
-            {idx > 0 && <button className={btnS} onClick={() => setIdx(idx - 1)}>‹ Anterior</button>}
-            <button className={btnP} disabled={enviando} onClick={() => void proximo()}>{idx < its.length - 1 ? "Próximo ›" : (enviando ? "Salvando…" : "Concluir local ✓")}</button>
-          </div>
+        <div className="text-[11px] uppercase tracking-wider text-gray-400 font-bold mb-1">{local} · {feitos}/{its.length}</div>
+        <h2 className="text-xl font-bold tracking-tight mb-1">Conte este estoque</h2>
+        <p className="text-gray-500 text-sm mb-4">Salva sozinho a cada item. Produto que fica em outro estoque soma depois.</p>
+        <div className="space-y-2 mb-4">
+          {its.map(it => {
+            const k = key(it.id, local); const v = counts[k] ?? "";
+            const outros = locaisDoItem(it).filter(x => x !== local);
+            const und = it.unidade === "outro" ? (it.unidadeOutroLabel || "un") : it.unidade;
+            const setV = (val: string) => setCounts(s => ({ ...s, [k]: val }));
+            const commit = (val: string) => { setV(val); void lancarUm(it.id, local, val); };
+            const bump = (d: number) => commit(String(Math.max(0, (parseFloat(v) || 0) + d)));
+            const feito = v !== "";
+            return (
+              <div key={it.id} className={`rounded-2xl border p-3 flex items-center gap-3 bg-white dark:bg-gray-900 ${feito ? "border-emerald-300 dark:border-emerald-800" : "border-gray-200 dark:border-gray-800"}`}>
+                <div className="flex-1 min-w-0">
+                  <div className="font-semibold text-[15px] truncate">{it.nome}</div>
+                  <div className="text-[11px] text-gray-500 mt-0.5 flex gap-2 flex-wrap"><span>{und}</span>{outros.length > 0 && <span className="text-indigo-500">tbm: {outros.join(", ")}</span>}</div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button onClick={() => bump(-1)} className="w-10 h-10 rounded-xl border border-gray-300 dark:border-gray-700 text-gray-500 text-xl grid place-items-center active:scale-95">−</button>
+                  <input type="number" inputMode="decimal" value={v} placeholder="0" onChange={e => setV(e.target.value)} onBlur={e => void lancarUm(it.id, local, e.target.value)}
+                    className={`w-14 h-10 text-center text-base font-bold rounded-xl border tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none ${feito ? "border-emerald-400 bg-emerald-50 dark:bg-emerald-900/10 text-emerald-700 dark:text-emerald-300" : "border-gray-300 dark:border-gray-700"}`} />
+                  <button onClick={() => bump(1)} className="w-10 h-10 rounded-xl border border-indigo-400 text-indigo-600 text-xl grid place-items-center active:scale-95">+</button>
+                </div>
+              </div>
+            );
+          })}
+          {its.length === 0 && <div className="text-sm text-gray-400 py-6 text-center">Nenhum produto neste estoque.</div>}
         </div>
+        <button className={btnP} disabled={enviando} onClick={() => { void enviarLocal(cat, local); setTela("local"); }}>{enviando ? "Salvando…" : `Concluir ${local} ✓`}</button>
       </Tela>
     );
   }

@@ -183,9 +183,9 @@ export function ComprasPage() {
       )}
       {tab === "produtos" && (
         <>
-          {podeConfigProd && insumos.length === 0 && <SeedSororocaButton rid={rid} restaurantNome={restaurant.nome} criadoPor={me?.id || ""} />}
           {podeConfigProd && <EspacosChipsPanel rid={rid} />}
           <InsumosManager rid={rid} podeConfig={podeConfigProd} />
+          {podeConfigProd && <div className="mt-6 pt-4 border-t border-gray-200 dark:border-gray-800"><SeedSororocaButton rid={rid} restaurantNome={restaurant.nome} criadoPor={me?.id || ""} /></div>}
         </>
       )}
       {tab === "fornecedores" && (

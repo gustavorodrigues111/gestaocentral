@@ -78,7 +78,7 @@ export function ConferenciaDashboard({ rid, podeEditar, ocultarAreas = [] }: { r
     } catch { /* snapshot reflete */ } finally { setSaving(false); }
   }
 
-  if (!sessao || nContados === 0) {
+  if (!sessao) {
     return (
       <div className="rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-8 text-center">
         <div className="flex justify-center mb-3 text-gray-400"><ClipboardCheck size={36} /></div>

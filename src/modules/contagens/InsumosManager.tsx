@@ -23,6 +23,10 @@ import { SugeridosTabela, type EdicaoGrupo } from "./SugeridosTabela";
 
 type IaInfo = { nomeLimpo?: string; qtdPorPacote?: number; categoria?: string; unidade?: UnidadeMedida; grupo?: string; matchInsumoId?: string | null };
 
+// Desligado: a sugestão de "produtos novos vistos nas notas" (IA) confundia o
+// cadastro. Mantido o código, mas fora da tela. Religar = true.
+const MOSTRAR_SUGERIDOS = false;
+
 export function InsumosManager({ rid, podeConfig }: { rid: string; podeConfig: boolean }) {
   const { pessoa: me } = useAuth();
 
@@ -465,7 +469,7 @@ export function InsumosManager({ rid, podeConfig }: { rid: string; podeConfig: b
       )}
 
       {/* Sugeridos do recebimento */}
-      {podeConfig && sugestoesNovas.length > 0 && (
+      {MOSTRAR_SUGERIDOS && podeConfig && sugestoesNovas.length > 0 && (
         <div className="rounded-xl border border-dashed border-gray-200 dark:border-gray-800 bg-gray-50/70 dark:bg-gray-900/40 overflow-hidden">
           <button type="button" onClick={() => setSugestoesAbertas(v => !v)} className="w-full flex items-center gap-2 px-3 py-2 text-left">
             <Sparkles size={14} className="text-gray-400 shrink-0" />
