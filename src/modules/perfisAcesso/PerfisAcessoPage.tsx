@@ -2,7 +2,7 @@
 // Lista perfis (built-in + custom) + editor inline com UI subtrativa.
 
 import { useEffect, useMemo, useState } from "react";
-import { Check, Lock, TriangleAlert, MapPin, Trash2, Link as LinkIcon, BookOpen } from "lucide-react";
+import { Check, Lock, TriangleAlert, MapPin, Trash2, Link as LinkIcon, BookOpen, Users } from "lucide-react";
 import { collection, doc, onSnapshot, setDoc, updateDoc } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
 import { sanitizeForFirestore } from "../../core/firebase/sanitize";
@@ -118,6 +118,7 @@ export function PerfisAcessoPage() {
       <ListaPerfis
         perfis={perfis}
         restaurantes={restaurants}
+        pessoas={pessoas}
         onEditar={(id) => setEditing(id)}
         onDuplicar={duplicarPerfil}
       />
@@ -127,14 +128,21 @@ export function PerfisAcessoPage() {
 
 // ─── LISTA ──────────────────────────────────────────────────────────────
 
-function ListaPerfis({ perfis, restaurantes, onEditar, onDuplicar }: {
+function ListaPerfis({ perfis, restaurantes, pessoas, onEditar, onDuplicar }: {
   perfis: AccessProfile[];
   restaurantes: { id: string; nome: string }[];
+  pessoas: Pessoa[];
   onEditar: (id: string) => void;
   onDuplicar: (p: AccessProfile) => void;
 }) {
   const nomeRestaurante = (rid: string | null) => rid === null ? "Global" : (restaurantes.find(r => r.id === rid)?.nome || rid);
   const ordenados = [...perfis].sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+
+  // Pessoas vinculadas a cada perfil (em qualquer restaurante). O id do perfil é
+  // único, então basta achar quem tem esse id em algum profileIds[rid].
+  const vinculadasDe = (perfilId: string) =>
+    pessoas.filter(p => Object.values(p.profileIds || {}).includes(perfilId))
+           .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
 
   return ordenados.length === 0 ? (
     <div className="rounded-lg border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-6 text-center text-sm text-gray-500 dark:text-gray-400">
@@ -148,6 +156,8 @@ function ListaPerfis({ perfis, restaurantes, onEditar, onDuplicar }: {
           perfil={p}
           tipoLabel={p.builtin ? "base do sistema" : ""}
           escopo={nomeRestaurante(p.restaurantId)}
+          vinculadas={vinculadasDe(p.id)}
+          restaurantes={restaurantes}
           onEditar={() => onEditar(p.id)}
           onDuplicar={() => onDuplicar(p)}
         />
@@ -156,46 +166,81 @@ function ListaPerfis({ perfis, restaurantes, onEditar, onDuplicar }: {
   );
 }
 
-function CardPerfil({ perfil, tipoLabel, escopo, onEditar, onDuplicar }: {
+function CardPerfil({ perfil, tipoLabel, escopo, vinculadas, restaurantes, onEditar, onDuplicar }: {
   perfil: AccessProfile;
   tipoLabel: string;
   escopo: string;
+  vinculadas: Pessoa[];
+  restaurantes: { id: string; nome: string }[];
   onEditar: () => void;
   onDuplicar: () => void;
 }) {
+  const [verPessoas, setVerPessoas] = useState(false);
   const totalAcoes = Object.values(perfil.permissions).reduce(
     (sum, modulo) => sum + Object.values(modulo).filter(v => v === true).length,
     0
   );
+  // Pra perfil global, mostra em qual(is) restaurante(s) cada pessoa tem o perfil.
+  const contextoRest = (p: Pessoa) => {
+    if (perfil.restaurantId) return "";
+    const rids = Object.entries(p.profileIds || {}).filter(([, pid]) => pid === perfil.id).map(([rid]) => rid);
+    return rids.map(rid => restaurantes.find(r => r.id === rid)?.nome || rid).join(", ");
+  };
+  const n = vinculadas.length;
+
   return (
-    <div className="px-3 py-2.5 flex items-center justify-between gap-3 hover:bg-gray-50 dark:hover:bg-gray-800/50">
-      <div className="min-w-0 flex-1">
-        <div className="font-medium text-sm">{perfil.nome}</div>
-        {perfil.descricao && (
-          <div className="text-xs text-gray-500 dark:text-gray-400 mt-0.5 line-clamp-2">{perfil.descricao}</div>
-        )}
-        <div className="text-[11px] text-gray-400 mt-1 flex gap-2 flex-wrap">
-          {tipoLabel && <><span className="text-indigo-500/80 dark:text-indigo-400/80 inline-flex items-center gap-1"><Lock size={11} /> {tipoLabel}</span><span>·</span></>}
-          <span className="inline-flex items-center gap-1"><MapPin size={11} /> {escopo}</span>
-          <span>·</span>
-          <span>{totalAcoes} ações habilitadas</span>
+    <div className="px-3 py-2.5 hover:bg-gray-50 dark:hover:bg-gray-800/50">
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <div className="font-medium text-sm">{perfil.nome}</div>
+          {perfil.descricao && (
+            <div className="text-xs text-gray-500 dark:text-gray-400 mt-0.5 line-clamp-2">{perfil.descricao}</div>
+          )}
+          <div className="text-[11px] text-gray-400 mt-1 flex gap-2 flex-wrap items-center">
+            {tipoLabel && <><span className="text-indigo-500/80 dark:text-indigo-400/80 inline-flex items-center gap-1"><Lock size={11} /> {tipoLabel}</span><span>·</span></>}
+            <span className="inline-flex items-center gap-1"><MapPin size={11} /> {escopo}</span>
+            <span>·</span>
+            <span>{totalAcoes} ações habilitadas</span>
+            <span>·</span>
+            {/* Quem está neste perfil — clicável pra expandir os nomes */}
+            <button
+              type="button"
+              onClick={() => n > 0 && setVerPessoas(v => !v)}
+              className={`inline-flex items-center gap-1 ${n > 0 ? "text-indigo-600 dark:text-indigo-400 hover:underline" : "text-gray-400 cursor-default"}`}
+              title={n > 0 ? "Ver quem está neste perfil" : "Ninguém neste perfil"}
+            >
+              <Users size={11} /> {n} {n === 1 ? "pessoa" : "pessoas"}{n > 0 && <span className="text-gray-400">{verPessoas ? " ▾" : " ▸"}</span>}
+            </button>
+          </div>
+        </div>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            onClick={onDuplicar}
+            title="Criar um novo perfil a partir de uma cópia deste"
+            className="text-xs px-3 py-1.5 rounded-md bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors"
+          >
+            Duplicar
+          </button>
+          <button
+            onClick={onEditar}
+            className="text-xs px-3 py-1.5 rounded-md bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors"
+          >
+            Editar
+          </button>
         </div>
       </div>
-      <div className="flex items-center gap-1.5 shrink-0">
-        <button
-          onClick={onDuplicar}
-          title="Criar um novo perfil a partir de uma cópia deste"
-          className="text-xs px-3 py-1.5 rounded-md bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors"
-        >
-          Duplicar
-        </button>
-        <button
-          onClick={onEditar}
-          className="text-xs px-3 py-1.5 rounded-md bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors"
-        >
-          Editar
-        </button>
-      </div>
+      {verPessoas && n > 0 && (
+        <div className="mt-2 ml-0.5 flex flex-wrap gap-1.5">
+          {vinculadas.map(p => {
+            const ctx = contextoRest(p);
+            return (
+              <span key={p.id} className="inline-flex items-center gap-1 text-[11px] bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-200 rounded-full px-2.5 py-1">
+                {p.nome}{ctx && <span className="text-gray-400">· {ctx}</span>}
+              </span>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
