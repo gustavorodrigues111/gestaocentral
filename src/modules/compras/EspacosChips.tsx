@@ -6,7 +6,7 @@
 //  Grava insumo.locais[]. Base da contagem por espaço.
 // ════════════════════════════════════════════════════════════════════════════
 import { useEffect, useMemo, useState } from "react";
-import { MapPin, ChevronDown, ChevronRight, Search, Plus, Check, Boxes, Tag, Trash2, TriangleAlert, Pencil } from "lucide-react";
+import { MapPin, ChevronDown, ChevronRight, Search, Plus, Check, Boxes, Tag, Trash2, TriangleAlert, Pencil, LayoutGrid } from "lucide-react";
 import { collection, onSnapshot, query, where, updateDoc, doc, writeBatch, deleteDoc, setDoc } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
 import { sanitizeForFirestore } from "../../core/firebase/sanitize";
@@ -18,7 +18,8 @@ const BASE_AREAS = ["Bar", "Vinhos", "Cervejas", "Cozinha", "Limpeza", "Salão"]
 
 export function EspacosChipsPanel({ rid }: { rid: string }) {
   const [aberto, setAberto] = useState(false);
-  const [view, setView] = useState<"estoque" | "produto">("estoque");
+  const [view, setView] = useState<"estoque" | "produto" | "categoria">("estoque");
+  const [catSel, setCatSel] = useState<string>("");
   const [insumos, setInsumos] = useState<Insumo[]>([]);
   const [busca, setBusca] = useState("");
   const [espacosExtras, setEspacosExtras] = useState<string[]>([]);   // espaços criados à mão (persistidos)
@@ -80,6 +81,31 @@ export function EspacosChipsPanel({ rid }: { rid: string }) {
 
   const naoDefinidos = useMemo(() => insumos.filter(i => !(i.locais && i.locais.length)).length, [insumos]);
   const noEstoque = (sel: string) => insumos.filter(i => (i.locais || []).includes(sel)).length;
+
+  // ── Por categoria: quais locais cada categoria usa (vincular/desvincular em lote) ──
+  const categoriasList = useMemo(() => {
+    const set = new Set<string>(BASE_AREAS);
+    let temSem = false;
+    for (const i of insumos) { if (i.area) set.add(i.area); else temSem = true; }
+    const arr = [...set].sort((a, b) => a.localeCompare(b, "pt-BR"));
+    return temSem ? [...arr, "(sem categoria)"] : arr;
+  }, [insumos]);
+  const produtosDaCat = (cat: string) => insumos.filter(i => (i.area || "(sem categoria)") === cat);
+  const countCatLocal = (cat: string, l: string) => produtosDaCat(cat).filter(i => (i.locais || []).includes(l)).length;
+
+  // Vincula (on=true) ou desvincula (on=false) um local de TODOS os produtos da categoria.
+  async function setCatLocal(cat: string, l: string, on: boolean) {
+    const prods = produtosDaCat(cat);
+    const alvo = on ? prods.filter(i => !(i.locais || []).includes(l)) : prods.filter(i => (i.locais || []).includes(l));
+    if (!alvo.length) { if (on) alert(`"${cat}" não tem produto pra vincular em "${l}".`); return; }
+    const txt = on
+      ? `Vincular o local "${l}" a "${cat}"? ${alvo.length} produto(s) de ${cat} passam a ter esse local (aparece na contagem).`
+      : `Desvincular o local "${l}" de "${cat}"? ${alvo.length} produto(s) de ${cat} saem desse local (some da contagem dessa categoria).`;
+    if (!confirm(txt)) return;
+    const b = writeBatch(db);
+    for (const i of alvo) b.update(doc(db, "insumos", i.id), { locais: on ? [...new Set([...(i.locais || []), l])] : (i.locais || []).filter(x => x !== l) });
+    try { await b.commit(); } catch { /* ignora */ }
+  }
 
   async function setLocal(i: Insumo, esp: string, on: boolean) {
     const cur = i.locais || [];
@@ -162,7 +188,7 @@ export function EspacosChipsPanel({ rid }: { rid: string }) {
         <div className="border-t border-gray-100 dark:border-gray-800 p-3 space-y-3">
           {/* toggle de modo */}
           <div className="flex bg-gray-100 dark:bg-gray-800/60 rounded-xl p-1">
-            {([["estoque", "Por estoque", Boxes], ["produto", "Por produto", Tag]] as const).map(([k, label, Ico]) => (
+            {([["categoria", "Por categoria", LayoutGrid], ["estoque", "Por estoque", Boxes], ["produto", "Por produto", Tag]] as const).map(([k, label, Ico]) => (
               <button key={k} type="button" onClick={() => setView(k)}
                 className={`flex-1 inline-flex items-center justify-center gap-1.5 py-2 rounded-lg text-sm font-medium transition-colors ${view === k ? "bg-white dark:bg-gray-900 text-indigo-600 dark:text-indigo-300 shadow-sm" : "text-gray-500 dark:text-gray-400"}`}>
                 <Ico size={15} /> {label}
@@ -240,6 +266,39 @@ export function EspacosChipsPanel({ rid }: { rid: string }) {
                 </>
               )}
               {!estoqueSel && <div className="text-xs text-gray-400">Escolha um estoque acima pra marcar os produtos.</div>}
+            </>
+          ) : view === "categoria" ? (
+            // POR CATEGORIA: quais locais cada categoria usa
+            <>
+              <div>
+                <div className="text-[11px] font-semibold text-gray-500 dark:text-gray-400 mb-1.5">1. Escolha a categoria</div>
+                <div className="flex gap-1.5 flex-wrap">
+                  {categoriasList.map(cat => (
+                    <button key={cat} type="button" onClick={() => setCatSel(cat)}
+                      className={`text-xs font-medium px-2.5 py-1.5 rounded-full border inline-flex items-center gap-1 ${catSel === cat ? "bg-indigo-600 border-indigo-600 text-white" : "border-gray-300 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:border-indigo-300"}`}>
+                      {cat} <span className={catSel === cat ? "text-white/80" : "text-gray-400"}>{produtosDaCat(cat).length}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {catSel ? (
+                <>
+                  <div className="text-[11px] font-semibold text-gray-500 dark:text-gray-400">2. Locais usados por <span className="text-indigo-600 dark:text-indigo-400">{catSel}</span> — toque pra vincular / desvincular</div>
+                  <div className="flex gap-1.5 flex-wrap">
+                    {espacos.map(l => {
+                      const n = countCatLocal(catSel, l);
+                      const on = n > 0;
+                      return (
+                        <button key={l} type="button" onClick={() => void setCatLocal(catSel, l, !on)}
+                          className={`text-xs font-medium px-2.5 py-1.5 rounded-full border inline-flex items-center gap-1 ${on ? "bg-emerald-100 text-emerald-700 border-emerald-300 dark:bg-emerald-900/40 dark:text-emerald-300 dark:border-emerald-700" : "border-gray-300 dark:border-gray-700 text-gray-400 dark:text-gray-500 hover:border-indigo-300"}`}>
+                          {on && <Check size={11} />}{l} {on && <span className="text-emerald-600/70 dark:text-emerald-400/70">{n}</span>}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="text-[10px] text-gray-400">Verde = a categoria usa esse local (nº de produtos). Tocar num verde <strong>desvincula</strong> de todos os produtos da categoria; tocar num apagado <strong>vincula</strong> todos.</p>
+                </>
+              ) : <div className="text-xs text-gray-400">Escolha uma categoria acima pra ver e ajustar os locais dela.</div>}
             </>
           ) : (
             // POR PRODUTO (chips)

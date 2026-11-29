@@ -344,6 +344,8 @@ export function InsumosManager({ rid, podeConfig }: { rid: string; podeConfig: b
   async function cadastrarLote(items: { g: GrupoSugerido; e: EdicaoGrupo }[]) {
     if (!me) return;
     for (const { g, e } of items) {
+      const nomeFinal = (e.nome.trim() || (g.nome || "").trim());
+      if (!nomeFinal) continue;   // nunca cria produto sem nome
       const primeiro = e.fornecedorNome || g.fornecedores[0]?.nome || "";
       const ordenados = [
         ...(primeiro ? [{ nome: primeiro, count: 999 }] : []),
@@ -352,7 +354,7 @@ export function InsumosManager({ rid, podeConfig }: { rid: string; podeConfig: b
       const { lista, primeiroId } = await montarFornecedores(ordenados);
       const now = new Date().toISOString();
       await addDoc(collection(db, "insumos"), sanitizeForFirestore({
-        restaurantId: rid, nome: e.nome.trim() || g.nome, categoria: e.categoria.trim() || undefined,
+        restaurantId: rid, nome: nomeFinal, categoria: e.categoria.trim() || undefined,
         unidade: e.unidade, unidadeOutroLabel: e.unidade === "outro" ? (e.unidadeOutroLabel || undefined) : undefined,
         precoEstimado: e.preco, fatorCompra: e.fator && e.fator > 1 ? e.fator : undefined,
         aliases: g.aliases, fornecedores: lista, fornecedorPreferredId: primeiroId || null,
