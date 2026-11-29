@@ -3020,6 +3020,7 @@ export type Insumo = {
   unidade: UnidadeMedida;
   unidadeOutroLabel?: string;         // se unidade === "outro"
   minStock?: number;                  // estoque mínimo (gera alerta + sugestão)
+  idealStock?: number;                // estoque ideal (alvo de reposição do pedido)
   // Nomes de nota (normalizados) que apontam pra este insumo — usado pra não
   // sugerir de novo o mesmo produto e pra casar recebimento → insumo.
   aliases?: string[];
