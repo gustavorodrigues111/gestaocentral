@@ -6,9 +6,10 @@
 //  Grava insumo.locais[]. Base da contagem por espaço.
 // ════════════════════════════════════════════════════════════════════════════
 import { useEffect, useMemo, useState } from "react";
-import { MapPin, ChevronDown, ChevronRight, Search, Plus, Check, Boxes, Tag, Trash2, TriangleAlert } from "lucide-react";
-import { collection, onSnapshot, query, where, updateDoc, doc, writeBatch, deleteDoc } from "firebase/firestore";
+import { MapPin, ChevronDown, ChevronRight, Search, Plus, Check, Boxes, Tag, Trash2, TriangleAlert, Pencil } from "lucide-react";
+import { collection, onSnapshot, query, where, updateDoc, doc, writeBatch, deleteDoc, setDoc } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
+import { sanitizeForFirestore } from "../../core/firebase/sanitize";
 import type { Insumo } from "../../core/types";
 
 // Espaços padrão do Sororoca (aparecem mesmo vazios); + o que já existe + os add.
@@ -20,7 +21,8 @@ export function EspacosChipsPanel({ rid }: { rid: string }) {
   const [view, setView] = useState<"estoque" | "produto">("estoque");
   const [insumos, setInsumos] = useState<Insumo[]>([]);
   const [busca, setBusca] = useState("");
-  const [extras, setExtras] = useState<string[]>([]);
+  const [espacosExtras, setEspacosExtras] = useState<string[]>([]);   // espaços criados à mão (persistidos)
+  const [espacosOcultos, setEspacosOcultos] = useState<string[]>([]); // padrões renomeados/excluídos (somem do seletor)
   const [novo, setNovo] = useState("");
   const [estoqueSel, setEstoqueSel] = useState<string>("");
   const [grupoAberto, setGrupoAberto] = useState<string | null>(null);
@@ -36,11 +38,27 @@ export function EspacosChipsPanel({ rid }: { rid: string }) {
       (s) => setInsumos(s.docs.map(d => ({ id: d.id, ...d.data() }) as Insumo).filter(i => i.ativo !== false)), () => setInsumos([]));
   }, [rid]);
 
+  useEffect(() => {
+    if (!rid) return;
+    return onSnapshot(doc(db, "contagemConfig", rid), s => {
+      const d = (s.exists() ? s.data() : {}) as Record<string, unknown>;
+      setEspacosExtras(Array.isArray(d.espacosExtras) ? (d.espacosExtras as unknown[]).map(String) : []);
+      setEspacosOcultos(Array.isArray(d.espacosOcultos) ? (d.espacosOcultos as unknown[]).map(String) : []);
+    }, () => { setEspacosExtras([]); setEspacosOcultos([]); });
+  }, [rid]);
+
+  async function persistConfig(patch: Record<string, unknown>) {
+    try {
+      await setDoc(doc(db, "contagemConfig", rid), sanitizeForFirestore({ restaurantId: rid, ...patch, atualizadoEm: new Date().toISOString() }), { merge: true });
+    } catch { /* snapshot reidrata */ }
+  }
+
   const espacos = useMemo(() => {
-    const set = new Set<string>([...BASE_ESPACOS, ...extras]);
+    const set = new Set<string>([...BASE_ESPACOS, ...espacosExtras]);
     for (const i of insumos) for (const l of (i.locais || [])) set.add(l);
+    for (const o of espacosOcultos) set.delete(o);
     return [...set].sort((a, b) => a.localeCompare(b, "pt-BR"));
-  }, [insumos, extras]);
+  }, [insumos, espacosExtras, espacosOcultos]);
 
   const grupoDe = (i: Insumo): string => (i.fornecedores?.find(f => f.primario)?.nome || i.fornecedores?.[0]?.nome || i.categoria || "Sem fornecedor");
 
@@ -82,7 +100,50 @@ export function EspacosChipsPanel({ rid }: { rid: string }) {
     }
     try { await b.commit(); } catch { /* ignora */ }
   }
-  function addEspaco() { const v = novo.trim(); if (v && !espacos.includes(v)) { setExtras(e => [...e, v]); setEstoqueSel(v); } setNovo(""); }
+  async function addEspaco() {
+    const v = novo.trim(); setNovo("");
+    if (!v) return;
+    if (espacos.includes(v)) { setEstoqueSel(v); return; }   // já existe → só seleciona
+    // cria (e desesconde, caso seja um padrão que havia sido excluído)
+    await persistConfig({ espacosExtras: [...new Set([...espacosExtras, v])], espacosOcultos: espacosOcultos.filter(x => x !== v) });
+    setEstoqueSel(v);
+  }
+
+  // Renomeia um espaço (daqui pra frente): reescreve locais[] em todos os produtos.
+  async function renomearEspaco(old: string) {
+    const nv = (window.prompt(`Renomear o espaço "${old}" para:`, old) || "").trim();
+    if (!nv || nv === old) return;
+    if (espacos.includes(nv)) { alert(`Já existe um espaço "${nv}". Escolha outro nome.`); return; }
+    const afetados = insumos.filter(i => (i.locais || []).includes(old));
+    if (afetados.length) {
+      const b = writeBatch(db);
+      for (const i of afetados) b.update(doc(db, "insumos", i.id), { locais: [...new Set((i.locais || []).map(l => l === old ? nv : l))] });
+      try { await b.commit(); } catch { /* ignora */ }
+    }
+    const oldEhBase = BASE_ESPACOS.includes(old);
+    const nvEhBase = BASE_ESPACOS.includes(nv);
+    await persistConfig({
+      espacosExtras: [...new Set([...espacosExtras.filter(x => x !== old), ...(nvEhBase ? [] : [nv])])],
+      espacosOcultos: [...new Set([...espacosOcultos.filter(x => x !== nv), ...(oldEhBase ? [old] : [])])],
+    });
+    if (estoqueSel === old) setEstoqueSel(nv);
+  }
+
+  // Exclui um espaço: tira de locais[] em todos os produtos e some do seletor.
+  async function excluirEspaco(nome: string) {
+    const afetados = insumos.filter(i => (i.locais || []).includes(nome));
+    if (!confirm(`Excluir o espaço "${nome}"?${afetados.length ? ` ${afetados.length} produto(s) deixam de ter esse espaço.` : ""}`)) return;
+    if (afetados.length) {
+      const b = writeBatch(db);
+      for (const i of afetados) b.update(doc(db, "insumos", i.id), { locais: (i.locais || []).filter(l => l !== nome) });
+      try { await b.commit(); } catch { /* ignora */ }
+    }
+    await persistConfig({
+      espacosExtras: espacosExtras.filter(x => x !== nome),
+      espacosOcultos: BASE_ESPACOS.includes(nome) ? [...new Set([...espacosOcultos, nome])] : espacosOcultos,
+    });
+    if (estoqueSel === nome) setEstoqueSel("");
+  }
 
   const definidos = insumos.length - naoDefinidos;
 
@@ -111,9 +172,9 @@ export function EspacosChipsPanel({ rid }: { rid: string }) {
 
           {/* adicionar espaço */}
           <div className="flex items-center gap-1">
-            <input value={novo} onChange={e => setNovo(e.target.value)} onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); addEspaco(); } }}
+            <input value={novo} onChange={e => setNovo(e.target.value)} onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); void addEspaco(); } }}
               placeholder="+ novo espaço" className="flex-1 px-2.5 py-2 text-sm rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 dark:text-gray-100" />
-            <button type="button" onClick={addEspaco} className="rounded-lg border border-indigo-300 dark:border-indigo-700 text-indigo-600 dark:text-indigo-300 px-2 py-2 hover:bg-indigo-50 dark:hover:bg-indigo-900/20"><Plus size={15} /></button>
+            <button type="button" onClick={() => void addEspaco()} className="rounded-lg border border-indigo-300 dark:border-indigo-700 text-indigo-600 dark:text-indigo-300 px-2 py-2 hover:bg-indigo-50 dark:hover:bg-indigo-900/20"><Plus size={15} /></button>
           </div>
           <label className="flex items-center gap-2 text-xs text-gray-600 dark:text-gray-300 cursor-pointer">
             <input type="checkbox" checked={soSemDef} onChange={e => setSoSemDef(e.target.checked)} className="accent-amber-600" />
@@ -133,6 +194,12 @@ export function EspacosChipsPanel({ rid }: { rid: string }) {
                     </button>
                   ))}
                 </div>
+                {estoqueSel && espacos.includes(estoqueSel) && (
+                  <div className="flex items-center gap-3 mt-2 pl-0.5">
+                    <button type="button" onClick={() => void renomearEspaco(estoqueSel)} className="text-[11px] text-gray-500 hover:text-indigo-600 dark:text-gray-400 dark:hover:text-indigo-400 inline-flex items-center gap-1"><Pencil size={12} /> Renomear</button>
+                    <button type="button" onClick={() => void excluirEspaco(estoqueSel)} className="text-[11px] text-gray-400 hover:text-rose-500 inline-flex items-center gap-1"><Trash2 size={12} /> Excluir espaço</button>
+                  </div>
+                )}
               </div>
 
               {estoqueSel && (
