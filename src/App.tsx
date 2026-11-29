@@ -5,6 +5,7 @@ import { SignupScreen } from "./core/auth/SignupScreen";
 import { WelcomePage } from "./core/layout/WelcomePage";
 import { isWelcomePageHost } from "./core/restaurant/subdomain";
 import { AdmissaoPublicaPage } from "./modules/admissao/AdmissaoPublicaPage";
+import { ContagemPublicaPage } from "./modules/contagens/ContagemPublicaPage";
 import { EventosPublicaPage } from "./modules/eventos/EventosPublicaPage";
 import { TrabalhePublicaPage } from "./modules/sites/TrabalhePublicaPage";
 import { VagasPublicaPage, VagaCandidaturaPage } from "./modules/processoSeletivo/VagasPublicaPage";
@@ -60,6 +61,8 @@ function App() {
           <Route path="/signup" element={<PublicSignup />} />
           {/* Página pública de admissão — sem auth, validação por token+email */}
           <Route path="/admissao/:token" element={<AdmissaoPublicaPage />} />
+          {/* Contagem por link público — sem login, valida por token */}
+          <Route path="/contar/:token" element={<ContagemPublicaPage />} />
           <Route path="/eventos/:rid" element={<EventosPublicaPage />} />
           <Route path="/trabalhe/:rid" element={<TrabalhePublicaPage />} />
           <Route path="/vagas/:rid" element={<VagasPublicaPage />} />

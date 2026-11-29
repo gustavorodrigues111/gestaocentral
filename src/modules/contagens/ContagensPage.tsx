@@ -12,6 +12,7 @@ import { LancarContagensTab } from "./LancarContagensTab";
 import { PainelContagensTab } from "./PainelContagensTab";
 import { HistoricoContagensTab } from "./HistoricoContagensTab";
 import { InsumosManager } from "./InsumosManager";
+import { LinkContagemPanel } from "./LinkContagemPanel";
 import { PageContainer } from "../../core/ui/PageContainer";
 
 type Tab = "contagens" | "config";
@@ -137,7 +138,12 @@ export function ContagensPage() {
           </div>
         </div>
       )}
-      {tab === "config" && <InsumosManager rid={rid} podeConfig={podeConfig} />}
+      {tab === "config" && (
+        <>
+          {podeConfig && <LinkContagemPanel rid={rid} />}
+          <InsumosManager rid={rid} podeConfig={podeConfig} />
+        </>
+      )}
     </PageContainer>
   );
 }
