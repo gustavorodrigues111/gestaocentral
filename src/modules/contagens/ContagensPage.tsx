@@ -28,6 +28,7 @@ export function ContagensPage() {
   const podeContar = can("contagens", "lancar");          // fazer a contagem (contar)
   const podeConfig = can("contagens", "configurar");       // mexer no catálogo/espaços
   const podeConferir = can("contagens", "conferir");       // dashboard ao vivo + editar
+  const podeCancelar = can("contagens", "cancelar");       // matar contagem em andamento
   const podeVer = can("contagens", "ver") || podeContar || podeConfig || podeConferir || canVer(me, rid, "contagens");
   const podeEditarContagem = can("contagens", "editarFinalizada");
 
@@ -153,7 +154,7 @@ export function ContagensPage() {
           </div>
         </div>
       )}
-      {tab === "conferencia" && <ConferenciaDashboard rid={rid} podeEditar={podeConferir} ocultarAreas={[...pedidoDireto]} />}
+      {tab === "conferencia" && <ConferenciaDashboard rid={rid} podeEditar={podeConferir} podeCancelar={podeCancelar} ocultarAreas={[...pedidoDireto]} />}
       {tab === "config" && <InsumosManager rid={rid} podeConfig={podeConfig} />}
     </PageContainer>
   );

@@ -105,6 +105,8 @@ const ACOES_SELF_SERVICE: Record<string, Set<string>> = {
 // Fechamento (valores, lotes). Só as ações sensíveis de DP (atribuirValor,
 // fecharLote, acessarDados, verRelatoriosLote) abrem o Fechamento.
 const ACOES_OPERACIONAIS: Record<string, Set<string>> = {
+  // "cancelar" encerra contagem ao vivo — abre a tela mas NÃO libera config de catálogo.
+  contagens: new Set(["cancelar"]),
   freelas: new Set(["lancarTurnos", "lancarRetroativo", "criarVaga", "atribuir", "avaliar"]),
   // "receber" e "editar" abrem a tela mas não são "configurar" (pasta do Drive).
   recebimento: new Set(["receber", "editar"]),

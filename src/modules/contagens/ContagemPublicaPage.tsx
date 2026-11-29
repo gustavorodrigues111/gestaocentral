@@ -22,6 +22,7 @@ export function ContagemPublicaPage() {
   const [cat, setCat] = useState<string | null>(null);
   const [local, setLocal] = useState<string | null>(null);
   const [counts, setCounts] = useState<Record<string, string>>({});   // `${id}|${local}` → string
+  const [finalizados, setFinalizados] = useState<Set<string>>(new Set());   // `${cat}|${local}` finalizados no botão
   const [enviando, setEnviando] = useState(false);
 
   useEffect(() => {
@@ -43,7 +44,9 @@ export function ContagemPublicaPage() {
   const itensDo = (c: string, l: string) => itens.filter(i => (i.area || "Sem categoria") === c && locaisDoItem(i).includes(l));
   const key = (id: string, l: string) => `${id}|${l}`;
   const feitoLocal = (c: string, l: string) => { const its = itensDo(c, l); const fe = its.filter(i => counts[key(i.id, l)] != null && counts[key(i.id, l)] !== "").length; return { total: its.length, feitos: fe, done: fe === its.length && its.length > 0 }; };
-  const catDone = (c: string) => locaisDaCat(c).every(l => feitoLocal(c, l).done);
+  // Status de um local: "fin" = finalizado no botão (verde); "aberto" = tem contagem mas não finalizou (amarelo); "" = intocado.
+  const localStatus = (c: string, l: string): "fin" | "aberto" | "" => finalizados.has(`${c}|${l}`) ? "fin" : (feitoLocal(c, l).feitos > 0 ? "aberto" : "");
+  const catStatus = (c: string): "fin" | "aberto" | "" => { const ls = locaisDaCat(c); if (ls.length > 0 && ls.every(l => finalizados.has(`${c}|${l}`))) return "fin"; return ls.some(l => localStatus(c, l) !== "") ? "aberto" : ""; };
 
   async function enviarLocal(c: string, l: string) {
     const its = itensDo(c, l);
@@ -89,13 +92,13 @@ export function ContagemPublicaPage() {
       <h2 className="text-2xl font-bold tracking-tight mb-1">O que vai contar?</h2>
       <p className="text-gray-500 text-sm mb-5">Escolha a categoria. Dá pra contar várias, uma de cada vez.</p>
       <div className="space-y-2.5">
-        {categorias.map(c => (
-          <button key={c} onClick={() => { setCat(c); setTela("local"); }} className={`w-full text-left border rounded-2xl p-4 flex items-center gap-3 active:scale-[.99] ${catDone(c) ? "border-emerald-400 bg-emerald-50 dark:bg-emerald-900/15 dark:border-emerald-800" : "bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-800"}`}>
+        {categorias.map(c => { const st = catStatus(c); return (
+          <button key={c} onClick={() => { setCat(c); setTela("local"); }} className={`w-full text-left border rounded-2xl p-4 flex items-center gap-3 active:scale-[.99] ${st === "fin" ? "border-emerald-400 bg-emerald-50 dark:bg-emerald-900/15 dark:border-emerald-800" : st === "aberto" ? "border-amber-400 bg-amber-50 dark:bg-amber-900/15 dark:border-amber-800" : "bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-800"}`}>
             <span className="w-11 h-11 rounded-xl bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-300 grid place-items-center shrink-0"><ClipboardList size={20} /></span>
             <span className="flex-1 min-w-0"><span className="block font-bold text-[16px]">{c}</span><span className="block text-xs text-gray-500">{locaisDaCat(c).length} local(is)</span></span>
-            <span className={`text-xs font-semibold px-2.5 py-1 rounded-full ${catDone(c) ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300" : "bg-gray-100 text-gray-500 dark:bg-gray-800"}`}>{catDone(c) ? "✓ contado" : "contar"}</span>
+            <span className={`text-xs font-semibold px-2.5 py-1 rounded-full ${st === "fin" ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300" : st === "aberto" ? "bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300" : "bg-gray-100 text-gray-500 dark:bg-gray-800"}`}>{st === "fin" ? "✓ contado" : st === "aberto" ? "em aberto" : "contar"}</span>
           </button>
-        ))}
+        ); })}
       </div>
       {Object.values(counts).some(v => v !== "") && <button className={`${btnS} mt-4`} onClick={() => setTela("obrigado")}>Terminei tudo</button>}
     </Tela>
@@ -107,11 +110,11 @@ export function ContagemPublicaPage() {
       <h2 className="text-2xl font-bold tracking-tight mb-1">Em quais locais?</h2>
       <p className="text-gray-500 text-sm mb-5">Conte em cada local. O sistema soma automaticamente.</p>
       <div className="space-y-2.5">
-        {locaisDaCat(cat).map(l => { const p = feitoLocal(cat, l); return (
-          <button key={l} onClick={() => { setLocal(l); setTela("contar"); }} className={`w-full text-left border rounded-2xl p-4 flex items-center gap-3 active:scale-[.99] ${p.done ? "border-emerald-400 bg-emerald-50 dark:bg-emerald-900/15 dark:border-emerald-800" : "bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-800"}`}>
+        {locaisDaCat(cat).map(l => { const p = feitoLocal(cat, l); const st = localStatus(cat, l); return (
+          <button key={l} onClick={() => { setLocal(l); setTela("contar"); }} className={`w-full text-left border rounded-2xl p-4 flex items-center gap-3 active:scale-[.99] ${st === "fin" ? "border-emerald-400 bg-emerald-50 dark:bg-emerald-900/15 dark:border-emerald-800" : st === "aberto" ? "border-amber-400 bg-amber-50 dark:bg-amber-900/15 dark:border-amber-800" : "bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-800"}`}>
             <span className="w-11 h-11 rounded-xl bg-gray-100 dark:bg-gray-800 text-gray-500 grid place-items-center shrink-0"><MapPin size={19} /></span>
-            <span className="flex-1 min-w-0"><span className="block font-bold text-[16px]">{l}</span><span className="block text-xs text-gray-500">{p.total} produtos</span></span>
-            <span className={`text-xs font-semibold px-2.5 py-1 rounded-full ${p.done ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300" : "bg-gray-100 text-gray-500 dark:bg-gray-800"}`}>{p.feitos}/{p.total}</span>
+            <span className="flex-1 min-w-0"><span className="block font-bold text-[16px]">{l}</span><span className="block text-xs text-gray-500">{st === "aberto" ? "em aberto — toque p/ finalizar" : `${p.total} produtos`}</span></span>
+            <span className={`text-xs font-semibold px-2.5 py-1 rounded-full ${st === "fin" ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300" : st === "aberto" ? "bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300" : "bg-gray-100 text-gray-500 dark:bg-gray-800"}`}>{st === "fin" ? "✓" : `${p.feitos}/${p.total}`}</span>
           </button>
         ); })}
       </div>
@@ -133,7 +136,7 @@ export function ContagemPublicaPage() {
             const k = key(it.id, local); const v = counts[k] ?? "";
             const outros = locaisDoItem(it).filter(x => x !== local);
             const und = it.unidade === "outro" ? (it.unidadeOutroLabel || "un") : it.unidade;
-            const setV = (val: string) => setCounts(s => ({ ...s, [k]: val }));
+            const setV = (val: string) => { setCounts(s => ({ ...s, [k]: val })); setFinalizados(s => { const fk = `${cat}|${local}`; if (!s.has(fk)) return s; const n = new Set(s); n.delete(fk); return n; }); };
             const commit = (val: string) => { setV(val); void lancarUm(it.id, local, val); };
             const bump = (d: number) => commit(String(Math.max(0, (parseFloat(v) || 0) + d)));
             const feito = v !== "";
@@ -154,7 +157,7 @@ export function ContagemPublicaPage() {
           })}
           {its.length === 0 && <div className="text-sm text-gray-400 py-6 text-center">Nenhum produto neste estoque.</div>}
         </div>
-        <button className={btnP} disabled={enviando} onClick={() => { void enviarLocal(cat, local); setTela("local"); }}>{enviando ? "Salvando…" : `Concluir ${local} ✓`}</button>
+        <button className={btnP} disabled={enviando} onClick={() => { void enviarLocal(cat, local); setFinalizados(s => new Set(s).add(`${cat}|${local}`)); setTela("local"); }}>{enviando ? "Salvando…" : `Concluir ${local} ✓`}</button>
       </Tela>
     );
   }

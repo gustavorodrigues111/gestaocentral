@@ -70,7 +70,7 @@ export const BUILTIN_GERENTE_RESTAURANTE: AccessProfile = {
       configurarFornecs: true, configurarProdutos: true,
     },
     contagens: {
-      ver: true, lancar: true, conferir: true, configurar: true,
+      ver: true, lancar: true, conferir: true, editarFinalizada: true, cancelar: true, configurar: true,
     },
     checklists: {
       executar: true, verTime: true, configurar: true,

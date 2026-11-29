@@ -170,6 +170,7 @@ export const CATALOGO: CatalogoModulo[] = [
       { id: "lancar",           label: "Fazer a contagem (contar)" },
       { id: "conferir",         label: "Conferir contagem (painel ao vivo + editar)" },
       { id: "editarFinalizada", label: "Editar/corrigir contagem já finalizada" },
+      { id: "cancelar",         label: "Encerrar/matar contagem em andamento", sensivel: true },
       { id: "configurar",       label: "Configurar produtos e espaços" },
     ],
   },

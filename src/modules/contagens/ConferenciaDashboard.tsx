@@ -6,18 +6,18 @@
 //  LOG DE AUDITORIA (contagensEdicoes: de → para, quem, quando). Perm. "conferir".
 // ════════════════════════════════════════════════════════════════════════════
 import { useEffect, useMemo, useState } from "react";
-import { addDoc, collection, deleteField, doc, onSnapshot, query, updateDoc, where } from "firebase/firestore";
+import { addDoc, collection, deleteDoc, deleteField, doc, onSnapshot, query, updateDoc, where } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
 import { useAuth } from "../../core/auth/AuthContext";
 import { sanitizeForFirestore } from "../../core/firebase/sanitize";
 import { UNIDADES_LABEL } from "../../core/types";
 import type { ContagemSessao, Insumo } from "../../core/types";
-import { ClipboardCheck, ChevronDown, ChevronRight, Pencil, Check, X, Radio, History, Users } from "lucide-react";
+import { ClipboardCheck, ChevronDown, ChevronRight, Pencil, Check, X, Radio, History, Users, Ban } from "lucide-react";
 
 const SEM = "Sem espaço definido";
 type LogEntry = { restaurantId: string; nome: string; em: string; itens?: { insumoId: string; local: string; qty: number }[] };
 
-export function ConferenciaDashboard({ rid, podeEditar, ocultarAreas = [] }: { rid: string; podeEditar: boolean; ocultarAreas?: string[] }) {
+export function ConferenciaDashboard({ rid, podeEditar, podeCancelar = false, ocultarAreas = [] }: { rid: string; podeEditar: boolean; podeCancelar?: boolean; ocultarAreas?: string[] }) {
   const { pessoa: me } = useAuth();
   const [insumos, setInsumos] = useState<Insumo[]>([]);
   const [sessao, setSessao] = useState<ContagemSessao | null>(null);
@@ -111,6 +111,20 @@ export function ConferenciaDashboard({ rid, podeEditar, ocultarAreas = [] }: { r
     setEditVals(vals); setEditId(i.id);
   }
 
+  async function encerrar() {
+    if (!sessao || !me) return;
+    if (!confirm("Encerrar esta contagem ao vivo? Os valores ficam salvos em 'Canceladas' — dá pra retomar no Histórico.")) return;
+    const now = new Date().toISOString();
+    try {
+      await addDoc(collection(db, "contagemSessoes"), sanitizeForFirestore({
+        restaurantId: rid, data: sessao.data || now.slice(0, 10), nome: sessao.nome || undefined, status: "cancelada",
+        valores: sessao.valores || {}, canceladaEm: now, canceladaPorNome: me.nome,
+        totalItens: Object.keys(sessao.valores || {}).length, atualizadoEm: now,
+      }));
+      await deleteDoc(doc(db, "contagemSessoes", `${rid}_live`)).catch(() => {});
+    } catch { /* snapshot reflete */ }
+  }
+
   async function salvar(i: Insumo) {
     if (!me) return;
     setSaving(true);
@@ -155,7 +169,9 @@ export function ConferenciaDashboard({ rid, podeEditar, ocultarAreas = [] }: { r
         <div className="flex items-center gap-2 flex-wrap">
           <Radio size={15} className="text-emerald-600 dark:text-emerald-400 animate-pulse shrink-0" />
           <span className="text-sm text-emerald-800 dark:text-emerald-200"><strong>{nContados}</strong> de {insumosVis.length} itens · <strong>{geralPct}%</strong></span>
-          <span className="text-[11px] text-emerald-600/80 dark:text-emerald-400/80 ml-auto">ao vivo</span>
+          {podeCancelar
+            ? <button type="button" onClick={() => void encerrar()} className="ml-auto text-[11px] font-semibold text-rose-600 dark:text-rose-400 hover:underline inline-flex items-center gap-1"><Ban size={12} /> Encerrar contagem</button>
+            : <span className="text-[11px] text-emerald-600/80 dark:text-emerald-400/80 ml-auto">ao vivo</span>}
         </div>
         <div className="h-1.5 rounded-full bg-emerald-100 dark:bg-emerald-900/40 overflow-hidden">
           <div className="h-full bg-emerald-500 transition-all" style={{ width: `${geralPct}%` }} />
