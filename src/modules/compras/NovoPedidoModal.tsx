@@ -1,20 +1,23 @@
 // ════════════════════════════════════════════════════════════════════════════
-//  Novo pedido — assistente único pra gerar pedido de compra.
-//  Origem: A PARTIR DE UMA CONTAGEM (lista as sessões que ainda não viraram pedido;
-//  some quando vira) OU AVULSO (sem contagem: por fornecedor ou por categoria,
-//  todos ou selecionar). Depois abre o builder por fornecedor (3 colunas contagem/
-//  mínimo/sugestão editável + Montar com IA), e gera 1 pedido por fornecedor.
+//  Novo pedido — assistente pra gerar pedido de compra.
+//  Origem: A PARTIR DE UMA CONTAGEM (lista as sessões que ainda não viraram pedido)
+//  OU AVULSO (sem contagem: por fornecedor/categoria). O builder funciona como uma
+//  CALCULADORA: a quantidade sugerida = regra (mínimo − contagem, arredondada pro
+//  pacote); embaixo de cada item o "porquê" transparente. Sem IA no caminho — o
+//  padrão aprendido (comprasPadroes) só entra como contexto: a cadência do
+//  fornecedor e o aviso de anomalia ("costuma pedir, mas tem de sobra").
+//  Gera 1 pedido por fornecedor.
 // ════════════════════════════════════════════════════════════════════════════
-import { useMemo, useState } from "react";
-import { Building2, Smartphone, ClipboardList, TriangleAlert, ChevronDown, ChevronRight, Sparkles, RotateCcw, Loader2, ClipboardCheck, PencilLine, ArrowLeft, Tag, Check, CalendarDays } from "lucide-react";
-import { addDoc, collection, doc, updateDoc } from "firebase/firestore";
-import { db, auth } from "../../core/firebase/config";
+import { useEffect, useMemo, useState } from "react";
+import { Building2, Smartphone, ClipboardList, TriangleAlert, ChevronDown, ChevronRight, ClipboardCheck, PencilLine, ArrowLeft, Tag, Check, CalendarDays } from "lucide-react";
+import { addDoc, collection, doc, updateDoc, onSnapshot, query, where } from "firebase/firestore";
+import { db } from "../../core/firebase/config";
 import { useAuth } from "../../core/auth/AuthContext";
 import { Button } from "../../core/ui/Button";
 import { Modal } from "../../core/ui/Modal";
 import { sanitizeForFirestore } from "../../core/firebase/sanitize";
 import { UNIDADES_LABEL } from "../../core/types";
-import type { Contagem, Fornecedor, Insumo, Pedido, PedidoItem } from "../../core/types";
+import type { Contagem, Fornecedor, Insumo, Pedido, PedidoItem, CompraPadrao } from "../../core/types";
 import { QtyStepper } from "./PedidosTab";
 import { montarSugestao, type LinhaSugestao, type GrupoFornecedor } from "./sugestao";
 
@@ -30,6 +33,8 @@ type Props = {
 
 const undLabel = (i: Insumo) => i.unidade === "outro" ? (i.unidadeOutroLabel || "?") : (UNIDADES_LABEL[i.unidade]?.slice(0, 3) ?? String(i.unidade || "?").slice(0, 3));
 const fmtR$ = (v: number) => `R$ ${v.toFixed(2).replace(".", ",")}`;
+const DIAS = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+const nrm = (s: string) => (s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
 
 export function NovoPedidoModal({ rid, insumos, fornecedores, contagens, pedidos, onClose, onCreated }: Props) {
   const { pessoa: me } = useAuth();
@@ -45,11 +50,18 @@ export function NovoPedidoModal({ rid, insumos, fornecedores, contagens, pedidos
   const [okAberto, setOkAberto] = useState<Record<string, boolean>>({});
   const [savingFornId, setSavingFornId] = useState<string | null>(null);
   const [criados, setCriados] = useState<string[]>([]);   // fornecedorIds já gerados nesta sessão
-  // IA (só na origem contagem)
-  const [iaMap, setIaMap] = useState<Record<string, number> | null>(null);
-  const [iaResumo, setIaResumo] = useState<Record<string, string>>({});
-  const [montando, setMontando] = useState(false);
-  const [iaErr, setIaErr] = useState("");
+
+  // Padrão aprendido do grupo (cadência + cesta típica). Só contexto — não decide
+  // a quantidade; serve pra mostrar a cadência e sinalizar anomalia.
+  const [padroes, setPadroes] = useState<Record<string, CompraPadrao>>({});
+  useEffect(() => {
+    if (!rid) return;
+    return onSnapshot(query(collection(db, "comprasPadroes"), where("restaurantId", "==", rid)), (s) => {
+      const m: Record<string, CompraPadrao> = {};
+      s.docs.forEach(d => { const x = { id: d.id, ...d.data() } as CompraPadrao; if (x.fornecedorId) m[x.fornecedorId] = x; });
+      setPadroes(m);
+    }, () => setPadroes({}));
+  }, [rid]);
 
   // ── Sessões de contagem que ainda NÃO viraram pedido ─────────────────────────
   const sessoesConsumidas = useMemo(() => new Set(pedidos.map(p => p.origemContagemSessaoId).filter(Boolean) as string[]), [pedidos]);
@@ -83,14 +95,10 @@ export function NovoPedidoModal({ rid, insumos, fornecedores, contagens, pedidos
     return gs.filter(g => !criados.includes(g.fornecedorId!));
   }, [insumos, origem, modo, escopoTodos, selecionados, contagemMap, fornecedores, criados]);
 
-  // ── Builder helpers ──────────────────────────────────────────────────────────
-  const baseQtd = (l: LinhaSugestao): number => (iaMap && iaMap[l.insumo.id] != null ? iaMap[l.insumo.id] : l.qtdSugerida);
-  const baseIncluido = (l: LinhaSugestao): boolean => (iaMap && iaMap[l.insumo.id] != null ? iaMap[l.insumo.id] > 0 : l.precisaPedido);
-  const isIncluido = (l: LinhaSugestao): boolean => incluir[l.insumo.id] ?? baseIncluido(l);
+  // ── Builder helpers (sem IA: a base é a regra) ───────────────────────────────
+  const baseQtd = (l: LinhaSugestao): number => l.qtdSugerida;
+  const isIncluido = (l: LinhaSugestao): boolean => incluir[l.insumo.id] ?? l.precisaPedido;
   const qtdInicialOk = (l: LinhaSugestao): number => l.fator > 1 ? l.fator : (l.minPedido > 0 ? l.minPedido : 1);
-  // Qtd efetiva: edição do usuário → base (IA/regra) → se está incluído mas a base
-  // é 0 (item OK/avulso), assume a qtd inicial (pacote/mín/1). O que aparece no
-  // campo é EXATAMENTE isso — evita mostrar "1" e contar 0 na hora de gerar.
   const qtd = (l: LinhaSugestao): number => {
     const v = ajustes[l.insumo.id];
     if (v != null && v !== "") { const n = parseFloat(v.replace(",", ".")); return isNaN(n) ? 0 : n; }
@@ -101,30 +109,14 @@ export function NovoPedidoModal({ rid, insumos, fornecedores, contagens, pedidos
   const totalLinha = (l: LinhaSugestao): number => (l.precoUnit || 0) * qtd(l);
   const totalGrupo = (g: GrupoFornecedor): number => [...g.precisam, ...g.ok].filter(isIncluido).reduce((s, l) => s + totalLinha(l), 0);
   const itensIncluidos = (g: GrupoFornecedor): LinhaSugestao[] => [...g.precisam, ...g.ok].filter(l => isIncluido(l) && qtd(l) > 0);
-  function restaurar(g: GrupoFornecedor) {
-    const ids = [...g.precisam, ...g.ok].map(l => l.insumo.id);
-    setAjustes(s => { const n = { ...s }; for (const id of ids) delete n[id]; return n; });
-    setIncluir(s => { const n = { ...s }; for (const id of ids) delete n[id]; return n; });
-  }
 
-  async function montarComIA() {
-    if (!me) return;
-    setMontando(true); setIaErr("");
-    try {
-      const payload = grupos.map(g => ({
-        fornecedorId: g.fornecedorId, fornecedorNome: g.fornecedor?.nome || "", pedidoMinimoValor: g.pedidoMinimoValor,
-        itens: [...g.precisam, ...g.ok].map(l => ({ insumoId: l.insumo.id, nome: l.insumo.nome, unidade: l.insumo.unidade, contagem: l.contagem, minStock: l.minStock, fator: l.fator, minPedido: l.minPedido, precoUnit: l.precoUnit, precisaPedido: l.precisaPedido, sugestaoRegra: l.qtdSugerida })),
-      }));
-      const idToken = await auth.currentUser?.getIdToken();
-      const r = await fetch("/api/compras-ia", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ idToken, grupos: payload }) });
-      const j = await r.json().catch(() => ({})) as { grupos?: { fornecedorId: string; resumo?: string; itens?: { insumoId: string; qtd: number }[] }[]; error?: string };
-      if (!r.ok) { setIaErr(j.error || "Falha na IA."); return; }
-      const qmap: Record<string, number> = {}; const rmap: Record<string, string> = {};
-      for (const g of j.grupos || []) { if (g.resumo) rmap[g.fornecedorId] = g.resumo; for (const it of g.itens || []) if (it?.insumoId != null) qmap[it.insumoId] = it.qtd; }
-      setIaMap(qmap); setIaResumo(rmap); setAjustes({}); setIncluir({});
-    } catch (e) { setIaErr(e instanceof Error ? e.message : "Erro na IA"); }
-    finally { setMontando(false); }
-  }
+  // Cesta típica (nomes normalizados) do fornecedor, pra marcar anomalia.
+  const cestaDe = (fid: string | null): Set<string> | null => {
+    if (!fid) return null;
+    const p = padroes[fid];
+    if (!p?.itens || !p.itens.length) return null;
+    return new Set(p.itens.map(it => nrm(it.nome)));
+  };
 
   async function gerarPedido(g: GrupoFornecedor) {
     if (!me || !g.fornecedor) return;
@@ -135,7 +127,7 @@ export function NovoPedidoModal({ rid, insumos, fornecedores, contagens, pedidos
       const itens: PedidoItem[] = inclui.map(l => ({
         insumoId: l.insumo.id, insumoNomeSnapshot: l.insumo.nome, unidadeSnapshot: l.insumo.unidade,
         qtdPedida: qtd(l), qtdRecebida: null, precoUnit: l.precoUnit,
-        qtdSugeridaIA: baseQtd(l), contagemSnapshot: l.temContagem ? l.contagem : null,
+        qtdSugeridaIA: l.qtdSugerida, contagemSnapshot: l.temContagem ? l.contagem : null,
         minStockSnapshot: l.minStock || null, fatorCompraSnapshot: l.fator > 1 ? l.fator : null,
         precisaPedido: l.precisaPedido, incluido: true,
       }));
@@ -145,14 +137,11 @@ export function NovoPedidoModal({ rid, insumos, fornecedores, contagens, pedidos
         restaurantId: rid, fornecedorId: g.fornecedor.id, fornecedorNomeSnapshot: g.fornecedor.nome,
         fornecedorWhatsappSnapshot: g.fornecedor.whatsapp, itens,
         totalEstimado: totalEstimado > 0 ? totalEstimado : undefined, status: "rascunho",
-        iaEspelho: itens.map(it => ({ ...it })), geradoPorIA: !!iaMap,
+        iaEspelho: itens.map(it => ({ ...it })), geradoPorIA: false,
         origemContagemSessaoId: origem === "contagem" && sessaoId ? sessaoId : undefined,
-        iaResumo: iaResumo[g.fornecedorId!] || undefined,
         criadoEm: now, criadoPor: me.id, atualizadoEm: now,
       };
       const ref = await addDoc(collection(db, "pedidos"), sanitizeForFirestore(pedido));
-      // Trava a contagem de origem: vira "pedido feito" — não pode mais ser editada
-      // (só o pedido edita). Anti-duplicidade. Marca só uma vez.
       if (origem === "contagem" && sessaoId) {
         await updateDoc(doc(db, "contagemSessoes", sessaoId), sanitizeForFirestore({ status: "pedido", pedidoId: ref.id, atualizadoEm: now })).catch(() => {});
       }
@@ -209,7 +198,7 @@ export function NovoPedidoModal({ rid, insumos, fornecedores, contagens, pedidos
           ) : (
             <div className="space-y-1.5">
               {sessoes.map(s => (
-                <button key={s.sessaoId} type="button" onClick={() => { setSessaoId(s.sessaoId); setIaMap(null); setIaResumo({}); setAjustes({}); setIncluir({}); setStep("builder"); }}
+                <button key={s.sessaoId} type="button" onClick={() => { setSessaoId(s.sessaoId); setAjustes({}); setIncluir({}); setStep("builder"); }}
                   className="group w-full text-left rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 px-3 py-2.5 hover:border-indigo-400 hover:shadow-sm transition-all flex items-center gap-3">
                   <div className="w-9 h-9 rounded-lg bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-300 inline-flex items-center justify-center shrink-0"><CalendarDays size={18} /></div>
                   <div className="min-w-0 flex-1">
@@ -287,24 +276,18 @@ export function NovoPedidoModal({ rid, insumos, fornecedores, contagens, pedidos
           </div>
 
           <div className="flex justify-end pt-3 border-t border-gray-200 dark:border-gray-800">
-            <Button onClick={() => { setIaMap(null); setIaResumo({}); setAjustes({}); setIncluir({}); setStep("builder"); }} disabled={!podeAvancarAvulso}>Continuar →</Button>
+            <Button onClick={() => { setAjustes({}); setIncluir({}); setStep("builder"); }} disabled={!podeAvancarAvulso}>Continuar →</Button>
           </div>
         </div>
         );
       })()}
 
-      {/* STEP BUILDER */}
+      {/* STEP BUILDER — calculadora por fornecedor */}
       {step === "builder" && (
         <div className="space-y-3">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <button type="button" onClick={() => setStep(origem === "contagem" ? "contagem" : "avulso")} className="text-[12px] text-gray-500 hover:text-gray-800 inline-flex items-center gap-1"><ArrowLeft size={13} /> voltar</button>
-            {origem === "contagem" && (
-              <button type="button" onClick={() => void montarComIA()} disabled={montando} className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-semibold rounded-lg bg-violet-600 text-white hover:bg-violet-700 disabled:opacity-50">
-                {montando ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />} {montando ? "Montando…" : iaMap ? "Refazer com IA" : "Montar com IA"}
-              </button>
-            )}
           </div>
-          {iaErr && <div className="text-[12px] text-rose-600 bg-rose-50 dark:bg-rose-900/20 border border-rose-200 dark:border-rose-800 rounded-lg px-3 py-1.5">{iaErr}</div>}
 
           {grupos.length === 0 && (
             <div className="text-sm text-gray-400 py-6 text-center">
@@ -318,34 +301,39 @@ export function NovoPedidoModal({ rid, insumos, fornecedores, contagens, pedidos
             const total = totalGrupo(g);
             const faltaMin = g.pedidoMinimoValor != null && total > 0 && total < g.pedidoMinimoValor ? g.pedidoMinimoValor - total : 0;
             const okOpen = okAberto[forn.id] ?? (origem === "avulso");
+            const pad = padroes[g.fornecedorId!];
+            const cesta = cestaDe(g.fornecedorId);
             return (
               <div key={forn.id} className="border border-gray-200 dark:border-gray-800 rounded-xl p-3">
                 <div className="flex items-center justify-between gap-2 flex-wrap mb-2">
-                  <div>
+                  <div className="min-w-0">
                     <h3 className="font-bold text-gray-900 dark:text-gray-100 inline-flex items-center gap-1.5"><Building2 size={16} /> {forn.nome}</h3>
-                    {forn.whatsapp && <div className="text-xs text-gray-500 inline-flex items-center gap-1"><Smartphone size={12} /> {forn.whatsapp}</div>}
+                    <div className="text-xs text-gray-500 flex gap-2 flex-wrap items-center mt-0.5">
+                      {forn.whatsapp && <span className="inline-flex items-center gap-1"><Smartphone size={12} /> {forn.whatsapp}</span>}
+                      {pad?.cadenciaDias && pad.cadenciaDias.length > 0 && (
+                        <span className="inline-flex items-center gap-1 bg-gray-100 dark:bg-gray-800 rounded-full px-2 py-0.5 font-medium text-gray-600 dark:text-gray-300"><CalendarDays size={11} /> costuma pedir: {pad.cadenciaDias.map(d => DIAS[d] || "?").join(", ")}</span>
+                      )}
+                    </div>
                   </div>
                   <div className="flex items-center gap-3 flex-wrap">
                     <div className="text-xs text-gray-600 dark:text-gray-400"><strong>{inclui.length}</strong> item(ns){total > 0 && <> · <strong>{fmtR$(total)}</strong></>}</div>
-                    {iaMap && <button type="button" onClick={() => restaurar(g)} className="text-[11px] font-medium text-violet-600 dark:text-violet-300 hover:underline inline-flex items-center gap-1"><RotateCcw size={12} /> restaurar IA</button>}
                     <Button onClick={() => void gerarPedido(g)} disabled={savingFornId === forn.id || inclui.length === 0}>{savingFornId === forn.id ? "..." : <span className="inline-flex items-center gap-1.5"><ClipboardList size={14} /> Gerar pedido ({inclui.length})</span>}</Button>
                   </div>
                 </div>
-                {iaResumo[forn.id] && <div className="mb-2 text-[12px] inline-flex items-start gap-1.5 text-violet-700 dark:text-violet-300 bg-violet-50 dark:bg-violet-900/15 border border-violet-200 dark:border-violet-800 rounded-lg px-2 py-1"><Sparkles size={13} className="mt-0.5 shrink-0" /> <span>{iaResumo[forn.id]}</span></div>}
                 {faltaMin > 0 && <div className="mb-2 text-[12px] inline-flex items-center gap-1.5 text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg px-2 py-1"><TriangleAlert size={13} /> Faltam <strong>{fmtR$(faltaMin)}</strong> pro pedido mínimo ({fmtR$(g.pedidoMinimoValor!)}).</div>}
 
                 <div className="grid grid-cols-[1fr_auto_auto_auto] gap-x-3 px-2 pb-1 text-[10px] uppercase tracking-wide text-gray-400 font-semibold border-b border-gray-100 dark:border-gray-800">
-                  <span>Item</span><span className="w-16 text-right">Contagem</span><span className="w-16 text-right">Mínimo</span><span className="w-24 text-right">Sugestão</span>
+                  <span>Item</span><span className="w-16 text-right">Tem</span><span className="w-16 text-right">Mínimo</span><span className="w-24 text-right">Sugestão</span>
                 </div>
                 <div className="divide-y divide-gray-50 dark:divide-gray-800/50">
-                  {g.precisam.map(l => <Linha key={l.insumo.id} l={l} incluido={isIncluido(l)} valor={valorCampo(l)} onQtd={v => setAjustes(s => ({ ...s, [l.insumo.id]: v }))} onToggle={v => setIncluir(s => ({ ...s, [l.insumo.id]: v }))} />)}
+                  {g.precisam.map(l => <Linha key={l.insumo.id} l={l} incluido={isIncluido(l)} costuma={!!cesta?.has(nrm(l.insumo.nome))} valor={valorCampo(l)} onQtd={v => setAjustes(s => ({ ...s, [l.insumo.id]: v }))} onToggle={v => setIncluir(s => ({ ...s, [l.insumo.id]: v }))} />)}
                 </div>
                 {g.ok.length > 0 && (
                   <div className="mt-1.5 border-t border-dashed border-gray-200 dark:border-gray-800 pt-1.5">
                     <button type="button" onClick={() => setOkAberto(s => ({ ...s, [forn.id]: !okOpen }))} className="text-[11px] font-medium text-gray-500 hover:text-gray-700 inline-flex items-center gap-1">{okOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />} {origem === "avulso" ? "Demais produtos" : "Itens em dia"} ({g.ok.length})</button>
                     {okOpen && (
                       <div className="divide-y divide-gray-50 dark:divide-gray-800/50 mt-1">
-                        {g.ok.map(l => <Linha key={l.insumo.id} l={l} incluido={isIncluido(l)} opaco valor={valorCampo(l)} onQtd={v => setAjustes(s => ({ ...s, [l.insumo.id]: v }))} onToggle={v => setIncluir(s => ({ ...s, [l.insumo.id]: v }))} />)}
+                        {g.ok.map(l => <Linha key={l.insumo.id} l={l} incluido={isIncluido(l)} opaco costuma={!!cesta?.has(nrm(l.insumo.nome))} valor={valorCampo(l)} onQtd={v => setAjustes(s => ({ ...s, [l.insumo.id]: v }))} onToggle={v => setIncluir(s => ({ ...s, [l.insumo.id]: v }))} />)}
                       </div>
                     )}
                   </div>
@@ -362,14 +350,23 @@ export function NovoPedidoModal({ rid, insumos, fornecedores, contagens, pedidos
   );
 }
 
-function Linha({ l, incluido, opaco, valor, onQtd, onToggle }: { l: LinhaSugestao; incluido: boolean; opaco?: boolean; valor: string; onQtd: (v: string) => void; onToggle: (v: boolean) => void }) {
+function Linha({ l, incluido, opaco, costuma, valor, onQtd, onToggle }: { l: LinhaSugestao; incluido: boolean; opaco?: boolean; costuma?: boolean; valor: string; onQtd: (v: string) => void; onToggle: (v: boolean) => void }) {
+  const tem = l.temContagem ? l.contagem : 0;
+  const nec = Math.max(0, (l.minStock || 0) - tem);
+  const anom = !l.precisaPedido && !!costuma;   // costuma pedir, mas a contagem diz que tem
+  // "Porquê" transparente da sugestão (calculadora, não IA).
+  const why = l.precisaPedido
+    ? `repõe ${nec} (mín ${l.minStock} − tem ${tem})${l.fator > 1 ? `, pacote ${l.fator}` : ""}`
+    : (l.temContagem ? "tem o suficiente" : "sem contagem");
   return (
-    <div className={`grid grid-cols-[1fr_auto_auto_auto] gap-x-3 items-center px-2 py-1.5 ${opaco && !incluido ? "opacity-55" : ""}`}>
+    <div className={`grid grid-cols-[1fr_auto_auto_auto] gap-x-3 items-center px-2 py-1.5 ${opaco && !incluido && !anom ? "opacity-55" : ""}`}>
       <div className="flex items-center gap-2 min-w-0">
         <input type="checkbox" checked={incluido} onChange={e => onToggle(e.target.checked)} className="shrink-0 w-4 h-4 accent-indigo-600" />
         <div className="min-w-0">
           <div className="font-medium text-sm text-gray-900 dark:text-gray-100 truncate">{l.insumo.nome}</div>
-          <div className="text-[10px] text-gray-500">{l.fator > 1 && <>pacote {l.fator}× </>}{l.minPedido > 0 && <>· mín/item {l.minPedido} </>}{l.precoUnit != null && <>· {fmtR$(l.precoUnit)}/{undLabel(l.insumo)}</>}</div>
+          {anom
+            ? <div className="text-[10px] text-amber-600 dark:text-amber-400 font-medium inline-flex items-center gap-1"><TriangleAlert size={10} /> costuma pedir, mas tem de sobra</div>
+            : <div className="text-[10px] text-gray-400">{why}{l.minPedido > 0 && <> · mín/item {l.minPedido}</>}{l.precoUnit != null && <> · {fmtR$(l.precoUnit)}/{undLabel(l.insumo)}</>}</div>}
         </div>
       </div>
       <span className={`w-16 text-right tabular-nums text-sm ${l.temContagem ? "text-gray-700 dark:text-gray-200" : "text-gray-300 dark:text-gray-600"}`}>{l.temContagem ? l.contagem : "—"}</span>
