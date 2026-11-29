@@ -628,6 +628,7 @@ service cloud.firestore {
     match /contagemLinks/{id}         { allow read, write: if authed(); }   // link público de contagem (token) — service user resolve
     match /contagensPublicasLog/{id}  { allow read, write: if authed(); }   // log de quem contou pelo link
     match /contagensEdicoes/{id}      { allow read, write: if authed(); }   // auditoria de edicoes na conferencia
+    match /contagemConfig/{id}        { allow read, write: if authed(); }   // config da contagem (categorias pedido-direto)
 
     // ── /admissoes ── candidato preenche o form via link público (sem auth)
     // Read: aberto (a página pública carrega a ficha pelo token).

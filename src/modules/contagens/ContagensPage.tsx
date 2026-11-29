@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Pencil, LayoutDashboard, History, Lock, Radio, Package, Truck, ClipboardCheck } from "lucide-react";
 import { useParams, Link } from "react-router-dom";
-import { collection, onSnapshot, query, where } from "firebase/firestore";
+import { collection, onSnapshot, query, where, doc } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
 import { useAuth } from "../../core/auth/AuthContext";
 import { useRestaurant } from "../../core/restaurant/RestaurantContext";
@@ -37,6 +37,15 @@ export function ContagensPage() {
   const [contagens, setContagens] = useState<Contagem[]>([]);
   const [sessoes, setSessoes] = useState<ContagemSessao[]>([]);
   const [fornecedores, setFornecedores] = useState<Fornecedor[]>([]);
+  const [pedidoDireto, setPedidoDireto] = useState<Set<string>>(new Set());   // categorias que não contam (vão pro pedido avulso)
+
+  useEffect(() => {
+    if (!rid) return;
+    return onSnapshot(doc(db, "contagemConfig", rid), s => {
+      const cat = s.exists() ? (s.data().categoriasPedidoDireto as unknown) : null;
+      setPedidoDireto(new Set(Array.isArray(cat) ? cat.map(String) : []));
+    }, () => setPedidoDireto(new Set()));
+  }, [rid]);
 
   useEffect(() => {
     if (!rid) return;
@@ -78,6 +87,8 @@ export function ContagensPage() {
   }, [contagens]);
 
   const nVivas = useMemo(() => sessoes.filter(s => (s.status || "em_andamento") === "em_andamento").length, [sessoes]);
+  // Insumos que ENTRAM na contagem (exclui categorias de pedido direto, ex: Cozinha).
+  const insumosContar = useMemo(() => insumos.filter(i => i.ativo && !pedidoDireto.has(i.area || "")), [insumos, pedidoDireto]);
 
   if (!restaurant) return <div className="text-gray-500">Selecione um restaurante.</div>;
   if (!podeVer) {
@@ -93,7 +104,7 @@ export function ContagensPage() {
   if (tab === "contagens" && contando) {
     return (
       <PageContainer>
-        <LancarContagensTab insumos={insumos.filter(i => i.ativo)} ultimaContagem={ultimaContagem} restaurantId={rid} podeConfig={podeContar} onSair={() => setContando(false)} />
+        <LancarContagensTab insumos={insumosContar} ultimaContagem={ultimaContagem} restaurantId={rid} podeConfig={podeContar} onSair={() => setContando(false)} />
       </PageContainer>
     );
   }
@@ -132,7 +143,7 @@ export function ContagensPage() {
           )}
 
           {/* Painel (cards + maiores faltas expansível) */}
-          <PainelContagensTab insumos={insumos} ultimaContagem={ultimaContagem} rid={rid} fornecedores={fornecedores} />
+          <PainelContagensTab insumos={insumosContar} ultimaContagem={ultimaContagem} rid={rid} fornecedores={fornecedores} />
 
           {/* Histórico das contagens, linha a linha */}
           <div>
@@ -141,7 +152,7 @@ export function ContagensPage() {
           </div>
         </div>
       )}
-      {tab === "conferencia" && <ConferenciaDashboard rid={rid} podeEditar={podeConferir} />}
+      {tab === "conferencia" && <ConferenciaDashboard rid={rid} podeEditar={podeConferir} ocultarAreas={[...pedidoDireto]} />}
       {tab === "config" && (
         <>
           {podeConfig && <LinkContagemPanel rid={rid} />}

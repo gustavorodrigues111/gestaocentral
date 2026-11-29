@@ -15,7 +15,7 @@ import { ClipboardCheck, ChevronDown, ChevronRight, Pencil, Check, X, Radio, His
 
 const SEM = "Sem espaço definido";
 
-export function ConferenciaDashboard({ rid, podeEditar }: { rid: string; podeEditar: boolean }) {
+export function ConferenciaDashboard({ rid, podeEditar, ocultarAreas = [] }: { rid: string; podeEditar: boolean; ocultarAreas?: string[] }) {
   const { pessoa: me } = useAuth();
   const [insumos, setInsumos] = useState<Insumo[]>([]);
   const [sessao, setSessao] = useState<ContagemSessao | null>(null);
@@ -38,11 +38,12 @@ export function ConferenciaDashboard({ rid, podeEditar }: { rid: string; podeEdi
   }, [rid]);
 
   const valores = sessao?.valores || {};
+  const insumosVis = useMemo(() => insumos.filter(i => !ocultarAreas.includes(i.area || "")), [insumos, ocultarAreas]);
   const locaisDoItem = (i: Insumo) => (i.locais && i.locais.length ? i.locais : [SEM]);
-  const areas = useMemo(() => [...new Set(insumos.map(i => i.area || "Sem categoria"))].sort((a, b) => a.localeCompare(b, "pt-BR")), [insumos]);
-  const itensDa = (a: string) => insumos.filter(i => (i.area || "Sem categoria") === a).sort((x, y) => x.nome.localeCompare(y.nome, "pt-BR"));
+  const areas = useMemo(() => [...new Set(insumosVis.map(i => i.area || "Sem categoria"))].sort((a, b) => a.localeCompare(b, "pt-BR")), [insumosVis]);
+  const itensDa = (a: string) => insumosVis.filter(i => (i.area || "Sem categoria") === a).sort((x, y) => x.nome.localeCompare(y.nome, "pt-BR"));
   const contado = (id: string) => valores[id] != null && valores[id].qty != null;
-  const nContados = insumos.filter(i => contado(i.id)).length;
+  const nContados = insumosVis.filter(i => contado(i.id)).length;
 
   function abrirEdicao(i: Insumo) {
     const pl = valores[i.id]?.porLocal || (valores[i.id] ? { [SEM]: valores[i.id].qty } : {});
@@ -91,7 +92,7 @@ export function ConferenciaDashboard({ rid, podeEditar }: { rid: string; podeEdi
     <div className="space-y-3">
       <div className="rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-900/15 px-3 py-2.5 flex items-center gap-2 flex-wrap">
         <Radio size={15} className="text-emerald-600 dark:text-emerald-400 animate-pulse shrink-0" />
-        <span className="text-sm text-emerald-800 dark:text-emerald-200"><strong>{nContados}</strong> de {insumos.length} itens contados · ao vivo</span>
+        <span className="text-sm text-emerald-800 dark:text-emerald-200"><strong>{nContados}</strong> de {insumosVis.length} itens contados · ao vivo</span>
         {sessao.atualizadoPorNome && <span className="text-[11px] text-emerald-600/80 dark:text-emerald-400/80 ml-auto">última: {sessao.atualizadoPorNome}</span>}
       </div>
 

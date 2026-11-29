@@ -16,7 +16,7 @@
 // ════════════════════════════════════════════════════════════════════════════
 import { useState } from "react";
 import { Download, Loader2 } from "lucide-react";
-import { collection, getDocs, query, where, writeBatch, doc } from "firebase/firestore";
+import { collection, getDocs, query, where, writeBatch, doc, setDoc } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
 import { sanitizeForFirestore } from "../../core/firebase/sanitize";
 import type { Insumo, Fornecedor, UnidadeMedida } from "../../core/types";
@@ -50,13 +50,13 @@ export const SEED_SOROROCA: Grupo[] = [
     "Garage Wine Co., Pais 215 BC", "Carpene Malvilti Proseco Treviso DOC" ] },
 
   // ─────────── INSUMOS DO BAR (Equipe Bar) · Bar + Estoque de bebidas ───────────
-  { fornecedor: "Agro Bonfim", area: "Bar", locais: ["Bar", "Geladeiras de cerveja"], itens: [
+  { fornecedor: "Agro Bonfim", area: "Bar", locais: ["Bar", "Câmara fria"], itens: [
     "Amora - BANDEJA", "Caju - BANDEJA", "Jabuticaba - KG", "Kiwi - UND", "Laranja Bahia - KG",
     "Limão Cravo - KG", "Limão Siciliano - KG", "Limão Tahiti - KG", "Manga - UND", "Maracujá - KG",
     "Melão - UND", "Seriguela", "Tangerina" ] },
   { fornecedor: "APTK", area: "Bar", locais: ["Bar", "Estoque de bebidas"], itens: [
     "Vermouth Circollo - CAIXA COM 6 UND" ] },
-  { fornecedor: "Eden Coco", area: "Bar", locais: ["Bar", "Estoque de bebidas"], itens: [
+  { fornecedor: "Eden Coco", area: "Bar", locais: ["Bar", "Câmara fria"], itens: [
     "Água de coco - CX com 15 UND" ] },
   { fornecedor: "FG7 Bebidas", area: "Bar", locais: ["Bar", "Estoque de bebidas"], itens: [
     "Aperol - UND", "Bitter Angostura - UND", "Campari - UND", "Cinzano Rosso - UND",
@@ -80,7 +80,7 @@ export const SEED_SOROROCA: Grupo[] = [
     "Cachaça de Jambu Remanso" ] },
   { fornecedor: "Tocaya", area: "Bar", locais: ["Bar", "Estoque seco"], itens: [
     "Café em grãos - KG" ] },
-  { fornecedor: "Icy Code", area: "Bar", locais: ["Bar", "Câmara congelada"], itens: [
+  { fornecedor: "Icy Code", area: "Bar", locais: ["Congelador do bar", "Câmara congelada"], itens: [
     "Gelo translúcido - PACOTE" ] },
   { fornecedor: "Matury", area: "Bar", locais: ["Bar", "Estoque de bebidas"], itens: [
     "Cajuina organica - 1L", "Cajuina organica - 310ml" ] },
@@ -88,13 +88,13 @@ export const SEED_SOROROCA: Grupo[] = [
     "Seriguela - KG", "Graviola - KG", "Cupuaçu - KG", "Cambuci - KG" ] },
   { fornecedor: "Combu", area: "Bar", locais: ["Bar", "Câmara congelada"], itens: [
     "Polpa de cupuaçu integral para sobremesa - KG", "Polpa de Bacuri - KG" ] },
-  { fornecedor: "Gelo Top", area: "Bar", locais: ["Bar", "Câmara congelada"], itens: [
+  { fornecedor: "Gelo Top", area: "Bar", locais: ["Congelador do bar", "Câmara congelada"], itens: [
     "Gelo 5 KG - PACOTE" ] },
   { fornecedor: "Alibec", area: "Bar", locais: ["Bar", "Estoque seco"], itens: [
     "Amendoim torrado sem sal e sem Pele - UND" ] },
   { fornecedor: "Terra da Serra", area: "Bar", locais: ["Bar", "Estoque seco"], itens: [
     "Molho inglês 5L - GL" ] },
-  { fornecedor: "Mega G", area: "Bar", locais: ["Bar", "Estoque seco"], itens: [
+  { fornecedor: "Mega G", area: "Bar", locais: ["Estoque seco"], itens: [
     "Biscoito champagne - PCT", "Cacau em pó - KG", "Creme de leite - 200g", "Gelatina em pó - SACHE",
     "Leite - LT", "Leite condensado - LATA", "Mate Tostado - UND", "Pó de café funcionario - KG", "Tabasco - UND" ] },
 
@@ -250,6 +250,21 @@ export function parseItem(raw: string): { nome: string; unidade: UnidadeMedida; 
 }
 
 const slug = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 36);
+const nrm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+
+// Exceções POR ITEM (sobrepõem os locais do grupo). Ex.: perecíveis do Mega G
+// que, no geral de "Estoque seco", na verdade ficam na Câmara fria.
+const LOCAIS_ITEM: Record<string, string[]> = {
+  "mussarela 3 marias": ["Câmara fria"],
+  "presunto fatiado": ["Câmara fria"],
+  "manteiga tres marias": ["Câmara fria"],
+  "iogurte fresco natural": ["Câmara fria"],
+  "gema pasteurizada": ["Câmara fria"],
+  "cream cheese philadelphia": ["Câmara fria"],
+};
+
+// Categorias (area) que NÃO passam por contagem — vão direto pro Pedido (avulso).
+export const CATEGORIAS_PEDIDO_DIRETO = ["Cozinha"];
 
 type SeedPlan = {
   fornecedores: Array<Pick<Fornecedor, "id" | "nome">>;
@@ -272,7 +287,7 @@ export function montarSeedSororoca(): SeedPlan {
       insVistos.add(iid);
       insumos.push({
         id: iid, nome: p.nome, unidade: p.unidade, unidadeOutroLabel: p.unidadeOutroLabel,
-        fatorCompra: p.fatorCompra, categoria: g.fornecedor, area: g.area, locais: g.locais,
+        fatorCompra: p.fatorCompra, categoria: g.fornecedor, area: g.area, locais: LOCAIS_ITEM[nrm(p.nome)] ?? g.locais,
         fornecedorPreferredId: fid, fornNome: semForn ? null : g.fornecedor,
       });
     }
@@ -312,6 +327,8 @@ async function rodarSeedSororoca(rid: string, criadoPor: string): Promise<{ forn
     }
     await batch.commit();
   }
+  // Config: quais categorias são pedido direto (não contam). Lida pela contagem.
+  await setDoc(doc(db, "contagemConfig", rid), sanitizeForFirestore({ restaurantId: rid, categoriasPedidoDireto: CATEGORIAS_PEDIDO_DIRETO, atualizadoEm: now }), { merge: true }).catch(() => {});
   return { fornCriados: plan.fornecedores.length, insCriados: plan.insumos.length, fornApagados: fornAntigos.length, insApagados: insAntigos.length };
 }
 

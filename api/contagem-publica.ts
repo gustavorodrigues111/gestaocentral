@@ -31,9 +31,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const rid = String(link.restaurantId || "");
     if (!rid) { res.status(403).json({ ok: false, error: "Link sem restaurante." }); return; }
 
-    // Catálogo do restaurante (só ativos).
+    // Catálogo do restaurante (só ativos). Exclui categorias "pedido direto"
+    // (ex: Cozinha) — essas não entram na contagem, vão pelo Pedido avulso.
+    const cfg = await firestoreLer("contagemConfig", rid).catch(() => null);
+    const pedidoDireto = new Set(Array.isArray(cfg?.categoriasPedidoDireto) ? (cfg!.categoriasPedidoDireto as unknown[]).map(String) : []);
     const insumos = (await firestoreRunQuery({ from: [{ collectionId: "insumos" }], where: fEq("restaurantId", rid) }))
-      .filter(i => i.ativo !== false);
+      .filter(i => i.ativo !== false && !pedidoDireto.has(String(i.area || "")));
 
     if (acao === "catalogo") {
       const rest = await firestoreLer("restaurants", rid).catch(() => null);
