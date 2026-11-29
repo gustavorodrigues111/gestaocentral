@@ -9,7 +9,7 @@
 //  Gera 1 pedido por fornecedor.
 // ════════════════════════════════════════════════════════════════════════════
 import { useEffect, useMemo, useState } from "react";
-import { Building2, Smartphone, ClipboardList, TriangleAlert, ChevronDown, ChevronRight, ClipboardCheck, PencilLine, ArrowLeft, Tag, Check, CalendarDays } from "lucide-react";
+import { Building2, ClipboardList, TriangleAlert, ChevronDown, ChevronRight, ClipboardCheck, PencilLine, ArrowLeft, Tag, Check, CalendarDays } from "lucide-react";
 import { addDoc, collection, doc, updateDoc, onSnapshot, query, where } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
 import { useAuth } from "../../core/auth/AuthContext";
@@ -29,6 +29,7 @@ type Props = {
   pedidos: Pedido[];
   onClose: () => void;
   onCreated?: () => void;
+  inicio?: { selecionadosFornecedores: string[] };   // atalho (ex: Pedido da cozinha) — já abre no builder avulso filtrado
 };
 
 const undLabel = (i: Insumo) => i.unidade === "outro" ? (i.unidadeOutroLabel || "?") : (UNIDADES_LABEL[i.unidade]?.slice(0, 3) ?? String(i.unidade || "?").slice(0, 3));
@@ -36,18 +37,19 @@ const fmtR$ = (v: number) => `R$ ${v.toFixed(2).replace(".", ",")}`;
 const DIAS = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 const nrm = (s: string) => (s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
 
-export function NovoPedidoModal({ rid, insumos, fornecedores, contagens, pedidos, onClose, onCreated }: Props) {
+export function NovoPedidoModal({ rid, insumos, fornecedores, contagens, pedidos, onClose, onCreated, inicio }: Props) {
   const { pessoa: me } = useAuth();
-  const [step, setStep] = useState<"origem" | "contagem" | "avulso" | "builder">("origem");
-  const [origem, setOrigem] = useState<"contagem" | "avulso" | null>(null);
+  const [step, setStep] = useState<"origem" | "contagem" | "avulso" | "builder">(inicio ? "builder" : "origem");
+  const [origem, setOrigem] = useState<"contagem" | "avulso" | null>(inicio ? "avulso" : null);
   const [sessaoId, setSessaoId] = useState<string | null>(null);
   const [modo, setModo] = useState<"fornecedor" | "categoria">("fornecedor");
-  const [escopoTodos, setEscopoTodos] = useState(true);
-  const [selecionados, setSelecionados] = useState<Set<string>>(new Set());
+  const [escopoTodos, setEscopoTodos] = useState(!inicio);
+  const [selecionados, setSelecionados] = useState<Set<string>>(new Set(inicio?.selecionadosFornecedores || []));
   // builder
   const [ajustes, setAjustes] = useState<Record<string, string>>({});
   const [incluir, setIncluir] = useState<Record<string, boolean>>({});
   const [okAberto, setOkAberto] = useState<Record<string, boolean>>({});
+  const [cardAberto, setCardAberto] = useState<Record<string, boolean>>({});
   const [savingFornId, setSavingFornId] = useState<string | null>(null);
   const [criados, setCriados] = useState<string[]>([]);   // fornecedorIds já gerados nesta sessão
 
@@ -303,39 +305,47 @@ export function NovoPedidoModal({ rid, insumos, fornecedores, contagens, pedidos
             const okOpen = okAberto[forn.id] ?? (origem === "avulso");
             const pad = padroes[g.fornecedorId!];
             const cesta = cestaDe(g.fornecedorId);
+            const avulso = origem === "avulso";
+            const cardOpen = cardAberto[forn.id] ?? (g.precisam.length > 0 || avulso);
+            const pillTxt = avulso ? `${g.precisam.length + g.ok.length} itens` : (g.precisam.length > 0 ? `${g.precisam.length} a pedir` : "✓ em dia");
+            const pillCls = avulso ? "bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400" : (g.precisam.length > 0 ? "bg-indigo-600 text-white" : "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300");
             return (
-              <div key={forn.id} className="border border-gray-200 dark:border-gray-800 rounded-xl p-3">
-                <div className="flex items-center justify-between gap-2 flex-wrap mb-2">
-                  <div className="min-w-0">
-                    <h3 className="font-bold text-gray-900 dark:text-gray-100 inline-flex items-center gap-1.5"><Building2 size={16} /> {forn.nome}</h3>
-                    <div className="text-xs text-gray-500 flex gap-2 flex-wrap items-center mt-0.5">
-                      {forn.whatsapp && <span className="inline-flex items-center gap-1"><Smartphone size={12} /> {forn.whatsapp}</span>}
-                      {pad?.cadenciaDias && pad.cadenciaDias.length > 0 && (
-                        <span className="inline-flex items-center gap-1 bg-gray-100 dark:bg-gray-800 rounded-full px-2 py-0.5 font-medium text-gray-600 dark:text-gray-300"><CalendarDays size={11} /> costuma pedir: {pad.cadenciaDias.map(d => DIAS[d] || "?").join(", ")}</span>
-                      )}
+              <div key={forn.id} className={`border rounded-xl overflow-hidden ${cardOpen ? "border-indigo-200 dark:border-indigo-900/60" : "border-gray-200 dark:border-gray-800"}`}>
+                <button type="button" onClick={() => setCardAberto(s => ({ ...s, [forn.id]: !cardOpen }))} className="w-full flex items-center gap-2.5 px-3 py-2.5 text-left">
+                  <span className="shrink-0 text-gray-400">{cardOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />}</span>
+                  <span className="flex-1 min-w-0">
+                    <span className="font-bold text-gray-900 dark:text-gray-100 inline-flex items-center gap-1.5"><Building2 size={15} /> {forn.nome}</span>
+                    <span className="text-xs text-gray-500 flex gap-2 flex-wrap items-center mt-0.5">
+                      {pad?.cadenciaDias && pad.cadenciaDias.length > 0 && <span className="inline-flex items-center gap-1 bg-gray-100 dark:bg-gray-800 rounded-full px-2 py-0.5 font-medium text-gray-600 dark:text-gray-300"><CalendarDays size={11} /> {pad.cadenciaDias.map(d => DIAS[d] || "?").join(", ")}</span>}
+                      {total > 0 && <span>{fmtR$(total)}</span>}
+                    </span>
+                  </span>
+                  <span className={`text-[11px] font-bold px-2.5 py-1 rounded-full shrink-0 ${pillCls}`}>{pillTxt}</span>
+                </button>
+                {cardOpen && (
+                  <div className="border-t border-gray-100 dark:border-gray-800 px-3 pb-3 pt-1">
+                    {faltaMin > 0 && <div className="my-2 text-[12px] inline-flex items-center gap-1.5 text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg px-2 py-1"><TriangleAlert size={13} /> Faltam <strong>{fmtR$(faltaMin)}</strong> pro pedido mínimo ({fmtR$(g.pedidoMinimoValor!)}).</div>}
+                    <div className="grid grid-cols-[1fr_auto_auto_auto] gap-x-3 px-2 pt-1 pb-1 text-[10px] uppercase tracking-wide text-gray-400 font-semibold border-b border-gray-100 dark:border-gray-800">
+                      <span>Item</span><span className="w-16 text-right">Tem</span><span className="w-16 text-right">Mínimo</span><span className="w-24 text-right">Sugestão</span>
                     </div>
-                  </div>
-                  <div className="flex items-center gap-3 flex-wrap">
-                    <div className="text-xs text-gray-600 dark:text-gray-400"><strong>{inclui.length}</strong> item(ns){total > 0 && <> · <strong>{fmtR$(total)}</strong></>}</div>
-                    <Button onClick={() => void gerarPedido(g)} disabled={savingFornId === forn.id || inclui.length === 0}>{savingFornId === forn.id ? "..." : <span className="inline-flex items-center gap-1.5"><ClipboardList size={14} /> Gerar pedido ({inclui.length})</span>}</Button>
-                  </div>
-                </div>
-                {faltaMin > 0 && <div className="mb-2 text-[12px] inline-flex items-center gap-1.5 text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg px-2 py-1"><TriangleAlert size={13} /> Faltam <strong>{fmtR$(faltaMin)}</strong> pro pedido mínimo ({fmtR$(g.pedidoMinimoValor!)}).</div>}
-
-                <div className="grid grid-cols-[1fr_auto_auto_auto] gap-x-3 px-2 pb-1 text-[10px] uppercase tracking-wide text-gray-400 font-semibold border-b border-gray-100 dark:border-gray-800">
-                  <span>Item</span><span className="w-16 text-right">Tem</span><span className="w-16 text-right">Mínimo</span><span className="w-24 text-right">Sugestão</span>
-                </div>
-                <div className="divide-y divide-gray-50 dark:divide-gray-800/50">
-                  {g.precisam.map(l => <Linha key={l.insumo.id} l={l} incluido={isIncluido(l)} costuma={!!cesta?.has(nrm(l.insumo.nome))} valor={valorCampo(l)} onQtd={v => setAjustes(s => ({ ...s, [l.insumo.id]: v }))} onToggle={v => setIncluir(s => ({ ...s, [l.insumo.id]: v }))} />)}
-                </div>
-                {g.ok.length > 0 && (
-                  <div className="mt-1.5 border-t border-dashed border-gray-200 dark:border-gray-800 pt-1.5">
-                    <button type="button" onClick={() => setOkAberto(s => ({ ...s, [forn.id]: !okOpen }))} className="text-[11px] font-medium text-gray-500 hover:text-gray-700 inline-flex items-center gap-1">{okOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />} {origem === "avulso" ? "Demais produtos" : "Itens em dia"} ({g.ok.length})</button>
-                    {okOpen && (
-                      <div className="divide-y divide-gray-50 dark:divide-gray-800/50 mt-1">
-                        {g.ok.map(l => <Linha key={l.insumo.id} l={l} incluido={isIncluido(l)} opaco costuma={!!cesta?.has(nrm(l.insumo.nome))} valor={valorCampo(l)} onQtd={v => setAjustes(s => ({ ...s, [l.insumo.id]: v }))} onToggle={v => setIncluir(s => ({ ...s, [l.insumo.id]: v }))} />)}
+                    <div className="divide-y divide-gray-50 dark:divide-gray-800/50">
+                      {g.precisam.map(l => <Linha key={l.insumo.id} l={l} incluido={isIncluido(l)} costuma={!!cesta?.has(nrm(l.insumo.nome))} valor={valorCampo(l)} onQtd={v => setAjustes(s => ({ ...s, [l.insumo.id]: v }))} onToggle={v => setIncluir(s => ({ ...s, [l.insumo.id]: v }))} />)}
+                      {g.precisam.length === 0 && <div className="text-[12px] text-gray-400 py-2 px-2">Nada abaixo do mínimo. Abra "{origem === "avulso" ? "demais produtos" : "itens em dia"}" pra incluir algo manualmente.</div>}
+                    </div>
+                    {g.ok.length > 0 && (
+                      <div className="mt-1.5 border-t border-dashed border-gray-200 dark:border-gray-800 pt-1.5">
+                        <button type="button" onClick={() => setOkAberto(s => ({ ...s, [forn.id]: !okOpen }))} className="text-[11px] font-medium text-gray-500 hover:text-gray-700 inline-flex items-center gap-1">{okOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />} {origem === "avulso" ? "Demais produtos" : "Itens em dia"} ({g.ok.length})</button>
+                        {okOpen && (
+                          <div className="divide-y divide-gray-50 dark:divide-gray-800/50 mt-1">
+                            {g.ok.map(l => <Linha key={l.insumo.id} l={l} incluido={isIncluido(l)} opaco costuma={!!cesta?.has(nrm(l.insumo.nome))} valor={valorCampo(l)} onQtd={v => setAjustes(s => ({ ...s, [l.insumo.id]: v }))} onToggle={v => setIncluir(s => ({ ...s, [l.insumo.id]: v }))} />)}
+                          </div>
+                        )}
                       </div>
                     )}
+                    <div className="flex items-center justify-between gap-2 pt-2.5 mt-1">
+                      <span className="text-xs text-gray-600 dark:text-gray-400"><strong>{inclui.length}</strong> no pedido{total > 0 && <> · <strong>{fmtR$(total)}</strong></>}</span>
+                      <Button onClick={() => void gerarPedido(g)} disabled={savingFornId === forn.id || inclui.length === 0}>{savingFornId === forn.id ? "..." : <span className="inline-flex items-center gap-1.5"><ClipboardList size={14} /> Gerar pedido ({inclui.length})</span>}</Button>
+                    </div>
                   </div>
                 )}
               </div>
