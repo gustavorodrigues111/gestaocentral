@@ -1,84 +1,81 @@
 // ════════════════════════════════════════════════════════════════════════════
-//  Definir ESPAÇOS por produto (chips). Cada produto marca em quais espaços fica
-//  (Bar, Adega, Estoque seco, Câmara fria/congelada, Geladeiras de cerveja,
-//  Estoque de bebidas/descartáveis, Almoxarifado…). Grava insumo.locais[].
-//  É a base da contagem local-first (contar por espaço → somar).
-//  A lista de espaços vem do que já existe no catálogo (o seed preencheu) + o que
-//  você adicionar aqui. Agrupado por fornecedor, com "aplicar a todo o grupo".
+//  Definir ESPAÇOS dos produtos. Dois jeitos (toggle):
+//   • POR ESTOQUE (padrão): escolhe o estoque → marca quais produtos ficam nele
+//     (checklist, busca, "marcar todos do fornecedor"). Mais prático.
+//   • POR PRODUTO: cada produto com os espaços como chips.
+//  Grava insumo.locais[]. Base da contagem por espaço.
 // ════════════════════════════════════════════════════════════════════════════
 import { useEffect, useMemo, useState } from "react";
-import { MapPin, ChevronDown, ChevronRight, Search, Plus, Check, Layers } from "lucide-react";
+import { MapPin, ChevronDown, ChevronRight, Search, Plus, Check, Boxes, Tag } from "lucide-react";
 import { collection, onSnapshot, query, where, updateDoc, doc, writeBatch } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
 import type { Insumo } from "../../core/types";
 
+// Espaços padrão do Sororoca (aparecem mesmo vazios); + o que já existe + os add.
+const BASE_ESPACOS = ["Bar", "Adega", "Estoque seco", "Geladeiras de cerveja", "Congelador do bar", "Câmara fria", "Câmara congelada", "Estoque de bebidas", "Estoque de descartáveis", "Almoxarifado"];
+
 export function EspacosChipsPanel({ rid }: { rid: string }) {
   const [aberto, setAberto] = useState(false);
+  const [view, setView] = useState<"estoque" | "produto">("estoque");
   const [insumos, setInsumos] = useState<Insumo[]>([]);
   const [busca, setBusca] = useState("");
   const [extras, setExtras] = useState<string[]>([]);
   const [novo, setNovo] = useState("");
+  const [estoqueSel, setEstoqueSel] = useState<string>("");
   const [grupoAberto, setGrupoAberto] = useState<string | null>(null);
-  const [grupoSel, setGrupoSel] = useState<Record<string, Set<string>>>({});
 
   useEffect(() => {
     if (!rid) return;
     return onSnapshot(query(collection(db, "insumos"), where("restaurantId", "==", rid)),
-      (s) => setInsumos(s.docs.map(d => ({ id: d.id, ...d.data() }) as Insumo)), () => setInsumos([]));
+      (s) => setInsumos(s.docs.map(d => ({ id: d.id, ...d.data() }) as Insumo).filter(i => i.ativo !== false)), () => setInsumos([]));
   }, [rid]);
 
-  const ativos = useMemo(() => insumos.filter(i => i.ativo !== false), [insumos]);
-
-  // Espaços = união dos locais já usados + os adicionados aqui.
   const espacos = useMemo(() => {
-    const set = new Set<string>(extras);
-    for (const i of ativos) for (const l of (i.locais || [])) set.add(l);
+    const set = new Set<string>([...BASE_ESPACOS, ...extras]);
+    for (const i of insumos) for (const l of (i.locais || [])) set.add(l);
     return [...set].sort((a, b) => a.localeCompare(b, "pt-BR"));
-  }, [ativos, extras]);
+  }, [insumos, extras]);
 
-  const grupoDe = (i: Insumo): string =>
-    (i.fornecedores?.find(f => f.primario)?.nome || i.fornecedores?.[0]?.nome || i.categoria || "Sem fornecedor");
+  const grupoDe = (i: Insumo): string => (i.fornecedores?.find(f => f.primario)?.nome || i.fornecedores?.[0]?.nome || i.categoria || "Sem fornecedor");
+
+  const filtrados = useMemo(() => {
+    const q = busca.trim().toLowerCase();
+    return q ? insumos.filter(i => i.nome.toLowerCase().includes(q) || grupoDe(i).toLowerCase().includes(q)) : insumos;
+  }, [insumos, busca]);
 
   const grupos = useMemo(() => {
-    const q = busca.trim().toLowerCase();
     const m: Record<string, Insumo[]> = {};
-    for (const i of ativos) {
-      if (q && !i.nome.toLowerCase().includes(q) && !grupoDe(i).toLowerCase().includes(q)) continue;
-      const k = grupoDe(i);
-      (m[k] = m[k] || []).push(i);
-    }
+    for (const i of filtrados) { const k = grupoDe(i); (m[k] = m[k] || []).push(i); }
     return Object.entries(m)
       .map(([k, list]) => [k, list.sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"))] as [string, Insumo[]])
       .sort(([a], [b]) => a.localeCompare(b, "pt-BR"));
-  }, [ativos, busca]);
+  }, [filtrados]);
 
-  const semEspaco = useMemo(() => ativos.filter(i => !(i.locais && i.locais.length)).length, [ativos]);
+  const naoDefinidos = useMemo(() => insumos.filter(i => !(i.locais && i.locais.length)).length, [insumos]);
+  const noEstoque = (sel: string) => insumos.filter(i => (i.locais || []).includes(sel)).length;
 
-  async function toggleLocal(i: Insumo, esp: string) {
+  async function setLocal(i: Insumo, esp: string, on: boolean) {
     const cur = i.locais || [];
-    const next = cur.includes(esp) ? cur.filter(x => x !== esp) : [...cur, esp];
-    try { await updateDoc(doc(db, "insumos", i.id), { locais: next }); } catch { /* snapshot re-renderiza */ }
+    const has = cur.includes(esp);
+    if (on === has) return;
+    const next = on ? [...cur, esp] : cur.filter(x => x !== esp);
+    try { await updateDoc(doc(db, "insumos", i.id), { locais: next }); } catch { /* snapshot */ }
   }
+  async function toggleLocal(i: Insumo, esp: string) { await setLocal(i, esp, !(i.locais || []).includes(esp)); }
 
-  async function aplicarGrupo(grupo: string, items: Insumo[]) {
-    const sel = [...(grupoSel[grupo] || new Set())];
-    if (!sel.length) return;
+  async function marcarGrupo(items: Insumo[], esp: string, on: boolean) {
+    if (!esp) return;
     const b = writeBatch(db);
-    for (const i of items) b.update(doc(db, "insumos", i.id), { locais: sel });
-    try { await b.commit(); setGrupoSel(s => ({ ...s, [grupo]: new Set() })); } catch { /* ignora */ }
+    for (const i of items) {
+      const cur = i.locais || []; const has = cur.includes(esp);
+      if (on === has) continue;
+      b.update(doc(db, "insumos", i.id), { locais: on ? [...cur, esp] : cur.filter(x => x !== esp) });
+    }
+    try { await b.commit(); } catch { /* ignora */ }
   }
+  function addEspaco() { const v = novo.trim(); if (v && !espacos.includes(v)) { setExtras(e => [...e, v]); setEstoqueSel(v); } setNovo(""); }
 
-  function toggleSelGrupo(grupo: string, esp: string) {
-    setGrupoSel(s => {
-      const cur = new Set(s[grupo] || []);
-      if (cur.has(esp)) cur.delete(esp); else cur.add(esp);
-      return { ...s, [grupo]: cur };
-    });
-  }
-
-  function addEspaco() { const v = novo.trim(); if (v && !espacos.includes(v)) setExtras(e => [...e, v]); setNovo(""); }
-
-  const definidos = ativos.length - semEspaco;
+  const definidos = insumos.length - naoDefinidos;
 
   return (
     <div className="mb-4 rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900">
@@ -86,78 +83,129 @@ export function EspacosChipsPanel({ rid }: { rid: string }) {
         <span className="shrink-0 w-9 h-9 rounded-lg bg-indigo-50 dark:bg-indigo-900/20 text-indigo-600 dark:text-indigo-400 grid place-items-center"><MapPin size={18} /></span>
         <span className="flex-1 min-w-0">
           <span className="block text-sm font-semibold text-gray-900 dark:text-gray-100">Espaços dos produtos</span>
-          <span className="block text-xs text-gray-500 dark:text-gray-400 mt-0.5">Marque em quais espaços cada produto fica — base da contagem por espaço. {definidos}/{ativos.length} com espaço.</span>
+          <span className="block text-xs text-gray-500 dark:text-gray-400 mt-0.5">Em quais estoques cada produto fica — base da contagem por espaço. {definidos}/{insumos.length} com espaço.</span>
         </span>
         {aberto ? <ChevronDown size={18} className="text-gray-400 shrink-0" /> : <ChevronRight size={18} className="text-gray-400 shrink-0" />}
       </button>
 
       {aberto && (
         <div className="border-t border-gray-100 dark:border-gray-800 p-3 space-y-3">
-          <div className="flex gap-2 flex-wrap items-center">
-            <div className="relative flex-1 min-w-[160px]">
-              <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-              <input value={busca} onChange={e => setBusca(e.target.value)} placeholder="Buscar produto ou fornecedor…"
-                className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 dark:text-gray-100" />
-            </div>
-            <div className="flex items-center gap-1">
-              <input value={novo} onChange={e => setNovo(e.target.value)} onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); addEspaco(); } }}
-                placeholder="+ novo espaço" className="w-32 px-2.5 py-2 text-sm rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 dark:text-gray-100" />
-              <button type="button" onClick={addEspaco} className="rounded-lg border border-indigo-300 dark:border-indigo-700 text-indigo-600 dark:text-indigo-300 px-2 py-2 hover:bg-indigo-50 dark:hover:bg-indigo-900/20"><Plus size={15} /></button>
-            </div>
+          {/* toggle de modo */}
+          <div className="flex bg-gray-100 dark:bg-gray-800/60 rounded-xl p-1">
+            {([["estoque", "Por estoque", Boxes], ["produto", "Por produto", Tag]] as const).map(([k, label, Ico]) => (
+              <button key={k} type="button" onClick={() => setView(k)}
+                className={`flex-1 inline-flex items-center justify-center gap-1.5 py-2 rounded-lg text-sm font-medium transition-colors ${view === k ? "bg-white dark:bg-gray-900 text-indigo-600 dark:text-indigo-300 shadow-sm" : "text-gray-500 dark:text-gray-400"}`}>
+                <Ico size={15} /> {label}
+              </button>
+            ))}
           </div>
-          {espacos.length === 0 && <div className="text-xs text-amber-700 dark:text-amber-400">Nenhum espaço ainda. Adicione um acima (ex: Bar, Estoque seco, Câmara fria).</div>}
 
-          <div className="divide-y divide-gray-100 dark:divide-gray-800">
-            {grupos.map(([grupo, items]) => {
-              const open = grupoAberto === grupo;
-              const comEsp = items.filter(i => i.locais && i.locais.length).length;
-              const sel = grupoSel[grupo] || new Set<string>();
-              return (
-                <div key={grupo} className="py-1.5">
-                  <button type="button" onClick={() => setGrupoAberto(open ? null : grupo)} className="w-full flex items-center gap-2 py-1.5 text-left">
-                    {open ? <ChevronDown size={15} className="text-gray-400 shrink-0" /> : <ChevronRight size={15} className="text-gray-400 shrink-0" />}
-                    <span className="flex-1 min-w-0 text-sm font-semibold text-gray-800 dark:text-gray-100 truncate">{grupo}</span>
-                    <span className={`text-[11px] shrink-0 ${comEsp === items.length ? "text-emerald-600 dark:text-emerald-400" : "text-gray-400"}`}>{comEsp}/{items.length}</span>
-                  </button>
+          {/* adicionar espaço */}
+          <div className="flex items-center gap-1">
+            <input value={novo} onChange={e => setNovo(e.target.value)} onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); addEspaco(); } }}
+              placeholder="+ novo espaço" className="flex-1 px-2.5 py-2 text-sm rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 dark:text-gray-100" />
+            <button type="button" onClick={addEspaco} className="rounded-lg border border-indigo-300 dark:border-indigo-700 text-indigo-600 dark:text-indigo-300 px-2 py-2 hover:bg-indigo-50 dark:hover:bg-indigo-900/20"><Plus size={15} /></button>
+          </div>
 
-                  {open && (
-                    <div className="pl-5 pb-2 space-y-2">
-                      {/* aplicar a todo o grupo */}
-                      <div className="rounded-lg bg-gray-50 dark:bg-gray-800/40 p-2">
-                        <div className="text-[11px] font-semibold text-gray-500 dark:text-gray-400 mb-1 inline-flex items-center gap-1"><Layers size={11} /> Aplicar a todos os {items.length} itens de {grupo}:</div>
-                        <div className="flex flex-wrap gap-1">
-                          {espacos.map(esp => (
-                            <button key={esp} type="button" onClick={() => toggleSelGrupo(grupo, esp)}
-                              className={`text-[11px] px-2 py-0.5 rounded-full border ${sel.has(esp) ? "bg-indigo-600 border-indigo-600 text-white" : "border-gray-300 dark:border-gray-700 text-gray-600 dark:text-gray-300"}`}>{esp}</button>
-                          ))}
-                          <button type="button" disabled={sel.size === 0} onClick={() => void aplicarGrupo(grupo, items)}
-                            className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-600 text-white disabled:opacity-40 ml-1">Aplicar</button>
-                        </div>
-                      </div>
-                      {/* chips por item */}
-                      {items.map(i => (
-                        <div key={i.id} className="flex flex-col gap-1">
-                          <div className="text-[13px] text-gray-800 dark:text-gray-100">{i.nome}{!(i.locais && i.locais.length) && <span className="ml-1.5 text-[10px] text-amber-600 dark:text-amber-400">sem espaço</span>}</div>
-                          <div className="flex flex-wrap gap-1">
-                            {espacos.map(esp => {
-                              const on = (i.locais || []).includes(esp);
-                              return (
-                                <button key={esp} type="button" onClick={() => void toggleLocal(i, esp)}
-                                  className={`text-[11px] px-2 py-0.5 rounded-full border inline-flex items-center gap-1 ${on ? "bg-indigo-100 text-indigo-700 border-indigo-300 dark:bg-indigo-900/40 dark:text-indigo-300 dark:border-indigo-700" : "border-gray-300 dark:border-gray-700 text-gray-500 dark:text-gray-400 hover:border-indigo-300"}`}>
-                                  {on && <Check size={10} />}{esp}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
+          {view === "estoque" ? (
+            <>
+              {/* escolhe o estoque */}
+              <div>
+                <div className="text-[11px] font-semibold text-gray-500 dark:text-gray-400 mb-1.5">1. Escolha o estoque</div>
+                <div className="flex gap-1.5 flex-wrap">
+                  {espacos.map(esp => (
+                    <button key={esp} type="button" onClick={() => setEstoqueSel(esp)}
+                      className={`text-xs font-medium px-2.5 py-1.5 rounded-full border inline-flex items-center gap-1 ${estoqueSel === esp ? "bg-indigo-600 border-indigo-600 text-white" : "border-gray-300 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:border-indigo-300"}`}>
+                      {esp} <span className={estoqueSel === esp ? "text-white/80" : "text-gray-400"}>{noEstoque(esp)}</span>
+                    </button>
+                  ))}
                 </div>
-              );
-            })}
-            {grupos.length === 0 && <div className="text-xs text-gray-400 py-3 text-center">Nenhum produto.</div>}
-          </div>
+              </div>
+
+              {estoqueSel && (
+                <>
+                  <div className="relative">
+                    <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                    <input value={busca} onChange={e => setBusca(e.target.value)} placeholder="Buscar produto/fornecedor…"
+                      className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 dark:text-gray-100" />
+                  </div>
+                  <div className="text-[11px] font-semibold text-gray-500 dark:text-gray-400">2. Marque o que fica em <span className="text-indigo-600 dark:text-indigo-400">{estoqueSel}</span></div>
+                  <div className="divide-y divide-gray-100 dark:divide-gray-800 max-h-[30rem] overflow-y-auto">
+                    {grupos.map(([grupo, items]) => {
+                      const marcados = items.filter(i => (i.locais || []).includes(estoqueSel)).length;
+                      return (
+                        <div key={grupo} className="py-2">
+                          <div className="flex items-center justify-between gap-2 mb-1">
+                            <span className="text-[12px] font-bold text-gray-600 dark:text-gray-300 truncate">{grupo} <span className="font-normal text-gray-400">{marcados}/{items.length}</span></span>
+                            <span className="flex gap-2 text-[11px] shrink-0">
+                              <button type="button" onClick={() => void marcarGrupo(items, estoqueSel, true)} className="text-indigo-600 dark:text-indigo-400 hover:underline">todos</button>
+                              <button type="button" onClick={() => void marcarGrupo(items, estoqueSel, false)} className="text-gray-400 hover:text-gray-600">limpar</button>
+                            </span>
+                          </div>
+                          {items.map(i => {
+                            const on = (i.locais || []).includes(estoqueSel);
+                            const outros = (i.locais || []).filter(l => l !== estoqueSel);
+                            return (
+                              <label key={i.id} className="flex items-center gap-2.5 py-1.5 cursor-pointer">
+                                <input type="checkbox" checked={on} onChange={() => void toggleLocal(i, estoqueSel)} className="w-4 h-4 accent-indigo-600 shrink-0" />
+                                <span className="flex-1 min-w-0 text-sm text-gray-800 dark:text-gray-100 truncate">{i.nome}{outros.length > 0 && <span className="text-[10px] text-gray-400 ml-1.5">tbm: {outros.join(", ")}</span>}</span>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      );
+                    })}
+                    {grupos.length === 0 && <div className="text-xs text-gray-400 py-3 text-center">Nenhum produto.</div>}
+                  </div>
+                </>
+              )}
+              {!estoqueSel && <div className="text-xs text-gray-400">Escolha um estoque acima pra marcar os produtos.</div>}
+            </>
+          ) : (
+            // POR PRODUTO (chips)
+            <>
+              <div className="relative">
+                <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                <input value={busca} onChange={e => setBusca(e.target.value)} placeholder="Buscar produto/fornecedor…"
+                  className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 dark:text-gray-100" />
+              </div>
+              <div className="divide-y divide-gray-100 dark:divide-gray-800 max-h-[30rem] overflow-y-auto">
+                {grupos.map(([grupo, items]) => {
+                  const open = grupoAberto === grupo;
+                  const comEsp = items.filter(i => i.locais && i.locais.length).length;
+                  return (
+                    <div key={grupo} className="py-1.5">
+                      <button type="button" onClick={() => setGrupoAberto(open ? null : grupo)} className="w-full flex items-center gap-2 py-1.5 text-left">
+                        {open ? <ChevronDown size={15} className="text-gray-400 shrink-0" /> : <ChevronRight size={15} className="text-gray-400 shrink-0" />}
+                        <span className="flex-1 min-w-0 text-sm font-semibold text-gray-800 dark:text-gray-100 truncate">{grupo}</span>
+                        <span className={`text-[11px] shrink-0 ${comEsp === items.length ? "text-emerald-600 dark:text-emerald-400" : "text-gray-400"}`}>{comEsp}/{items.length}</span>
+                      </button>
+                      {open && (
+                        <div className="pl-5 pb-2 space-y-2">
+                          {items.map(i => (
+                            <div key={i.id} className="flex flex-col gap-1">
+                              <div className="text-[13px] text-gray-800 dark:text-gray-100">{i.nome}{!(i.locais && i.locais.length) && <span className="ml-1.5 text-[10px] text-amber-600 dark:text-amber-400">sem espaço</span>}</div>
+                              <div className="flex flex-wrap gap-1">
+                                {espacos.map(esp => {
+                                  const on = (i.locais || []).includes(esp);
+                                  return (
+                                    <button key={esp} type="button" onClick={() => void toggleLocal(i, esp)}
+                                      className={`text-[11px] px-2 py-0.5 rounded-full border inline-flex items-center gap-1 ${on ? "bg-indigo-100 text-indigo-700 border-indigo-300 dark:bg-indigo-900/40 dark:text-indigo-300 dark:border-indigo-700" : "border-gray-300 dark:border-gray-700 text-gray-500 dark:text-gray-400 hover:border-indigo-300"}`}>
+                                      {on && <Check size={10} />}{esp}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          )}
         </div>
       )}
     </div>
