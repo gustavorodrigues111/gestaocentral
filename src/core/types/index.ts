@@ -2981,6 +2981,10 @@ export type Fornecedor = {
   formaPedido?: string;              // como fazer o pedido: WhatsApp, e-mail, site, vendedor...
   pedidoMinimo?: string;             // (legado) texto livre: "R$ 300" ou "10 caixas"
   pedidoMinimoValor?: number;        // pedido mínimo estruturado: VALOR total do pedido (R$)
+  // Grupo de WhatsApp onde os pedidos deste fornecedor são feitos (waId "g:<id>").
+  // Base do ciclo preditivo: minerar o histórico do grupo + enviar o pedido nele.
+  whatsappGrupoWaId?: string;
+  whatsappGrupoNome?: string;        // snapshot do nome do grupo (exibição)
   ativo: boolean;
   criadoEm: string;
   criadoPor: string;

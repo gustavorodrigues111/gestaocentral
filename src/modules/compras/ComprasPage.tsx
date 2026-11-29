@@ -11,6 +11,7 @@ import { FornecedoresTab } from "./FornecedoresTab";
 import { PedidosTab } from "./PedidosTab";
 import { NovoPedidoModal } from "./NovoPedidoModal";
 import { SeedSororocaButton } from "./seedSororoca";
+import { VincularGruposPanel } from "./VincularGruposPanel";
 import { InsumosManager } from "../contagens/InsumosManager";
 import { PageContainer } from "../../core/ui/PageContainer";
 import { useTabPersistida } from "../../core/hooks/useTabPersistida";
@@ -181,13 +182,16 @@ export function ComprasPage() {
         </>
       )}
       {tab === "fornecedores" && (
-        <FornecedoresTab
-          fornecedores={fornecedores}
-          insumos={insumos}
-          restaurantId={rid}
-          podeConfig={podeConfig}
-          emissoresNota={emissoresNota}
-        />
+        <>
+          {podeConfig && <VincularGruposPanel rid={rid} />}
+          <FornecedoresTab
+            fornecedores={fornecedores}
+            insumos={insumos}
+            restaurantId={rid}
+            podeConfig={podeConfig}
+            emissoresNota={emissoresNota}
+          />
+        </>
       )}
 
       {novoPedido && (
