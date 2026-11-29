@@ -5,7 +5,8 @@ import { collection, onSnapshot, query, where } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
 import { useAuth } from "../../core/auth/AuthContext";
 import { useRestaurant } from "../../core/restaurant/RestaurantContext";
-import { canConfigurar, canVer } from "../../core/auth/permissions";
+import { canVer } from "../../core/auth/permissions";
+import { useCanAcao } from "../../core/auth/useCanAcao";
 import type { Contagem, Fornecedor, Insumo, Pedido, RecebimentoNota } from "../../core/types";
 import { FornecedoresTab } from "./FornecedoresTab";
 import { PedidosTab } from "./PedidosTab";
@@ -24,8 +25,12 @@ export function ComprasPage() {
   const { rid: ridParam } = useParams<{ rid: string }>();
   const rid = ridParam || "";
   const restaurant = restaurants.find(r => r.id === rid) || null;
-  const podeVer = canVer(me, rid, "compras");
-  const podeConfig = canConfigurar(me, rid, "compras");
+  const { can } = useCanAcao(rid);
+  const podeCriar = can("compras", "criarPedido");        // criar/aprovar pedido
+  const podeReceber = can("compras", "receber");           // conferência de recebimento
+  const podeConfigProd = can("compras", "configurarProdutos");
+  const podeConfigForn = can("compras", "configurarFornecs");
+  const podeVer = can("compras", "verPedidos") || podeCriar || podeReceber || podeConfigProd || podeConfigForn || canVer(me, rid, "compras");
 
   const [tab, setTab] = useTabPersistida<Tab>("compras", "pedidos");
   const [novoPedido, setNovoPedido] = useState(false);
@@ -80,11 +85,11 @@ export function ComprasPage() {
   // Notas de recebimento — pra vincular pedido↔NF (baixa) e sugerir fornecedores.
   const [recebimentos, setRecebimentos] = useState<RecebimentoNota[]>([]);
   useEffect(() => {
-    if (!rid || !podeConfig) { setRecebimentos([]); return; }
+    if (!rid || !podeVer) { setRecebimentos([]); return; }
     const q = query(collection(db, "recebimentos"), where("restaurantId", "==", rid));
     const unsub = onSnapshot(q, (snap) => setRecebimentos(snap.docs.map(d => ({ id: d.id, ...d.data() }) as RecebimentoNota).filter(n => !n.excluidoEm)), () => setRecebimentos([]));
     return () => unsub();
-  }, [rid, podeConfig]);
+  }, [rid, podeVer]);
   useEffect(() => { setEmissoresNota(recebimentos.map(v => ({ emissor: v.emissor, cnpjEmissor: v.cnpjEmissor }))); }, [recebimentos]);
 
   // Última contagem por insumo
@@ -169,26 +174,26 @@ export function ComprasPage() {
       {tab === "pedidos" && (
         <PedidosTab
           pedidos={pedidos}
-          podeConfig={podeConfig}
+          podeConfig={podeCriar || podeReceber}
           insumos={insumos}
           recebimentos={recebimentos}
-          onNovoPedido={podeConfig ? () => setNovoPedido(true) : undefined}
+          onNovoPedido={podeCriar ? () => setNovoPedido(true) : undefined}
         />
       )}
       {tab === "produtos" && (
         <>
-          {podeConfig && <SeedSororocaButton rid={rid} restaurantNome={restaurant.nome} criadoPor={me?.id || ""} />}
-          <InsumosManager rid={rid} podeConfig={podeConfig} />
+          {podeConfigProd && <SeedSororocaButton rid={rid} restaurantNome={restaurant.nome} criadoPor={me?.id || ""} />}
+          <InsumosManager rid={rid} podeConfig={podeConfigProd} />
         </>
       )}
       {tab === "fornecedores" && (
         <>
-          {podeConfig && <VincularGruposPanel rid={rid} />}
+          {podeConfigForn && <VincularGruposPanel rid={rid} />}
           <FornecedoresTab
             fornecedores={fornecedores}
             insumos={insumos}
             restaurantId={rid}
-            podeConfig={podeConfig}
+            podeConfig={podeConfigForn}
             emissoresNota={emissoresNota}
           />
         </>

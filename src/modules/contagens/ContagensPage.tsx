@@ -5,7 +5,7 @@ import { collection, onSnapshot, query, where } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
 import { useAuth } from "../../core/auth/AuthContext";
 import { useRestaurant } from "../../core/restaurant/RestaurantContext";
-import { canVer, canConfigurar } from "../../core/auth/permissions";
+import { canVer } from "../../core/auth/permissions";
 import { useCanAcao } from "../../core/auth/useCanAcao";
 import type { Contagem, ContagemSessao, Insumo, Fornecedor } from "../../core/types";
 import { LancarContagensTab } from "./LancarContagensTab";
@@ -22,9 +22,10 @@ export function ContagensPage() {
   const { rid: ridParam } = useParams<{ rid: string }>();
   const rid = ridParam || "";
   const restaurant = restaurants.find(r => r.id === rid) || null;
-  const podeVer = canVer(me, rid, "contagens");
-  const podeConfig = canConfigurar(me, rid, "contagens");
   const { can } = useCanAcao(rid);
+  const podeContar = can("contagens", "lancar");          // fazer a contagem (contar)
+  const podeConfig = can("contagens", "configurar");       // mexer no catálogo/espaços
+  const podeVer = can("contagens", "ver") || podeContar || podeConfig || canVer(me, rid, "contagens");
   const podeEditarContagem = can("contagens", "editarFinalizada");
 
   const [tab, setTab] = useState<Tab>("contagens");
@@ -89,7 +90,7 @@ export function ContagensPage() {
   if (tab === "contagens" && contando) {
     return (
       <PageContainer>
-        <LancarContagensTab insumos={insumos.filter(i => i.ativo)} ultimaContagem={ultimaContagem} restaurantId={rid} podeConfig={podeConfig} onSair={() => setContando(false)} />
+        <LancarContagensTab insumos={insumos.filter(i => i.ativo)} ultimaContagem={ultimaContagem} restaurantId={rid} podeConfig={podeContar} onSair={() => setContando(false)} />
       </PageContainer>
     );
   }
@@ -119,7 +120,7 @@ export function ContagensPage() {
       {tab === "contagens" && (
         <div className="space-y-4">
           {/* Iniciar / continuar contagem — largura completa */}
-          {podeConfig && (
+          {podeContar && (
             <button type="button" onClick={() => setContando(true)}
               className={`w-full inline-flex items-center justify-center gap-2 rounded-xl py-3.5 text-sm font-semibold text-white transition-colors ${nVivas > 0 ? "bg-emerald-600 hover:bg-emerald-700" : "bg-indigo-600 hover:bg-indigo-700"}`}>
               {nVivas > 0 ? <><Radio size={17} className="animate-pulse" /> Continuar contagem ao vivo</> : <><Pencil size={17} /> Iniciar nova contagem</>}

@@ -87,6 +87,11 @@ const ACOES_LEITURA = new Set([
 //
 // Indexado por moduleId pra distinguir "verPropria" de escala (self) de
 // "verPropria" de trilha (que não está em self-service hoje).
+// Ações NEUTRAS: assinatura de notificação, não acesso ao módulo. "receberAvisos"
+// é checada direto em useAvisos (canAcao granular); sozinha NÃO deve abrir ver nem
+// configurar a tela. Sem isso, marcar só "Receber avisos" liberava configurar tudo.
+const ACOES_NEUTRAS = new Set(["receberAvisos"]);
+
 const ACOES_SELF_SERVICE: Record<string, Set<string>> = {
   escala:   new Set(["verPropria"]),
   gorjetas: new Set(["verExtratoProprio"]),
@@ -109,7 +114,7 @@ const ACOES_OPERACIONAIS: Record<string, Set<string>> = {
 function mapearProfilePraLegacy(perms: PermissoesPerfil): RestaurantPermissions {
   const out: RestaurantPermissions = {};
   for (const [moduleId, acoes] of Object.entries(perms)) {
-    const ativas = Object.entries(acoes).filter(([, v]) => v === true);
+    const ativas = Object.entries(acoes).filter(([aid, v]) => v === true && !ACOES_NEUTRAS.has(aid));
     if (ativas.length === 0) continue;
 
     // Filtra ações self-service: NÃO contam pra abrir tela admin desse módulo

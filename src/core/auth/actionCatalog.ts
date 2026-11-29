@@ -163,14 +163,13 @@ export const CATALOGO: CatalogoModulo[] = [
     id: "contagens",
     icon: "boxes",
     label: "Contagens (AppMise)",
-    desc: "Contagem de estoque ciclo a ciclo",
+    desc: "Contagem de estoque por espaço (bar, estoque, câmara…)",
     area: "appmise",
     acoes: [
-      { id: "lancar",           label: "Lançar contagem" },
-      { id: "verCiclos",        label: "Ver ciclos atuais e passados" },
-      { id: "abrirFecharCiclo", label: "Abrir / fechar ciclo" },
+      { id: "ver",              label: "Ver contagens e painel" },
+      { id: "lancar",           label: "Fazer a contagem (contar)" },
       { id: "editarFinalizada", label: "Editar/corrigir contagem já finalizada" },
-      { id: "configurar",       label: "Configurar itens, categorias, estoques" },
+      { id: "configurar",       label: "Configurar produtos e espaços" },
     ],
   },
   {
