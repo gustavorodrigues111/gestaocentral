@@ -624,6 +624,7 @@ service cloud.firestore {
     match /insumos/{id}             { allow read, write: if authed(); }
     match /fornecedores/{id}        { allow read, write: if authed(); }
     match /pedidos/{id}             { allow read, write: if authed(); }
+    match /comprasPadroes/{id}      { allow read, write: if authed(); }   // padrão de pedidos minerado do grupo (F0/F1)
 
     // ── /admissoes ── candidato preenche o form via link público (sem auth)
     // Read: aberto (a página pública carrega a ficha pelo token).

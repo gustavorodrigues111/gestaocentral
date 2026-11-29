@@ -3044,6 +3044,21 @@ export type Insumo = {
 // Doc id determinístico = `${restaurantId}_${data}_${turno||"_"}` (1 sessão viva por
 // data+turno — quem abrir a mesma data/turno entra na mesma contagem).
 export type ContagemSessaoValor = { qty: number; porLocal?: { [local: string]: number }; obs?: string; porId?: string; porNome?: string; em?: string };
+
+// Padrão de pedidos APRENDIDO do histórico do grupo de WhatsApp de um fornecedor
+// (minerado por IA). Base da sugestão preditiva. 1 doc por (restaurante, fornecedor).
+export type CompraPadrao = {
+  id: string;
+  restaurantId: string;
+  fornecedorId: string;
+  fornecedorNome?: string;
+  geradoEm: string;
+  geradoPor?: string;
+  cadenciaDias?: number[];                 // dias que costuma pedir (0=dom … 6=sáb)
+  resumo?: string;                          // 1–2 frases do padrão
+  itens?: { nome: string; unidade?: string; qtdTipica?: number; frequencia?: number }[];
+  nPedidos?: number;                        // quantos pedidos históricos foram vistos
+};
 // Ciclo de vida: em_andamento (ao vivo, colaborativa) → realizada (finalizada) →
 // editada (corrigida depois, com permissão) → pedido (virou pedido: TRAVADA, só o
 // pedido edita). cancelada = abortada (guardada pra retomar). A sessão ao vivo tem
