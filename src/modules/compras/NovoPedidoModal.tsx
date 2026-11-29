@@ -78,7 +78,8 @@ export function NovoPedidoModal({ rid, insumos, fornecedores, contagens, pedidos
     return [...m.values()].sort((a, b) => b.registradoEm.localeCompare(a.registradoEm));
   }, [contagens, sessoesConsumidas]);
 
-  const categoriasExistentes = useMemo(() => [...new Set(insumos.filter(i => i.ativo).map(i => i.categoria || "(sem categoria)"))].sort((a, b) => a.localeCompare(b, "pt-BR")), [insumos]);
+  // "Categoria" no avulso = ÁREA do produto (Cozinha, Bar, Vinhos, Cervejas, Limpeza, Salão).
+  const categoriasExistentes = useMemo(() => [...new Set(insumos.filter(i => i.ativo).map(i => i.area || "(sem categoria)"))].sort((a, b) => a.localeCompare(b, "pt-BR")), [insumos]);
 
   // Mapa de contagem da sessão escolhida (ou vazio no avulso).
   const contagemMap = useMemo(() => {
@@ -91,7 +92,7 @@ export function NovoPedidoModal({ rid, insumos, fornecedores, contagens, pedidos
   // Grupos por fornecedor, filtrados pelo escopo.
   const grupos = useMemo(() => {
     let base = insumos;
-    if (origem === "avulso" && modo === "categoria" && !escopoTodos) base = insumos.filter(i => selecionados.has(i.categoria || "(sem categoria)"));
+    if (origem === "avulso" && modo === "categoria" && !escopoTodos) base = insumos.filter(i => selecionados.has(i.area || "(sem categoria)"));
     let gs = montarSugestao(base, contagemMap, fornecedores).filter(g => g.fornecedorId !== null);
     if (origem === "avulso" && modo === "fornecedor" && !escopoTodos) gs = gs.filter(g => g.fornecedorId && selecionados.has(g.fornecedorId));
     return gs.filter(g => !criados.includes(g.fornecedorId!));

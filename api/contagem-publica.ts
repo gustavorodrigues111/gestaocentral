@@ -25,11 +25,23 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const acao = String(body.acao || "");
     if (!token) { res.status(400).json({ ok: false, error: "token faltando" }); return; }
 
-    // Resolve o token → restaurante. Link inativo = bloqueado.
-    const link = await firestoreConsultarUm("contagemLinks", "token", token);
-    if (!link || link.ativo === false) { res.status(403).json({ ok: false, error: "Link inválido ou desativado." }); return; }
-    const rid = String(link.restaurantId || "");
-    if (!rid) { res.status(403).json({ ok: false, error: "Link sem restaurante." }); return; }
+    // Resolve o identificador da URL → restaurante. Aceita: (a) token antigo
+    // (contagemLinks.token), ou (b) APELIDO do restaurante (subdomain/shortCode),
+    // ex: /contar/sororoca. Em ambos, o link precisa estar ATIVO (contagemLinks.ativo).
+    let rid = "";
+    const porToken = await firestoreConsultarUm("contagemLinks", "token", token).catch(() => null);
+    if (porToken && porToken.ativo !== false) {
+      rid = String(porToken.restaurantId || "");
+    } else {
+      const rest = (await firestoreConsultarUm("restaurants", "subdomain", token.toLowerCase()).catch(() => null))
+        || (await firestoreConsultarUm("restaurants", "shortCode", token).catch(() => null))
+        || (await firestoreConsultarUm("restaurants", "shortCode", token.toUpperCase()).catch(() => null));
+      if (rest?.id) {
+        const cfg = await firestoreLer("contagemLinks", String(rest.id)).catch(() => null);
+        if (cfg && cfg.ativo !== false) rid = String(rest.id);
+      }
+    }
+    if (!rid) { res.status(403).json({ ok: false, error: "Link inválido ou desativado." }); return; }
 
     // Catálogo do restaurante (só ativos). Exclui categorias "pedido direto"
     // (ex: Cozinha) — essas não entram na contagem, vão pelo Pedido avulso.

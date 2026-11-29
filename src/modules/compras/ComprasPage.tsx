@@ -35,7 +35,6 @@ export function ComprasPage() {
 
   const [tab, setTab] = useTabPersistida<Tab>("compras", "pedidos");
   const [novoPedido, setNovoPedido] = useState(false);
-  const [inicioModal, setInicioModal] = useState<{ selecionadosFornecedores: string[] } | null>(null);
   const [insumos, setInsumos] = useState<Insumo[]>([]);
   const [contagens, setContagens] = useState<Contagem[]>([]);
   const [fornecedores, setFornecedores] = useState<Fornecedor[]>([]);
@@ -117,14 +116,6 @@ export function ComprasPage() {
     p.status === "rascunho" || p.status === "aprovado" || p.status === "enviado"
   ).length;
 
-  // Fornecedores da COZINHA (pedido direto) — pro atalho "Pedido da cozinha".
-  const cozinhaFornIds = useMemo(() => {
-    const set = new Set<string>();
-    for (const i of insumos) if ((i.area || "") === "Cozinha" && i.fornecedorPreferredId) set.add(i.fornecedorPreferredId);
-    return [...set];
-  }, [insumos]);
-  function abrirNovoPedido(inicio: { selecionadosFornecedores: string[] } | null) { setInicioModal(inicio); setNovoPedido(true); }
-
   if (!restaurant) return <div className="text-gray-500">Selecione um restaurante.</div>;
   if (!podeVer) {
     return (
@@ -182,21 +173,13 @@ export function ComprasPage() {
       </div>
 
       {tab === "pedidos" && (
-        <>
-          {podeCriar && cozinhaFornIds.length > 0 && (
-            <button type="button" onClick={() => abrirNovoPedido({ selecionadosFornecedores: cozinhaFornIds })}
-              className="mb-3 w-full rounded-xl border border-dashed border-indigo-300 dark:border-indigo-800 text-indigo-600 dark:text-indigo-300 py-2.5 text-sm font-semibold inline-flex items-center justify-center gap-2 hover:bg-indigo-50 dark:hover:bg-indigo-900/20">
-              🍳 Pedido da cozinha (direto)
-            </button>
-          )}
-          <PedidosTab
-            pedidos={pedidos}
-            podeConfig={podeCriar || podeReceber}
-            insumos={insumos}
-            recebimentos={recebimentos}
-            onNovoPedido={podeCriar ? () => abrirNovoPedido(null) : undefined}
-          />
-        </>
+        <PedidosTab
+          pedidos={pedidos}
+          podeConfig={podeCriar || podeReceber}
+          insumos={insumos}
+          recebimentos={recebimentos}
+          onNovoPedido={podeCriar ? () => setNovoPedido(true) : undefined}
+        />
       )}
       {tab === "produtos" && (
         <>
@@ -225,8 +208,7 @@ export function ComprasPage() {
           fornecedores={fornecedores}
           contagens={contagens}
           pedidos={pedidos}
-          inicio={inicioModal || undefined}
-          onClose={() => { setNovoPedido(false); setInicioModal(null); }}
+          onClose={() => setNovoPedido(false)}
           onCreated={() => setTab("pedidos")}
         />
       )}

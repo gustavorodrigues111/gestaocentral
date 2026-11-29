@@ -155,7 +155,7 @@ export function ContagensPage() {
       {tab === "conferencia" && <ConferenciaDashboard rid={rid} podeEditar={podeConferir} ocultarAreas={[...pedidoDireto]} />}
       {tab === "config" && (
         <>
-          {podeConfig && <LinkContagemPanel rid={rid} />}
+          {podeConfig && <LinkContagemPanel rid={rid} slug={restaurant?.subdomain || restaurant?.shortCode || rid} />}
           <InsumosManager rid={rid} podeConfig={podeConfig} />
         </>
       )}
