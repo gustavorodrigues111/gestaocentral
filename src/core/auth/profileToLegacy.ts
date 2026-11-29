@@ -75,7 +75,7 @@ const ACOES_LEITURA = new Set([
   "verCiclos", "verLeads", "verCandidaturas", "verCatalogo", "verVagas",
   "verTodas", "verLeituras", "verRelatoriosLote", "verInconformidades",
   "verProprio", "ler",
-  "compatibilidade", "estatistics", "exportar",
+  "compatibilidade", "estatistics", "exportar", "conferir",
 ]);
 
 // Ações específicas que são SELF-SERVICE: quando a pessoa só tem essas

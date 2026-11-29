@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Pencil, LayoutDashboard, History, Lock, Radio, Package, Truck } from "lucide-react";
+import { Pencil, LayoutDashboard, History, Lock, Radio, Package, Truck, ClipboardCheck } from "lucide-react";
 import { useParams, Link } from "react-router-dom";
 import { collection, onSnapshot, query, where } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
@@ -13,9 +13,10 @@ import { PainelContagensTab } from "./PainelContagensTab";
 import { HistoricoContagensTab } from "./HistoricoContagensTab";
 import { InsumosManager } from "./InsumosManager";
 import { LinkContagemPanel } from "./LinkContagemPanel";
+import { ConferenciaDashboard } from "./ConferenciaDashboard";
 import { PageContainer } from "../../core/ui/PageContainer";
 
-type Tab = "contagens" | "config";
+type Tab = "contagens" | "conferencia" | "config";
 
 export function ContagensPage() {
   const { pessoa: me } = useAuth();
@@ -26,7 +27,8 @@ export function ContagensPage() {
   const { can } = useCanAcao(rid);
   const podeContar = can("contagens", "lancar");          // fazer a contagem (contar)
   const podeConfig = can("contagens", "configurar");       // mexer no catálogo/espaços
-  const podeVer = can("contagens", "ver") || podeContar || podeConfig || canVer(me, rid, "contagens");
+  const podeConferir = can("contagens", "conferir");       // dashboard ao vivo + editar
+  const podeVer = can("contagens", "ver") || podeContar || podeConfig || podeConferir || canVer(me, rid, "contagens");
   const podeEditarContagem = can("contagens", "editarFinalizada");
 
   const [tab, setTab] = useState<Tab>("contagens");
@@ -100,10 +102,11 @@ export function ContagensPage() {
     <PageContainer>
       {/* Tabs — só Contagens e Insumos (painel/histórico foram mesclados aqui) */}
       <div className="flex border-b border-gray-200 dark:border-gray-800 mb-4 overflow-x-auto">
-        {([
+        {(([
           ["contagens", `Contagens${nVivas > 0 ? " · ● ao vivo" : ""}`, LayoutDashboard],
-          ["config",    `Insumos (${insumos.filter(i => i.ativo).length})`, Package],
-        ] as const).map(([id, label, Ico]) => (
+          ...(podeConferir ? [["conferencia", "Conferência", ClipboardCheck] as [Tab, string, typeof LayoutDashboard]] : []),
+          ["config", `Insumos (${insumos.filter(i => i.ativo).length})`, Package],
+        ]) as Array<[Tab, string, typeof LayoutDashboard]>).map(([id, label, Ico]) => (
           <button key={id} onClick={() => setTab(id)}
             className={`inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${
               tab === id ? "border-indigo-600 text-indigo-600 dark:text-indigo-400" : "border-transparent text-gray-500 hover:text-gray-800 dark:text-gray-400"
@@ -138,6 +141,7 @@ export function ContagensPage() {
           </div>
         </div>
       )}
+      {tab === "conferencia" && <ConferenciaDashboard rid={rid} podeEditar={podeConferir} />}
       {tab === "config" && (
         <>
           {podeConfig && <LinkContagemPanel rid={rid} />}

@@ -168,6 +168,7 @@ export const CATALOGO: CatalogoModulo[] = [
     acoes: [
       { id: "ver",              label: "Ver contagens e painel" },
       { id: "lancar",           label: "Fazer a contagem (contar)" },
+      { id: "conferir",         label: "Conferir contagem (painel ao vivo + editar)" },
       { id: "editarFinalizada", label: "Editar/corrigir contagem já finalizada" },
       { id: "configurar",       label: "Configurar produtos e espaços" },
     ],

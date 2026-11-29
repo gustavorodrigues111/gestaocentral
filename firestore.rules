@@ -627,6 +627,7 @@ service cloud.firestore {
     match /comprasPadroes/{id}      { allow read, write: if authed(); }   // padrão de pedidos minerado do grupo (F0/F1)
     match /contagemLinks/{id}         { allow read, write: if authed(); }   // link público de contagem (token) — service user resolve
     match /contagensPublicasLog/{id}  { allow read, write: if authed(); }   // log de quem contou pelo link
+    match /contagensEdicoes/{id}      { allow read, write: if authed(); }   // auditoria de edicoes na conferencia
 
     // ── /admissoes ── candidato preenche o form via link público (sem auth)
     // Read: aberto (a página pública carrega a ficha pelo token).
