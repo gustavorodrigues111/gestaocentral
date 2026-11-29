@@ -6,18 +6,19 @@
 //  LOG DE AUDITORIA (contagensEdicoes: de → para, quem, quando). Perm. "conferir".
 // ════════════════════════════════════════════════════════════════════════════
 import { useEffect, useMemo, useState } from "react";
-import { addDoc, collection, deleteDoc, deleteField, doc, onSnapshot, query, updateDoc, where } from "firebase/firestore";
+import { addDoc, collection, deleteField, doc, onSnapshot, query, updateDoc, where } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
 import { useAuth } from "../../core/auth/AuthContext";
 import { sanitizeForFirestore } from "../../core/firebase/sanitize";
 import { UNIDADES_LABEL } from "../../core/types";
 import type { ContagemSessao, Insumo } from "../../core/types";
-import { ClipboardCheck, ChevronDown, ChevronRight, Pencil, Check, X, Radio, History, Users, Ban } from "lucide-react";
+import { finalizarSessao, cancelarSessao } from "./sessaoLifecycle";
+import { ClipboardCheck, ChevronDown, ChevronRight, Pencil, Check, X, Radio, History, Users, Ban, Save } from "lucide-react";
 
 const SEM = "Sem espaço definido";
 type LogEntry = { restaurantId: string; nome: string; em: string; itens?: { insumoId: string; local: string; qty: number }[] };
 
-export function ConferenciaDashboard({ rid, podeEditar, podeCancelar = false, ocultarAreas = [] }: { rid: string; podeEditar: boolean; podeCancelar?: boolean; ocultarAreas?: string[] }) {
+export function ConferenciaDashboard({ rid, podeEditar, podeCancelar = false, podeFinalizar = false, podeContinuar = false, onContinuar, ocultarAreas = [] }: { rid: string; podeEditar: boolean; podeCancelar?: boolean; podeFinalizar?: boolean; podeContinuar?: boolean; onContinuar?: () => void; ocultarAreas?: string[] }) {
   const { pessoa: me } = useAuth();
   const [insumos, setInsumos] = useState<Insumo[]>([]);
   const [sessao, setSessao] = useState<ContagemSessao | null>(null);
@@ -111,18 +112,22 @@ export function ConferenciaDashboard({ rid, podeEditar, podeCancelar = false, oc
     setEditVals(vals); setEditId(i.id);
   }
 
+  const [acaoBusy, setAcaoBusy] = useState<"" | "fin" | "cancel">("");
+
   async function encerrar() {
-    if (!sessao || !me) return;
+    if (!sessao || !me || acaoBusy) return;
     if (!confirm("Encerrar esta contagem ao vivo? Os valores ficam salvos em 'Canceladas' — dá pra retomar no Histórico.")) return;
-    const now = new Date().toISOString();
-    try {
-      await addDoc(collection(db, "contagemSessoes"), sanitizeForFirestore({
-        restaurantId: rid, data: sessao.data || now.slice(0, 10), nome: sessao.nome || undefined, status: "cancelada",
-        valores: sessao.valores || {}, canceladaEm: now, canceladaPorNome: me.nome,
-        totalItens: Object.keys(sessao.valores || {}).length, atualizadoEm: now,
-      }));
-      await deleteDoc(doc(db, "contagemSessoes", `${rid}_live`)).catch(() => {});
-    } catch { /* snapshot reflete */ }
+    setAcaoBusy("cancel");
+    try { await cancelarSessao(rid, sessao, me); } catch { /* snapshot reflete */ } finally { setAcaoBusy(""); }
+  }
+
+  async function finalizar() {
+    if (!sessao || !me || acaoBusy) return;
+    if (!confirm(`Finalizar a contagem? Ela vira contagem oficial (${nContados} item(ns)) e some do ao vivo.`)) return;
+    setAcaoBusy("fin");
+    try { await finalizarSessao(rid, sessao, insumos, me); }
+    catch (e) { alert(e instanceof Error ? e.message : "Erro ao finalizar"); }
+    finally { setAcaoBusy(""); }
   }
 
   async function salvar(i: Insumo) {
@@ -183,6 +188,22 @@ export function ConferenciaDashboard({ rid, podeEditar, podeCancelar = false, oc
           </div>
         )}
       </div>
+
+      {(podeContinuar || podeFinalizar) && (
+        <div className="flex gap-2">
+          {podeContinuar && (
+            <button type="button" onClick={onContinuar} className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-sm font-semibold border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 bg-indigo-50/60 dark:bg-indigo-900/20 hover:bg-indigo-100 dark:hover:bg-indigo-900/30">
+              <Pencil size={15} /> Continuar contando no app
+            </button>
+          )}
+          {podeFinalizar && (
+            <button type="button" onClick={() => void finalizar()} disabled={!!acaoBusy || nContados === 0}
+              className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50">
+              <Save size={15} /> {acaoBusy === "fin" ? "Finalizando…" : "Finalizar contagem"}
+            </button>
+          )}
+        </div>
+      )}
 
       {areas.map(a => {
         const sa = statsArea(a);

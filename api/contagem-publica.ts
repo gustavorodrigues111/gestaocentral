@@ -60,7 +60,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         fornecedor: Array.isArray(i.fornecedores) && (i.fornecedores as Array<{ nome?: string }>)[0]?.nome
           ? String((i.fornecedores as Array<{ nome?: string }>)[0].nome) : (i.categoria ? String(i.categoria) : ""),
       }));
-      res.status(200).json({ ok: true, restauranteNome: rest?.nome ? String(rest.nome) : "", itens });
+      // Estado da sessão viva → a página reidrata o que já foi contado (retomar de onde parou).
+      const sess = await firestoreLer("contagemSessoes", `${rid}_live`).catch(() => null);
+      const valido = new Set(insumos.map(i => String(i.id)));
+      const valores = (sess && typeof sess.valores === "object" && sess.valores) ? sess.valores as Record<string, { qty?: number; porLocal?: Record<string, number> }> : {};
+      const contagem: Record<string, Record<string, number>> = {};
+      for (const [id, v] of Object.entries(valores)) {
+        if (!valido.has(id) || !v) continue;
+        if (typeof v.porLocal === "object" && v.porLocal) contagem[id] = v.porLocal;
+        else if (typeof v.qty === "number") contagem[id] = { "Sem espaço definido": v.qty };
+      }
+      res.status(200).json({ ok: true, restauranteNome: rest?.nome ? String(rest.nome) : "", itens, contagem, sessaoAtiva: !!sess });
       return;
     }
 

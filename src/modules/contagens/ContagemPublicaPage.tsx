@@ -17,12 +17,12 @@ export function ContagemPublicaPage() {
   const [erro, setErro] = useState("");
   const [restauranteNome, setRestauranteNome] = useState("");
   const [itens, setItens] = useState<Item[]>([]);
-  const [nome, setNome] = useState("");
+  const [nome, setNome] = useState<string>(() => { try { return (JSON.parse(localStorage.getItem(`contar:${token}`) || "{}").nome as string) || ""; } catch { return ""; } });
   const [tela, setTela] = useState<"nome" | "cat" | "local" | "contar" | "mais" | "obrigado">("nome");
   const [cat, setCat] = useState<string | null>(null);
   const [local, setLocal] = useState<string | null>(null);
   const [counts, setCounts] = useState<Record<string, string>>({});   // `${id}|${local}` → string
-  const [finalizados, setFinalizados] = useState<Set<string>>(new Set());   // `${cat}|${local}` finalizados no botão
+  const [finalizados, setFinalizados] = useState<Set<string>>(() => { try { const f = (JSON.parse(localStorage.getItem(`contar:${token}`) || "{}").finalizados as unknown); return new Set(Array.isArray(f) ? f.map(String) : []); } catch { return new Set(); } });   // `${cat}|${local}` finalizados no botão
   const [enviando, setEnviando] = useState(false);
 
   useEffect(() => {
@@ -30,13 +30,25 @@ export function ContagemPublicaPage() {
     (async () => {
       try {
         const r = await fetch("/api/contagem-publica", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token, acao: "catalogo" }) });
-        const j = await r.json() as { ok?: boolean; error?: string; restauranteNome?: string; itens?: Item[] };
+        const j = await r.json() as { ok?: boolean; error?: string; restauranteNome?: string; itens?: Item[]; contagem?: Record<string, Record<string, number>> };
         if (!r.ok || !j.ok) { setErro(j.error || "Não foi possível abrir a contagem."); }
-        else { setItens(j.itens || []); setRestauranteNome(j.restauranteNome || ""); }
+        else {
+          setItens(j.itens || []); setRestauranteNome(j.restauranteNome || "");
+          // Retoma de onde parou: valores já contados (do servidor) + nome/finalizados (deste aparelho).
+          const c: Record<string, string> = {};
+          for (const [id, pl] of Object.entries(j.contagem || {})) for (const [l, q] of Object.entries(pl || {})) c[`${id}|${l}`] = String(q);
+          if (Object.keys(c).length) setCounts(c);   // nome/finalizados já vêm do localStorage (init do state)
+        }
       } catch { setErro("Falha de conexão."); }
       finally { setLoading(false); }
     })();
   }, [token]);
+
+  // Guarda nome + locais finalizados neste aparelho (retomar após fechar o navegador).
+  useEffect(() => {
+    if (!token) return;
+    try { localStorage.setItem(`contar:${token}`, JSON.stringify({ nome, finalizados: [...finalizados] })); } catch { /* ignora */ }
+  }, [token, nome, finalizados]);
 
   const categorias = useMemo(() => [...new Set(itens.map(i => i.area || "Sem categoria"))].sort((a, b) => a.localeCompare(b, "pt-BR")), [itens]);
   const locaisDoItem = (i: Item) => (i.locais && i.locais.length ? i.locais : [SEM]);

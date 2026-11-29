@@ -137,12 +137,21 @@ export function ContagensPage() {
         <div className="space-y-4">
           {/* Iniciar / continuar contagem — largura completa */}
           <LinkContagemBotao rid={rid} slug={restaurant?.subdomain || restaurant?.shortCode || rid} podeConfig={podeConfig} />
-          {podeContar && (
+          {nVivas > 0 ? (
+            <div className="rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-900/15 px-3 py-3 flex items-center gap-2 flex-wrap">
+              <Radio size={15} className="text-emerald-600 dark:text-emerald-400 animate-pulse shrink-0" />
+              <span className="text-sm font-medium text-emerald-800 dark:text-emerald-200">Contagem ao vivo em andamento</span>
+              <div className="ml-auto flex gap-2 flex-wrap">
+                {podeConferir && <button type="button" onClick={() => setTab("conferencia")} className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 inline-flex items-center gap-1"><ClipboardCheck size={14} /> Acompanhar</button>}
+                {podeContar && <button type="button" onClick={() => setContando(true)} className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300 inline-flex items-center gap-1"><Pencil size={14} /> Continuar no app</button>}
+              </div>
+            </div>
+          ) : podeContar ? (
             <button type="button" onClick={() => setContando(true)}
-              className={`w-full inline-flex items-center justify-center gap-2 rounded-xl py-3.5 text-sm font-semibold text-white transition-colors ${nVivas > 0 ? "bg-emerald-600 hover:bg-emerald-700" : "bg-indigo-600 hover:bg-indigo-700"}`}>
-              {nVivas > 0 ? <><Radio size={17} className="animate-pulse" /> Continuar contagem ao vivo</> : <><Pencil size={17} /> Iniciar nova contagem</>}
+              className="w-full inline-flex items-center justify-center gap-2 rounded-xl py-3.5 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 transition-colors">
+              <Pencil size={17} /> Iniciar nova contagem
             </button>
-          )}
+          ) : null}
 
           {/* Painel (cards + maiores faltas expansível) */}
           <PainelContagensTab insumos={insumosContar} ultimaContagem={ultimaContagem} rid={rid} fornecedores={fornecedores} />
@@ -154,7 +163,7 @@ export function ContagensPage() {
           </div>
         </div>
       )}
-      {tab === "conferencia" && <ConferenciaDashboard rid={rid} podeEditar={podeConferir} podeCancelar={podeCancelar} ocultarAreas={[...pedidoDireto]} />}
+      {tab === "conferencia" && <ConferenciaDashboard rid={rid} podeEditar={podeConferir} podeCancelar={podeCancelar} podeFinalizar={podeConferir} podeContinuar={podeContar} onContinuar={() => { setTab("contagens"); setContando(true); }} ocultarAreas={[...pedidoDireto]} />}
       {tab === "config" && <InsumosManager rid={rid} podeConfig={podeConfig} />}
     </PageContainer>
   );
