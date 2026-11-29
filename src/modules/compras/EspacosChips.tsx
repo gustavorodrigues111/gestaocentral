@@ -111,9 +111,9 @@ export function EspacosChipsPanel({ rid }: { rid: string }) {
 
   // Renomeia um espaço (daqui pra frente): reescreve locais[] em todos os produtos.
   async function renomearEspaco(old: string) {
-    const nv = (window.prompt(`Renomear o espaço "${old}" para:`, old) || "").trim();
+    const nv = (window.prompt(`Renomear o espaço "${old}" para:\n(se o nome já existir, os produtos são UNIDOS nesse espaço)`, old) || "").trim();
     if (!nv || nv === old) return;
-    if (espacos.includes(nv)) { alert(`Já existe um espaço "${nv}". Escolha outro nome.`); return; }
+    if (espacos.includes(nv) && !confirm(`Já existe o espaço "${nv}". Unir "${old}" a "${nv}"? Os produtos de "${old}" passam para "${nv}".`)) return;
     const afetados = insumos.filter(i => (i.locais || []).includes(old));
     if (afetados.length) {
       const b = writeBatch(db);
