@@ -466,12 +466,13 @@ export function InsumosManager({ rid, podeConfig }: { rid: string; podeConfig: b
 
       {/* Sugeridos do recebimento */}
       {podeConfig && sugestoesNovas.length > 0 && (
-        <div className="rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50/60 dark:bg-amber-900/10 overflow-hidden">
+        <div className="rounded-xl border border-dashed border-gray-200 dark:border-gray-800 bg-gray-50/70 dark:bg-gray-900/40 overflow-hidden">
           <button type="button" onClick={() => setSugestoesAbertas(v => !v)} className="w-full flex items-center gap-2 px-3 py-2 text-left">
-            <Sparkles size={15} className="text-amber-500 shrink-0" />
-            <span className="text-sm font-semibold text-amber-900 dark:text-amber-200">Sugeridos do recebimento ({gruposSugeridos.length})</span>
-            {iaPendentes > 0 && <Loader2 size={13} className="animate-spin text-amber-500" />}
-            <span className="ml-auto text-xs font-medium text-amber-700 dark:text-amber-400">{sugestoesAbertas ? "ocultar" : "ver"}</span>
+            <Sparkles size={14} className="text-gray-400 shrink-0" />
+            <span className="text-[13px] font-medium text-gray-600 dark:text-gray-300">Produtos novos vistos nas notas ({gruposSugeridos.length})</span>
+            <span className="text-[10px] text-gray-400 font-normal">opcional</span>
+            {iaPendentes > 0 && <Loader2 size={13} className="animate-spin text-gray-400" />}
+            <span className="ml-auto text-xs font-medium text-indigo-600 dark:text-indigo-400">{sugestoesAbertas ? "ocultar" : "ver"}</span>
           </button>
           {sugestoesAbertas && (
             <div className="px-3 pb-3 space-y-2">
