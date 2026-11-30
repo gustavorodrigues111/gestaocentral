@@ -181,8 +181,13 @@ function ImportarIdealModal({ insumos, onClose }: { insumos: Insumo[]; onClose: 
       const row = (aoa[r] || []) as unknown[];
       const nomeP = String(row[colProd] ?? "").trim();
       if (!nomeP) continue;
-      const ideal = Number(row[colIdeal]);
-      if (!isFinite(ideal) || ideal <= 0) continue;
+      // Célula de ideal EM BRANCO = não mexe (protege contra zerar tudo sem querer).
+      // Valor 0 explícito = atualiza (zera o ideal). Texto/negativo = ignora.
+      const rawIdeal = row[colIdeal];
+      const vazio = rawIdeal === undefined || rawIdeal === null || String(rawIdeal).trim() === "";
+      if (vazio) continue;
+      const ideal = Number(String(rawIdeal).replace(",", "."));
+      if (!isFinite(ideal) || ideal < 0) continue;
       const forn = colForn >= 0 ? String(row[colForn] ?? "").trim() : "";
       const id = idx.achar(semUnidade(nomeP)) || idx.achar(nomeP);
       if (id) {
