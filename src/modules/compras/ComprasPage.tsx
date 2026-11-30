@@ -185,8 +185,8 @@ export function ComprasPage() {
       {tab === "produtos" && (
         <>
           {podeConfigProd && <EspacosChipsPanel rid={rid} />}
+          {podeConfigProd && <div className="mb-3 flex justify-end"><ImportarIdealButton insumos={insumos} /></div>}
           <InsumosManager rid={rid} podeConfig={podeConfigProd} />
-          {podeConfigProd && <div className="mt-5"><ImportarIdealButton insumos={insumos} /></div>}
           {podeConfigProd && <div className="mt-6 pt-4 border-t border-gray-200 dark:border-gray-800"><SeedSororocaButton rid={rid} restaurantNome={restaurant.nome} criadoPor={me?.id || ""} /></div>}
         </>
       )}
