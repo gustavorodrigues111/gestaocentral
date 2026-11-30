@@ -99,6 +99,24 @@ function DetalheModal({ sessao, insumos, rid, podeEditar, onContinuar, onClose }
     .map(([id, v]) => ({ id, v, insumo: insumoById.get(id) }))
     .sort((a, b) => (a.insumo?.nome || a.id).localeCompare(b.insumo?.nome || b.id, "pt-BR")), [sessao, insumoById]);
 
+  // Visão da contagem finalizada: por categoria (padrão), fornecedor ou local.
+  const [view, setView] = useState<"categoria" | "fornecedor" | "local">("categoria");
+  const fornNome = (i?: Insumo) => i?.fornecedores?.find(f => f.primario)?.nome || i?.fornecedores?.[0]?.nome || i?.categoria || "(sem fornecedor)";
+  const grupos = useMemo(() => {
+    const m = new Map<string, Array<{ id: string; nome: string; qty: number; obs?: string; insumo?: Insumo }>>();
+    for (const { id, v, insumo } of linhas) {
+      if (view === "local") {
+        const pl = v.porLocal && Object.keys(v.porLocal).length ? v.porLocal : null;
+        if (pl) for (const [esp, q] of Object.entries(pl)) { const a = m.get(esp) || []; a.push({ id: id + "@" + esp, nome: insumo?.nome || id, qty: Number(q) || 0, obs: v.obs, insumo }); m.set(esp, a); }
+        else { const a = m.get("(sem local)") || []; a.push({ id, nome: insumo?.nome || id, qty: v.qty, obs: v.obs, insumo }); m.set("(sem local)", a); }
+      } else {
+        const k = view === "categoria" ? (insumo?.categoria || "(sem categoria)") : fornNome(insumo);
+        const a = m.get(k) || []; a.push({ id, nome: insumo?.nome || id, qty: v.qty, obs: v.obs, insumo }); m.set(k, a);
+      }
+    }
+    return [...m.entries()].map(([titulo, itens]) => ({ titulo, itens: itens.sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")) })).sort((a, b) => a.titulo.localeCompare(b.titulo, "pt-BR"));
+  }, [linhas, view]);
+
   async function salvarEdicao() {
     if (!me) return;
     setSalvando(true); setErr("");
@@ -160,21 +178,31 @@ function DetalheModal({ sessao, insumos, rid, podeEditar, onContinuar, onClose }
 
         {travada && <div className="text-[12px] inline-flex items-center gap-1.5 text-violet-700 dark:text-violet-300 bg-violet-50 dark:bg-violet-900/15 border border-violet-200 dark:border-violet-800 rounded-lg px-2.5 py-1.5"><Lock size={13} /> Um pedido foi gerado a partir desta contagem — ela ficou travada. Edite o pedido no módulo Compras.</div>}
 
-        <div className="rounded-xl border border-gray-200 dark:border-gray-800 divide-y divide-gray-100 dark:divide-gray-800 max-h-[50vh] overflow-auto">
+        {!editando && (
+          <div className="flex rounded-lg bg-gray-100 dark:bg-gray-800 p-0.5 gap-0.5 text-[12px]">
+            {([["categoria", "Categoria"], ["fornecedor", "Fornecedor"], ["local", "Local"]] as ["categoria" | "fornecedor" | "local", string][]).map(([v, l]) => (
+              <button key={v} type="button" onClick={() => setView(v)} className={`flex-1 py-1 rounded-md font-medium transition-colors ${view === v ? "bg-white dark:bg-gray-900 text-indigo-600 dark:text-indigo-300 shadow-sm" : "text-gray-500 dark:text-gray-400"}`}>{l}</button>
+            ))}
+          </div>
+        )}
+        <div className="rounded-xl border border-gray-200 dark:border-gray-800 max-h-[50vh] overflow-auto">
           {linhas.length === 0 && <div className="text-sm text-gray-400 p-4 text-center">Sem itens.</div>}
-          {linhas.map(({ id, v, insumo }) => (
+          {editando && <div className="divide-y divide-gray-100 dark:divide-gray-800">{linhas.map(({ id, v, insumo }) => (
             <div key={id} className="flex items-center justify-between gap-2 px-3 py-1.5 text-sm">
-              <div className="min-w-0">
-                <span className="text-gray-900 dark:text-gray-100">{insumo?.nome || id}</span>
-                {v.obs && <span className="ml-1.5 text-[11px] text-gray-400 italic">{v.obs}</span>}
-                {v.porNome && !editando && <span className="ml-1.5 text-[10px] text-gray-400">· {v.porNome}</span>}
-              </div>
-              {editando ? (
-                <input type="number" min={0} step="any" value={edits[id] ?? ""} onChange={e => setEdits(s => ({ ...s, [id]: e.target.value }))}
-                  className="w-20 px-2 py-1 text-sm text-right rounded border border-indigo-300 dark:border-indigo-700 bg-white dark:bg-gray-900 tabular-nums" />
-              ) : (
-                <span className="shrink-0 tabular-nums font-semibold text-gray-800 dark:text-gray-100">{v.qty} {und(insumo)}</span>
-              )}
+              <div className="min-w-0"><span className="text-gray-900 dark:text-gray-100">{insumo?.nome || id}</span>{v.obs && <span className="ml-1.5 text-[11px] text-gray-400 italic">{v.obs}</span>}</div>
+              <input type="number" min={0} step="any" value={edits[id] ?? ""} onChange={e => setEdits(s => ({ ...s, [id]: e.target.value }))}
+                className="w-20 px-2 py-1 text-sm text-right rounded border border-indigo-300 dark:border-indigo-700 bg-white dark:bg-gray-900 tabular-nums" />
+            </div>
+          ))}</div>}
+          {!editando && grupos.map(g => (
+            <div key={g.titulo}>
+              <div className="px-3 py-1 text-[10px] uppercase tracking-wide text-gray-400 font-semibold bg-gray-50 dark:bg-gray-900/40 sticky top-0">{g.titulo} <span className="text-gray-300 dark:text-gray-600">({g.itens.length})</span></div>
+              {g.itens.map(it => (
+                <div key={it.id} className="flex items-center justify-between gap-2 px-3 py-1.5 text-sm border-t border-gray-100 dark:border-gray-800">
+                  <div className="min-w-0"><span className="text-gray-900 dark:text-gray-100">{it.nome}</span>{it.obs && <span className="ml-1.5 text-[11px] text-gray-400 italic">{it.obs}</span>}</div>
+                  <span className="shrink-0 tabular-nums font-semibold text-gray-800 dark:text-gray-100">{it.qty} {und(it.insumo)}</span>
+                </div>
+              ))}
             </div>
           ))}
         </div>
