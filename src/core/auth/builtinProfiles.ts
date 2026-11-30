@@ -72,6 +72,12 @@ export const BUILTIN_GERENTE_RESTAURANTE: AccessProfile = {
     contagens: {
       ver: true, lancar: true, conferir: true, editarFinalizada: true, cancelar: true, configurar: true,
     },
+    abastecimento: {
+      receberAvisos: true,
+      contar: true, conferir: true, cancelarContagem: true, editarContagem: true,
+      verPedidos: true, pedir: true, enviarPedido: true, receber: true,
+      cadastrarProdutos: true, cadastrarFornecedores: true,
+    },
     checklists: {
       executar: true, verTime: true, configurar: true,
     },

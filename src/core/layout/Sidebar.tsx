@@ -156,11 +156,12 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
       if (pessoa.isMaster) return true;
       return canAcaoRid("ponto", "conferir") || canAcaoRid("ponto", "banco") || canAcaoRid("ponto", "sincronizar") || canAcaoRid("ponto", "regras") || canAcaoRid("ponto", "validar");
     }
-    // Abastecimento (piloto): módulo unificado Contagens+Compras. Aparece pra quem
-    // já enxerga Contagens OU Compras — sem exigir ativação/permissão própria ainda.
+    // Abastecimento (piloto): módulo unificado. Aparece por permissão PRÓPRIA
+    // (abastecimento.*), sem exigir ativação da empresa ainda. Visibilidade =
+    // acesso (perfis built-in já têm; custom precisam conceder em Pessoas).
     if (moduleId === "abastecimento") {
       if (pessoa.isMaster) return true;
-      return canUse(pessoa, rid, "contagens") || canUse(pessoa, rid, "compras");
+      return canUse(pessoa, rid, "abastecimento");
     }
     // Escala Praticada: tela só-leitura "como o mês foi". Segue a Previsão de
     // Escala — ativa junto e usa a MESMA permissão (não tem config própria).

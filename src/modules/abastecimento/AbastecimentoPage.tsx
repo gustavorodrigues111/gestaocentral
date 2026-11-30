@@ -11,7 +11,6 @@ import { collection, onSnapshot, query, where, doc } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
 import { useAuth } from "../../core/auth/AuthContext";
 import { useRestaurant } from "../../core/restaurant/RestaurantContext";
-import { canVer } from "../../core/auth/permissions";
 import { useCanAcao } from "../../core/auth/useCanAcao";
 import type { Contagem, ContagemSessao, Fornecedor, Insumo, Pedido, RecebimentoNota } from "../../core/types";
 import { PageContainer } from "../../core/ui/PageContainer";
@@ -43,23 +42,29 @@ export function AbastecimentoPage() {
   const restaurant = restaurants.find(r => r.id === rid) || null;
   const { can } = useCanAcao(rid);
 
-  // Permissões (reusa os catálogos existentes contagens/* e compras/*).
-  const podeContar = can("contagens", "lancar");
-  const podeConferir = can("contagens", "conferir");
-  const podeCancelar = can("contagens", "cancelar");
-  const podeEditarContagem = can("contagens", "editarFinalizada");
-  const podeCriar = can("compras", "criarPedido");
-  const podeReceber = can("compras", "receber");
-  const podeConfigProd = can("contagens", "configurar") || can("compras", "configurarProdutos");
-  const podeConfigForn = can("compras", "configurarFornecs");
-  const podeVer = podeContar || podeConferir || podeCriar || podeReceber || podeConfigProd || podeConfigForn
-    || canVer(me, rid, "contagens") || canVer(me, rid, "compras");
+  // Permissões próprias do módulo Abastecimento (catálogo "abastecimento").
+  const podeContar = can("abastecimento", "contar");
+  const podeConferir = can("abastecimento", "conferir");
+  const podeCancelar = can("abastecimento", "cancelarContagem");
+  const podeEditarContagem = can("abastecimento", "editarContagem");
+  const podeCriar = can("abastecimento", "pedir");
+  const podeReceber = can("abastecimento", "receber");
+  const podeVerPedidos = can("abastecimento", "verPedidos");
+  const podeConfigProd = can("abastecimento", "cadastrarProdutos");
+  const podeConfigForn = can("abastecimento", "cadastrarFornecedores");
+  const podeVer = podeContar || podeConferir || podeCriar || podeReceber || podeVerPedidos || podeConfigProd || podeConfigForn;
+  // Visibilidade por superfície.
+  const showContar = podeContar || podeConferir;
+  const showPedir = podeCriar || podeReceber || podeVerPedidos;
+  const showCadastro = podeConfigProd || podeConfigForn;
 
   const [tab, setTab] = useState<Tab>("contar");
   const [cadSec, setCadSec] = useState<CadSec>("produtos");
   const [contando, setContando] = useState(false);
   const [conf, setConf] = useState(false);   // acompanhar a contagem ao vivo (dentro do Contar)
   const [novoPedido, setNovoPedido] = useState(false);
+  const tabEfetiva: Tab = ((tab === "contar" && showContar) || (tab === "pedir" && showPedir) || (tab === "cadastro" && showCadastro))
+    ? tab : (showContar ? "contar" : showPedir ? "pedir" : "cadastro");
 
   const [insumos, setInsumos] = useState<Insumo[]>([]);
   const [contagens, setContagens] = useState<Contagem[]>([]);
@@ -136,7 +141,7 @@ export function AbastecimentoPage() {
   }
 
   // Contando: tela cheia de lançar contagem (com voltar).
-  if (tab === "contar" && contando) {
+  if (tabEfetiva === "contar" && contando) {
     return (
       <PageContainer>
         <LancarContagensTab insumos={insumosContar} ultimaContagem={ultimaContagem} restaurantId={rid} podeConfig={podeContar} onSair={() => setContando(false)} />
@@ -144,11 +149,11 @@ export function AbastecimentoPage() {
     );
   }
 
-  const abas: Array<[Tab, string, typeof Package]> = [
-    ["contar", `Contar${nVivas > 0 ? " · ● ao vivo" : ""}`, Boxes],
-    ["pedir", `Pedidos (${pedidos.length})`, ClipboardList],
-    ["cadastro", "Cadastro", Settings],
-  ];
+  const abas = ([
+    showContar ? ["contar", `Contar${nVivas > 0 ? " · ● ao vivo" : ""}`, Boxes] : null,
+    showPedir ? ["pedir", `Pedidos (${pedidos.length})`, ClipboardList] : null,
+    showCadastro ? ["cadastro", "Cadastro", Settings] : null,
+  ].filter(Boolean)) as Array<[Tab, string, typeof Package]>;
 
   return (
     <PageContainer>
@@ -161,7 +166,7 @@ export function AbastecimentoPage() {
         {abas.map(([id, label, Ico]) => (
           <button key={id} onClick={() => setTab(id)}
             className={`inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${
-              tab === id ? "border-indigo-600 text-indigo-600 dark:text-indigo-400" : "border-transparent text-gray-500 hover:text-gray-800 dark:text-gray-400"
+              tabEfetiva === id ? "border-indigo-600 text-indigo-600 dark:text-indigo-400" : "border-transparent text-gray-500 hover:text-gray-800 dark:text-gray-400"
             }`}>
             <Ico size={15} /> {label}
           </button>
@@ -169,14 +174,14 @@ export function AbastecimentoPage() {
       </div>
 
       {/* ── CONTAR ── */}
-      {tab === "contar" && conf && (
+      {tabEfetiva === "contar" && conf && (
         <div className="space-y-3">
           <button type="button" onClick={() => setConf(false)} className="text-[12px] text-gray-500 hover:text-gray-800 inline-flex items-center gap-1"><ArrowLeft size={13} /> voltar pra contagem</button>
           <ConferenciaDashboard rid={rid} podeEditar={podeConferir} podeCancelar={podeCancelar} podeFinalizar={podeConferir} podeContinuar={podeContar}
             onContinuar={() => { setConf(false); setContando(true); }} ocultarAreas={[...pedidoDireto]} />
         </div>
       )}
-      {tab === "contar" && !conf && (
+      {tabEfetiva === "contar" && !conf && (
         <div className="space-y-4">
           <LinkContagemBotao rid={rid} slug={restaurant?.subdomain || restaurant?.shortCode || rid} podeConfig={podeConfigProd} />
           {nVivas > 0 ? (
@@ -203,7 +208,7 @@ export function AbastecimentoPage() {
       )}
 
       {/* ── PEDIR ── */}
-      {tab === "pedir" && (
+      {tabEfetiva === "pedir" && (
         <>
           <PedidosTab pedidos={pedidos} podeConfig={podeCriar || podeReceber} insumos={insumos} recebimentos={recebimentos} onNovoPedido={podeCriar ? () => setNovoPedido(true) : undefined} />
           {novoPedido && (
@@ -214,7 +219,7 @@ export function AbastecimentoPage() {
       )}
 
       {/* ── CADASTRO (hub) ── */}
-      {tab === "cadastro" && (
+      {tabEfetiva === "cadastro" && (
         <div className="space-y-4">
           <div className="flex flex-wrap rounded-xl bg-gray-100 dark:bg-gray-800 p-1 gap-1">
             {([["produtos", "Produtos", Package], ["espacos", "Espaços", MapPin], ["areas", "Áreas", Tag], ["fornecedores", "Fornecedores", Building2], ["ferramentas", "Ferramentas", Settings]] as Array<[CadSec, string, typeof Package]>).map(([id, label, Ico]) => (
