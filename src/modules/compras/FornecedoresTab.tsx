@@ -1,7 +1,7 @@
-import { useMemo, useState, type ReactNode } from "react";
-import { Building2, Smartphone, Mail, MessageSquare, Ban, Check, GitMerge, Sparkles, ChevronRight, Pencil, Clock, Package, FileText, User, Search } from "lucide-react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Building2, Smartphone, Mail, MessageSquare, Ban, Check, GitMerge, Sparkles, ChevronRight, Pencil, Clock, Package, FileText, User, Search, Users } from "lucide-react";
 import { authHeader } from "../../core/firebase/idToken";
-import { addDoc, collection, deleteDoc, doc, updateDoc, writeBatch } from "firebase/firestore";
+import { addDoc, collection, deleteDoc, doc, getDocs, onSnapshot, query, updateDoc, where, writeBatch } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
 import { useAuth } from "../../core/auth/AuthContext";
 import { Modal } from "../../core/ui/Modal";
@@ -493,6 +493,12 @@ function FornecedorModal({
   const [appLink, setAppLink] = useState(fornecedor?.appLink || "");
   const [telefone, setTelefone] = useState(fornecedor?.telefone || "");
   const [envioAutoGrupo, setEnvioAutoGrupo] = useState(fornecedor?.envioAutoGrupo ?? false);
+  // Vínculo de grupo direto no cadastro (antes só dava pra fazer noutra tela).
+  const [grupoWaId, setGrupoWaId] = useState(fornecedor?.whatsappGrupoWaId || "");
+  const [grupoNome, setGrupoNome] = useState(fornecedor?.whatsappGrupoNome || "");
+  const [grupoNumeroId, setGrupoNumeroId] = useState(fornecedor?.whatsappGrupoNumeroId || "");
+  const [grupos, setGrupos] = useState<{ waId: string; nome: string }[]>([]);
+  const [gruposCarregando, setGruposCarregando] = useState(false);
   const [pedidoMinimo, setPedidoMinimo] = useState(fornecedor?.pedidoMinimo || "");
   const [pedidoMinimoValor, setPedidoMinimoValor] = useState(fornecedor?.pedidoMinimoValor != null ? String(fornecedor.pedidoMinimoValor) : "");
   const [observacoes, setObservacoes] = useState(fornecedor?.observacoes || "");
@@ -524,6 +530,38 @@ function FornecedorModal({
     finally { setBuscandoCnpj(false); }
   }
 
+  // Carrega os grupos de WhatsApp (mesma fonte do inbox/VincularGrupos) só quando
+  // "Grupo de WhatsApp" está selecionado — pra listar no seletor inline.
+  useEffect(() => {
+    if (formaPedidoTipo !== "grupo") return;
+    setGruposCarregando(true);
+    const unsub = onSnapshot(
+      query(collection(db, "whatsappContatos"), where("ehGrupo", "==", true)),
+      (s) => {
+        setGrupos(s.docs
+          .map(d => { const x = d.data() as Record<string, unknown>; return { waId: String(x.waId || d.id), nome: String(x.nomeManual || x.nomeGrupo || "Grupo") }; })
+          .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")));
+        setGruposCarregando(false);
+      },
+      () => { setGrupos([]); setGruposCarregando(false); },
+    );
+    return () => unsub();
+  }, [formaPedidoTipo]);
+
+  // Escolheu um grupo no seletor: guarda waId+nome e tenta descobrir a LINHA dona
+  // (instância Evolution) pelas mensagens já capturadas desse grupo.
+  async function escolherGrupo(waId: string) {
+    if (!waId) { setGrupoWaId(""); setGrupoNome(""); setGrupoNumeroId(""); setEnvioAutoGrupo(false); return; }
+    const g = grupos.find(x => x.waId === waId);
+    setGrupoWaId(waId);
+    setGrupoNome(g?.nome || "");
+    try {
+      const snap = await getDocs(query(collection(db, "whatsappMensagens"), where("waId", "==", waId)));
+      const num = (snap.docs.map(d => d.data() as Record<string, unknown>).find(x => x.numeroId)?.numeroId as string) || "";
+      setGrupoNumeroId(num);
+    } catch { /* sem msgs ainda — fica sem a linha, só copiar */ }
+  }
+
   async function salvar() {
     if (!nome.trim()) { setErr("Nome obrigatório"); return; }
     if (!me) return;
@@ -549,7 +587,12 @@ function FornecedorModal({
         appNome: appNome.trim() || undefined,
         appLink: appLink.trim() || undefined,
         telefone: telefone.trim() || undefined,
-        envioAutoGrupo: formaPedidoTipo === "grupo" ? envioAutoGrupo : undefined,
+        envioAutoGrupo: formaPedidoTipo === "grupo" ? envioAutoGrupo : false,
+        // Strings vazias (não undefined) pra que trocar/desvincular grupo SOBRESCREVA
+        // o valor antigo no updateDoc — undefined é descartado pelo sanitize.
+        whatsappGrupoWaId: formaPedidoTipo === "grupo" ? grupoWaId : "",
+        whatsappGrupoNome: formaPedidoTipo === "grupo" && grupoWaId ? grupoNome : "",
+        whatsappGrupoNumeroId: formaPedidoTipo === "grupo" && grupoWaId ? grupoNumeroId : "",
         pedidoMinimo: pedidoMinimo.trim() || undefined,
         pedidoMinimoValor: pedidoMinimoValor.trim() ? Number(pedidoMinimoValor.replace(",", ".")) || undefined : undefined,
         observacoes: observacoes.trim() || undefined,
@@ -572,7 +615,7 @@ function FornecedorModal({
   }
 
   return (
-    <Modal title={isNew ? "+ Novo fornecedor" : `Editar — ${fornecedor.nome}`} onClose={onClose} maxWidth="max-w-md">
+    <Modal title={isNew ? "+ Novo fornecedor" : `Editar — ${fornecedor.nome}`} onClose={onClose} maxWidth="max-w-lg">
       <div className="space-y-3">
         <Input
           label="Nome *"
@@ -596,51 +639,79 @@ function FornecedorModal({
           value={email}
           onChange={(e) => setEmail(e.target.value)}
         />
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <div className="flex items-end gap-2">
-              <Input label="CNPJ" value={cnpj} onChange={(e) => { setCnpj(e.target.value); setCnpjMsg(""); }} placeholder="00.000.000/0000-00" className="flex-1" />
-              <Button type="button" variant="secondary" onClick={() => void buscarCnpj()} disabled={buscandoCnpj || cnpj.replace(/\D/g, "").length !== 14} title="Buscar dados na Receita Federal">
-                {buscandoCnpj ? "Buscando…" : <span className="inline-flex items-center gap-1.5"><Search size={14} /> Receita</span>}
-              </Button>
-            </div>
-            {cnpjMsg && <p className="text-[11px] mt-1 text-gray-500 dark:text-gray-400">{cnpjMsg}</p>}
+        {/* CNPJ + consulta na Receita — linha própria, botão com espaço de sobra */}
+        <div>
+          <label className="text-xs font-medium text-gray-600 dark:text-gray-300">CNPJ</label>
+          <div className="flex items-stretch gap-2 mt-1">
+            <Input value={cnpj} onChange={(e) => { setCnpj(e.target.value); setCnpjMsg(""); }} placeholder="00.000.000/0000-00" className="flex-1" />
+            <Button type="button" variant="secondary" onClick={() => void buscarCnpj()} disabled={buscandoCnpj || cnpj.replace(/\D/g, "").length !== 14} title="Buscar dados na Receita Federal" className="shrink-0 whitespace-nowrap">
+              {buscandoCnpj ? "Buscando…" : <span className="inline-flex items-center gap-1.5"><Search size={14} /> Receita</span>}
+            </Button>
           </div>
+          {cnpjMsg && <p className="text-[11px] mt-1 text-gray-500 dark:text-gray-400">{cnpjMsg}</p>}
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Input label="Vendedor (contato)" value={nomeVendedor} onChange={(e) => setNomeVendedor(e.target.value)} placeholder="ex: João" />
           <Input label="Prazo de entrega" value={prazoEntrega} onChange={(e) => setPrazoEntrega(e.target.value)} placeholder="ex: 2 dias úteis" />
-          <div>
-            <label className="text-xs font-medium text-gray-600 dark:text-gray-300">Como pedir</label>
-            <select value={formaPedidoTipo} onChange={(e) => setFormaPedidoTipo(e.target.value as NonNullable<Fornecedor["formaPedidoTipo"]> | "")}
-              className="w-full h-9 px-2 mt-1 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-sm">
-              <option value="">— escolher —</option>
-              <option value="grupo">Grupo de WhatsApp</option>
-              <option value="whatsapp">WhatsApp direto</option>
-              <option value="email">E-mail</option>
-              <option value="app">App do fornecedor</option>
-              <option value="telefone">Telefone</option>
-              <option value="outro">Outro</option>
-            </select>
-            {formaPedidoTipo === "grupo" && (
-              <div className="mt-1.5 space-y-1.5">
-                <p className="text-[11px] text-gray-500">{fornecedor?.whatsappGrupoNome ? `Grupo vinculado: ${fornecedor.whatsappGrupoNome}` : "Vincule o grupo em Cadastro → Fornecedores → Vincular grupos."}</p>
-                <label className="flex items-start gap-2 text-[12px] text-gray-700 dark:text-gray-300">
-                  <input type="checkbox" checked={envioAutoGrupo} onChange={(e) => setEnvioAutoGrupo(e.target.checked)} className="w-4 h-4 mt-0.5 accent-indigo-600 shrink-0" />
-                  <span>Enviar o pedido <strong>direto</strong> no grupo (pela linha conectada, com confirmação). Desligado = só copiar a mensagem.</span>
-                </label>
-                {envioAutoGrupo && !fornecedor?.whatsappGrupoNumeroId && <p className="text-[11px] text-amber-600 dark:text-amber-400">Pra enviar automático falta saber a linha dona do grupo — vincule o grupo e aguarde ele sincronizar mensagens.</p>}
-              </div>
-            )}
-            {formaPedidoTipo === "whatsapp" && <p className="text-[11px] text-gray-500 mt-1">Usa o WhatsApp do fornecedor (campo acima).</p>}
-            {formaPedidoTipo === "email" && <p className="text-[11px] text-gray-500 mt-1">Usa o e-mail do fornecedor (campo acima).</p>}
-            {formaPedidoTipo === "app" && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">
-                <Input label="Nome do app" value={appNome} onChange={(e) => setAppNome(e.target.value)} placeholder="ex: App Heineken" />
-                <Input label="Link (opcional)" value={appLink} onChange={(e) => setAppLink(e.target.value)} placeholder="https://..." />
-              </div>
-            )}
-            {formaPedidoTipo === "telefone" && <Input label="Telefone" value={telefone} onChange={(e) => setTelefone(e.target.value)} placeholder="ex: 11 99999-9999" className="mt-2" />}
-            {formaPedidoTipo === "outro" && <Input label="Como (detalhe)" value={formaPedido} onChange={(e) => setFormaPedido(e.target.value)} placeholder="ex: site X, vendedor fulano" className="mt-2" />}
-          </div>
+        </div>
+
+        {/* Como pedir — bloco próprio (largura total): o conteúdo expande e não
+            cabe numa célula de grade sem desalinhar os campos vizinhos. */}
+        <div>
+          <label className="text-xs font-medium text-gray-600 dark:text-gray-300">Como pedir</label>
+          <select value={formaPedidoTipo} onChange={(e) => setFormaPedidoTipo(e.target.value as NonNullable<Fornecedor["formaPedidoTipo"]> | "")}
+            className="w-full h-9 px-2 mt-1 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-sm">
+            <option value="">— escolher —</option>
+            <option value="grupo">Grupo de WhatsApp</option>
+            <option value="whatsapp">WhatsApp direto</option>
+            <option value="email">E-mail</option>
+            <option value="app">App do fornecedor</option>
+            <option value="telefone">Telefone</option>
+            <option value="outro">Outro</option>
+          </select>
+
+          {formaPedidoTipo === "grupo" && (
+            <div className="mt-2 rounded-lg border border-emerald-200 dark:border-emerald-900/40 bg-emerald-50/50 dark:bg-emerald-900/10 p-2.5 space-y-2">
+              <label className="flex items-center gap-1.5 text-[12px] font-medium text-emerald-800 dark:text-emerald-300">
+                <Users size={13} /> Grupo do fornecedor
+              </label>
+              <select value={grupoWaId} onChange={(e) => void escolherGrupo(e.target.value)}
+                className="w-full h-9 px-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-sm">
+                <option value="">{gruposCarregando ? "Carregando grupos…" : "— sem grupo (só copiar) —"}</option>
+                {grupoWaId && !grupos.some(g => g.waId === grupoWaId) && (
+                  <option value={grupoWaId}>{grupoNome || grupoWaId}</option>
+                )}
+                {grupos.map(g => <option key={g.waId} value={g.waId}>{g.nome}</option>)}
+              </select>
+              {!gruposCarregando && grupos.length === 0 && (
+                <p className="text-[11px] text-amber-600 dark:text-amber-400">Nenhum grupo encontrado. A linha do WhatsApp precisa estar no grupo e ter recebido mensagem (aparece no Inbox) pra listar aqui.</p>
+              )}
+              {grupoWaId && (
+                <>
+                  <label className="flex items-start gap-2 text-[12px] text-gray-700 dark:text-gray-300">
+                    <input type="checkbox" checked={envioAutoGrupo} onChange={(e) => setEnvioAutoGrupo(e.target.checked)} className="w-4 h-4 mt-0.5 accent-emerald-600 shrink-0" />
+                    <span>Enviar o pedido <strong>direto</strong> no grupo (pela linha conectada, com confirmação). Desligado = só copiar a mensagem.</span>
+                  </label>
+                  {envioAutoGrupo && !grupoNumeroId && <p className="text-[11px] text-amber-600 dark:text-amber-400">Pra enviar automático falta saber a linha dona do grupo — aguarde ele receber/sincronizar uma mensagem.</p>}
+                  {envioAutoGrupo && grupoNumeroId && <p className="text-[11px] text-emerald-700 dark:text-emerald-400 inline-flex items-center gap-1"><Check size={12} /> Pronto pra enviar automático.</p>}
+                </>
+              )}
+            </div>
+          )}
+          {formaPedidoTipo === "whatsapp" && <p className="text-[11px] text-gray-500 mt-1">Usa o WhatsApp do fornecedor (campo acima).</p>}
+          {formaPedidoTipo === "email" && <p className="text-[11px] text-gray-500 mt-1">Usa o e-mail do fornecedor (campo acima).</p>}
+          {formaPedidoTipo === "app" && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">
+              <Input label="Nome do app" value={appNome} onChange={(e) => setAppNome(e.target.value)} placeholder="ex: App Heineken" />
+              <Input label="Link (opcional)" value={appLink} onChange={(e) => setAppLink(e.target.value)} placeholder="https://..." />
+            </div>
+          )}
+          {formaPedidoTipo === "telefone" && <Input label="Telefone" value={telefone} onChange={(e) => setTelefone(e.target.value)} placeholder="ex: 11 99999-9999" className="mt-2" />}
+          {formaPedidoTipo === "outro" && <Input label="Como (detalhe)" value={formaPedido} onChange={(e) => setFormaPedido(e.target.value)} placeholder="ex: site X, vendedor fulano" className="mt-2" />}
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
           <Input label="Pedido mínimo (obs.)" value={pedidoMinimo} onChange={(e) => setPedidoMinimo(e.target.value)} placeholder="ex: R$ 300 ou 10 cx" />
           <div>
             <Input label="Valor mínimo do pedido (R$)" type="number" inputMode="decimal" value={pedidoMinimoValor} onChange={(e) => setPedidoMinimoValor(e.target.value)} placeholder="ex: 300" />
