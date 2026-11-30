@@ -166,7 +166,34 @@ function DetalheModal({ sessao, insumos, rid, podeEditar, onContinuar, onClose }
     finally { setSalvando(false); }
   }
 
+  // Reabrir uma contagem finalizada: volta pro ao vivo com o que já foi contado,
+  // pra incluir itens novos (que precisam estar cadastrados, com local). Limpa as
+  // linhas de `contagens` desta sessão pra não duplicar — ao finalizar de novo,
+  // elas são regravadas do zero.
+  async function reabrir() {
+    if (!me || travada) return;
+    if (!confirm("Reabrir esta contagem?\n\nEla volta a ficar AO VIVO com o que já foi contado, pra você incluir itens novos. (Cadastre o produto antes, com o local/espaço, senão ele não aparece.)\n\nQuando terminar, finalize de novo.")) return;
+    setSalvando(true); setErr("");
+    try {
+      const now = new Date().toISOString();
+      const liveId = `${rid}_live`;
+      // Apaga as linhas antigas desta sessão (evita dobrar no pedido ao refinalizar).
+      const snap = await getDocs(query(collection(db, "contagens"), where("sessaoId", "==", sessao.id)));
+      for (const d of snap.docs) await deleteDoc(d.ref);
+      await setDoc(doc(db, "contagemSessoes", liveId), sanitizeForFirestore({
+        restaurantId: rid, data: sessao.data, nome: sessao.nome || undefined, turno: sessao.turno || undefined, status: "em_andamento",
+        valores: sessao.valores || {}, iniciadoPor: sessao.iniciadoPor || me.id, iniciadoPorNome: sessao.iniciadoPorNome || me.nome,
+        iniciadoEm: sessao.iniciadoEm || now, atualizadoEm: now, atualizadoPorNome: me.nome,
+      }), { merge: true });
+      if (sessao.id !== liveId) await deleteDoc(doc(db, "contagemSessoes", sessao.id)).catch(() => {});
+      onClose();
+      onContinuar();
+    } catch (e) { setErr(e instanceof Error ? e.message : "Erro ao reabrir"); }
+    finally { setSalvando(false); }
+  }
+
   const info = STATUS_INFO[st];
+  const podeReabrir = podeEditar && !travada && (st === "realizada" || st === "editada");
   return (
     <Modal title={<span className="inline-flex items-center gap-2">Contagem · {fmtDia(sessao.data)}{sessao.turno ? ` · ${sessao.turno}` : ""}</span>} onClose={onClose} maxWidth="max-w-lg"
       headerAction={podeEditar && !travada && st !== "cancelada" && !editando ? <button type="button" onClick={() => setEditando(true)} title="Editar contagem" className="text-gray-400 hover:text-indigo-600 dark:hover:text-indigo-400 p-1"><Pencil size={16} /></button> : undefined}>
@@ -211,6 +238,7 @@ function DetalheModal({ sessao, insumos, rid, podeEditar, onContinuar, onClose }
 
         <div className="flex justify-end gap-2 pt-2 border-t border-gray-200 dark:border-gray-800">
           {st === "cancelada" && <Button variant="secondary" onClick={() => void retomar()} disabled={salvando}><span className="inline-flex items-center gap-1.5"><RotateCcw size={14} /> Retomar</span></Button>}
+          {!editando && podeReabrir && <Button variant="secondary" onClick={() => void reabrir()} disabled={salvando}><span className="inline-flex items-center gap-1.5"><RotateCcw size={14} /> Reabrir p/ incluir itens</span></Button>}
           {editando ? (
             <>
               <Button variant="secondary" onClick={() => setEditando(false)} disabled={salvando}>Cancelar</Button>
