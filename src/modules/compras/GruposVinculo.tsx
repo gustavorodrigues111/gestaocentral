@@ -79,7 +79,10 @@ function ImportarVinculosModal({ fornecedores, onClose }: { fornecedores: Fornec
   async function aoEscolher(file: File) {
     setErro(""); setMsg(""); setGravado(0);
     try {
-      const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
+      // .csv: lê como TEXTO (UTF-8) pra não embaralhar acento; .xlsx: binário.
+      const wb = file.name.toLowerCase().endsWith(".csv")
+        ? XLSX.read(await file.text(), { type: "string" })
+        : XLSX.read(await file.arrayBuffer(), { type: "array" });
       setFileName(file.name);
       const ws = wb.Sheets[wb.SheetNames[0]];
       const aoa = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, blankrows: false });

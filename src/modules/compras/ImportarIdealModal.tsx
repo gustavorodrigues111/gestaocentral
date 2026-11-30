@@ -83,8 +83,10 @@ function ImportarIdealModal({ insumos, onClose }: { insumos: Insumo[]; onClose: 
   async function aoEscolherArquivo(f: File) {
     setErro(""); setMsg(""); setGravado(0);
     try {
-      const buf = await f.arrayBuffer();
-      const wbk = XLSX.read(buf, { type: "array" });
+      // .csv: lê como TEXTO (UTF-8) pra não embaralhar acento; .xlsx: binário.
+      const wbk = f.name.toLowerCase().endsWith(".csv")
+        ? XLSX.read(await f.text(), { type: "string" })
+        : XLSX.read(await f.arrayBuffer(), { type: "array" });
       setWb(wbk); setAbas(wbk.SheetNames); setFileName(f.name);
       const pref = wbk.SheetNames.find(n => /ideal/i.test(n)) || wbk.SheetNames[0];
       setAbaSel(pref);
