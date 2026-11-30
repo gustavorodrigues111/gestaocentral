@@ -9,7 +9,7 @@
 //  Gera 1 pedido por fornecedor.
 // ════════════════════════════════════════════════════════════════════════════
 import { useEffect, useMemo, useState } from "react";
-import { Building2, ClipboardList, TriangleAlert, ChevronDown, ChevronRight, ClipboardCheck, PencilLine, ArrowLeft, Tag, Check, CalendarDays, Minus, Plus, Package, Search } from "lucide-react";
+import { Building2, ClipboardList, TriangleAlert, ChevronDown, ChevronRight, ClipboardCheck, PencilLine, ArrowLeft, Tag, Check, CalendarDays, Minus, Plus, Package, Search, GitMerge } from "lucide-react";
 import { addDoc, collection, doc, updateDoc, onSnapshot, query, where } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
 import { useAuth } from "../../core/auth/AuthContext";
@@ -40,7 +40,8 @@ export function NovoPedidoModal({ rid, insumos, fornecedores, contagens, pedidos
   const { pessoa: me } = useAuth();
   const [step, setStep] = useState<"origem" | "contagem" | "avulso" | "builder">(inicio ? "builder" : "origem");
   const [origem, setOrigem] = useState<"contagem" | "avulso" | null>(inicio ? "avulso" : null);
-  const [sessaoId, setSessaoId] = useState<string | null>(null);
+  // Uma ou MAIS sessões de contagem (juntar bar + salão etc. num pedido só).
+  const [sessaoIds, setSessaoIds] = useState<Set<string>>(new Set());
   const [modo, setModo] = useState<"fornecedor" | "categoria">("fornecedor");
   const [selecionados, setSelecionados] = useState<Set<string>>(new Set(inicio?.selecionadosFornecedores || []));
   const [buscaAvulso, setBuscaAvulso] = useState("");   // filtro da lista de fornecedores/categorias
@@ -64,7 +65,14 @@ export function NovoPedidoModal({ rid, insumos, fornecedores, contagens, pedidos
   }, [rid]);
 
   // ── Sessões de contagem que ainda NÃO viraram pedido ─────────────────────────
-  const sessoesConsumidas = useMemo(() => new Set(pedidos.map(p => p.origemContagemSessaoId).filter(Boolean) as string[]), [pedidos]);
+  const sessoesConsumidas = useMemo(() => {
+    const s = new Set<string>();
+    for (const p of pedidos) {
+      if (p.origemContagemSessaoId) s.add(p.origemContagemSessaoId);
+      for (const id of (p.origemContagemSessaoIds || [])) s.add(id);
+    }
+    return s;
+  }, [pedidos]);
   const sessoes = useMemo(() => {
     const m = new Map<string, { sessaoId: string; data: string; turno?: string; nome?: string; registradoEm: string; itens: number }>();
     for (const c of contagens) {
@@ -79,13 +87,18 @@ export function NovoPedidoModal({ rid, insumos, fornecedores, contagens, pedidos
   // "Categoria" no avulso = ÁREA do produto (Cozinha, Bar, Vinhos, Cervejas, Limpeza, Salão).
   const categoriasExistentes = useMemo(() => [...new Set(insumos.filter(i => i.ativo).map(i => i.area || "(sem categoria)"))].sort((a, b) => a.localeCompare(b, "pt-BR")), [insumos]);
 
-  // Mapa de contagem da sessão escolhida (ou vazio no avulso).
+  // Mapa de contagem das sessões escolhidas (ou vazio no avulso). Juntando várias
+  // contagens, vale a contagem MAIS RECENTE de cada item (registradoEm maior).
   const contagemMap = useMemo(() => {
-    if (origem !== "contagem" || !sessaoId) return {} as Record<string, Contagem>;
+    if (origem !== "contagem" || sessaoIds.size === 0) return {} as Record<string, Contagem>;
     const m: Record<string, Contagem> = {};
-    for (const c of contagens) if (c.sessaoId === sessaoId && !m[c.insumoId]) m[c.insumoId] = c;
+    for (const c of contagens) {
+      if (!c.sessaoId || !sessaoIds.has(c.sessaoId)) continue;
+      const cur = m[c.insumoId];
+      if (!cur || (c.registradoEm || "") > (cur.registradoEm || "")) m[c.insumoId] = c;
+    }
     return m;
-  }, [origem, sessaoId, contagens]);
+  }, [origem, sessaoIds, contagens]);
 
   // Grupos por fornecedor, filtrados pelo escopo.
   const grupos = useMemo(() => {
@@ -137,7 +150,8 @@ export function NovoPedidoModal({ rid, insumos, fornecedores, contagens, pedidos
         fornecedorWhatsappSnapshot: g.fornecedor.whatsapp, itens,
         totalEstimado: totalEstimado > 0 ? totalEstimado : undefined, status: "rascunho",
         iaEspelho: itens.map(it => ({ ...it })), geradoPorIA: false,
-        origemContagemSessaoId: origem === "contagem" && sessaoId ? sessaoId : undefined,
+        origemContagemSessaoId: origem === "contagem" && sessaoIds.size ? [...sessaoIds][0] : undefined,
+        origemContagemSessaoIds: origem === "contagem" && sessaoIds.size ? [...sessaoIds] : undefined,
         criadoEm: now, criadoPor: me.id, atualizadoEm: now,
       };
       // Sempre MESCLA: se já existe um pedido ABERTO (não enviado) desse fornecedor,
@@ -153,14 +167,26 @@ export function NovoPedidoModal({ rid, insumos, fornecedores, contagens, pedidos
         }
         const mergeItens = [...mapa.values()];
         const mergeTotal = mergeItens.reduce((s, it) => s + ((it.precoUnit || 0) * it.qtdPedida), 0);
-        await updateDoc(doc(db, "pedidos", abertoExistente.id), sanitizeForFirestore({ itens: mergeItens, totalEstimado: mergeTotal > 0 ? mergeTotal : undefined, atualizadoEm: now }));
+        // Une as sessões de origem (as já registradas + as desta geração) pra que
+        // TODAS fiquem marcadas como consumidas e não reapareçam no seletor.
+        const sessoesOrigem = [...new Set([
+          ...(abertoExistente.origemContagemSessaoId ? [abertoExistente.origemContagemSessaoId] : []),
+          ...(abertoExistente.origemContagemSessaoIds || []),
+          ...(origem === "contagem" ? [...sessaoIds] : []),
+        ])];
+        await updateDoc(doc(db, "pedidos", abertoExistente.id), sanitizeForFirestore({
+          itens: mergeItens, totalEstimado: mergeTotal > 0 ? mergeTotal : undefined, atualizadoEm: now,
+          ...(sessoesOrigem.length ? { origemContagemSessaoIds: sessoesOrigem, origemContagemSessaoId: sessoesOrigem[0] } : {}),
+        }));
         pedidoId = abertoExistente.id;
       } else {
         const ref = await addDoc(collection(db, "pedidos"), sanitizeForFirestore(pedido));
         pedidoId = ref.id;
       }
-      if (origem === "contagem" && sessaoId) {
-        await updateDoc(doc(db, "contagemSessoes", sessaoId), sanitizeForFirestore({ status: "pedido", pedidoId, atualizadoEm: now })).catch(() => {});
+      if (origem === "contagem") {
+        for (const sid of sessaoIds) {
+          await updateDoc(doc(db, "contagemSessoes", sid), sanitizeForFirestore({ status: "pedido", pedidoId, atualizadoEm: now })).catch(() => {});
+        }
       }
       setCriados(c => [...c, g.fornecedorId!]);
       onCreated?.();
@@ -214,8 +240,23 @@ export function NovoPedidoModal({ rid, insumos, fornecedores, contagens, pedidos
             <div className="text-sm text-gray-400 py-6 text-center">Nenhuma contagem pendente. Lance uma contagem no módulo Contagens, ou faça um pedido avulso.</div>
           ) : (
             <div className="space-y-1.5">
+              {/* Juntar várias contagens (bar + salão etc.) num pedido só — vale a
+                  contagem mais recente de cada item. Resolve "o bar contou e não
+                  entrou no pedido do Zé". */}
+              {sessoes.length > 1 && (
+                <button type="button" onClick={() => { setSessaoIds(new Set(sessoes.map(s => s.sessaoId))); setAjustes({}); setStep("builder"); }}
+                  className="w-full text-left rounded-xl border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-900/20 px-3 py-2.5 hover:border-emerald-500 transition-all flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-lg bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 inline-flex items-center justify-center shrink-0"><GitMerge size={18} /></div>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-sm font-semibold text-emerald-900 dark:text-emerald-200">Juntar as {sessoes.length} contagens pendentes</div>
+                    <div className="text-[11px] text-emerald-700 dark:text-emerald-400">um pedido só com tudo que foi contado (bar + salão + …)</div>
+                  </div>
+                  <ChevronRight size={16} className="text-emerald-400 shrink-0" />
+                </button>
+              )}
+              {sessoes.length > 1 && <div className="text-[11px] text-gray-400 text-center pt-0.5">ou use uma contagem só:</div>}
               {sessoes.map(s => (
-                <button key={s.sessaoId} type="button" onClick={() => { setSessaoId(s.sessaoId); setAjustes({}); setStep("builder"); }}
+                <button key={s.sessaoId} type="button" onClick={() => { setSessaoIds(new Set([s.sessaoId])); setAjustes({}); setStep("builder"); }}
                   className="group w-full text-left rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 px-3 py-2.5 hover:border-indigo-400 hover:shadow-sm transition-all flex items-center gap-3">
                   <div className="w-9 h-9 rounded-lg bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-300 inline-flex items-center justify-center shrink-0"><CalendarDays size={18} /></div>
                   <div className="min-w-0 flex-1">
@@ -289,6 +330,11 @@ export function NovoPedidoModal({ rid, insumos, fornecedores, contagens, pedidos
         <div className="space-y-3">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <button type="button" onClick={() => setStep(origem === "contagem" ? "contagem" : "avulso")} className="text-[12px] text-gray-500 hover:text-gray-800 inline-flex items-center gap-1"><ArrowLeft size={13} /> voltar</button>
+            {origem === "contagem" && sessaoIds.size > 1 && (
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 rounded-full px-2.5 py-1">
+                <GitMerge size={12} /> juntando {sessaoIds.size} contagens
+              </span>
+            )}
           </div>
 
           {grupos.length === 0 && (

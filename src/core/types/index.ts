@@ -3187,7 +3187,8 @@ export type Pedido = {
   observacaoRecebimento?: string;
   atualizadoEm: string;
   // ─ Sugestão da IA (gerada ao enviar a contagem; persiste, não re-avalia) ─
-  origemContagemSessaoId?: string;    // sessão de contagem que originou
+  origemContagemSessaoId?: string;    // sessão de contagem que originou (1ª, retrocompat)
+  origemContagemSessaoIds?: string[]; // todas as sessões juntadas neste pedido
   geradoPorIA?: boolean;
   iaEspelho?: PedidoItem[];           // snapshot da sugestão da IA (pra "restaurar")
   iaResumo?: string;                  // explicação curta da IA (mínimos, pacote, etc.)
