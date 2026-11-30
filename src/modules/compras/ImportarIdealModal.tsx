@@ -6,7 +6,7 @@
 //  insumo.idealStock. Não cria produto novo — só preenche o ideal dos que casam.
 // ════════════════════════════════════════════════════════════════════════════
 import { useMemo, useRef, useState } from "react";
-import { FileSpreadsheet, Loader2, Check, AlertTriangle } from "lucide-react";
+import { FileSpreadsheet, Loader2, Check, AlertTriangle, Download } from "lucide-react";
 import XLSX from "xlsx-js-style";
 import { writeBatch, doc } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
@@ -25,6 +25,30 @@ function semUnidade(nome: string): string {
   const s = String(nome || "").replace(/\s+/g, " ").trim();
   const i = Math.max(s.lastIndexOf(" - "), s.lastIndexOf("- "));
   return i >= 0 ? s.slice(0, i).trim() : s;
+}
+
+// Exporta a lista REAL de produtos do app (CSV) pra casar o ideal offline, sem
+// depender do matcher em runtime.
+export function ExportarProdutosButton({ insumos }: { insumos: Insumo[] }) {
+  function exportar() {
+    const esc = (v: unknown) => { const s = String(v ?? ""); return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+    const head = ["id", "nome", "categoria", "area", "fornecedor", "unidade", "idealStock", "minStock", "fatorCompra"];
+    const linhas = insumos.filter(i => i.ativo !== false).map(i => {
+      const forn = i.fornecedores && i.fornecedores.length ? (i.fornecedores.find(f => f.primario)?.nome || i.fornecedores[0].nome) : "";
+      return [i.id, i.nome, i.categoria || "", i.area || "", forn, i.unidade || "", i.idealStock ?? "", i.minStock ?? "", i.fatorCompra ?? ""].map(esc).join(",");
+    });
+    const csv = "﻿" + [head.join(","), ...linhas].join("\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const a = document.createElement("a");
+    a.href = url; a.download = "produtos-planejamento.csv"; a.click();
+    URL.revokeObjectURL(url);
+  }
+  return (
+    <button type="button" onClick={exportar}
+      className="inline-flex items-center gap-2 text-[13px] font-medium text-gray-600 dark:text-gray-300 hover:underline">
+      <Download size={15} /> Exportar produtos (CSV)
+    </button>
+  );
 }
 
 export function ImportarIdealButton({ insumos }: { insumos: Insumo[] }) {
