@@ -210,7 +210,7 @@ export function AbastecimentoPage() {
       {/* ── PEDIR ── */}
       {tabEfetiva === "pedir" && (
         <>
-          <PedidosTab pedidos={pedidos} podeConfig={podeCriar || podeReceber} insumos={insumos} recebimentos={recebimentos} onNovoPedido={podeCriar ? () => setNovoPedido(true) : undefined} />
+          <PedidosTab pedidos={pedidos} podeConfig={podeCriar || podeReceber} insumos={insumos} recebimentos={recebimentos} fornecedores={fornecedores} onNovoPedido={podeCriar ? () => setNovoPedido(true) : undefined} />
           {novoPedido && (
             <NovoPedidoModal rid={rid} insumos={insumos} fornecedores={fornecedores} contagens={contagens} pedidos={pedidos}
               onClose={() => setNovoPedido(false)} onCreated={() => setTab("pedir")} />

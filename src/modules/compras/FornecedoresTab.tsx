@@ -488,6 +488,10 @@ function FornecedorModal({
   const [nomeVendedor, setNomeVendedor] = useState(fornecedor?.nomeVendedor || "");
   const [prazoEntrega, setPrazoEntrega] = useState(fornecedor?.prazoEntrega || "");
   const [formaPedido, setFormaPedido] = useState(fornecedor?.formaPedido || "");
+  const [formaPedidoTipo, setFormaPedidoTipo] = useState<NonNullable<Fornecedor["formaPedidoTipo"]> | "">(fornecedor?.formaPedidoTipo || "");
+  const [appNome, setAppNome] = useState(fornecedor?.appNome || "");
+  const [appLink, setAppLink] = useState(fornecedor?.appLink || "");
+  const [telefone, setTelefone] = useState(fornecedor?.telefone || "");
   const [pedidoMinimo, setPedidoMinimo] = useState(fornecedor?.pedidoMinimo || "");
   const [pedidoMinimoValor, setPedidoMinimoValor] = useState(fornecedor?.pedidoMinimoValor != null ? String(fornecedor.pedidoMinimoValor) : "");
   const [observacoes, setObservacoes] = useState(fornecedor?.observacoes || "");
@@ -540,6 +544,10 @@ function FornecedorModal({
         nomeVendedor: nomeVendedor.trim() ? tituloCaso(nomeVendedor.trim()) : undefined,
         prazoEntrega: prazoEntrega.trim() || undefined,
         formaPedido: formaPedido.trim() || undefined,
+        formaPedidoTipo: formaPedidoTipo || undefined,
+        appNome: appNome.trim() || undefined,
+        appLink: appLink.trim() || undefined,
+        telefone: telefone.trim() || undefined,
         pedidoMinimo: pedidoMinimo.trim() || undefined,
         pedidoMinimoValor: pedidoMinimoValor.trim() ? Number(pedidoMinimoValor.replace(",", ".")) || undefined : undefined,
         observacoes: observacoes.trim() || undefined,
@@ -598,7 +606,30 @@ function FornecedorModal({
           </div>
           <Input label="Vendedor (contato)" value={nomeVendedor} onChange={(e) => setNomeVendedor(e.target.value)} placeholder="ex: João" />
           <Input label="Prazo de entrega" value={prazoEntrega} onChange={(e) => setPrazoEntrega(e.target.value)} placeholder="ex: 2 dias úteis" />
-          <Input label="Como fazer o pedido" value={formaPedido} onChange={(e) => setFormaPedido(e.target.value)} placeholder="ex: WhatsApp, e-mail, site" />
+          <div>
+            <label className="text-xs font-medium text-gray-600 dark:text-gray-300">Como pedir</label>
+            <select value={formaPedidoTipo} onChange={(e) => setFormaPedidoTipo(e.target.value as NonNullable<Fornecedor["formaPedidoTipo"]> | "")}
+              className="w-full h-9 px-2 mt-1 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-sm">
+              <option value="">— escolher —</option>
+              <option value="grupo">Grupo de WhatsApp</option>
+              <option value="whatsapp">WhatsApp direto</option>
+              <option value="email">E-mail</option>
+              <option value="app">App do fornecedor</option>
+              <option value="telefone">Telefone</option>
+              <option value="outro">Outro</option>
+            </select>
+            {formaPedidoTipo === "grupo" && <p className="text-[11px] text-gray-500 mt-1">{fornecedor?.whatsappGrupoNome ? `Grupo vinculado: ${fornecedor.whatsappGrupoNome}` : "Vincule o grupo em Cadastro → Fornecedores → Vincular grupos."}</p>}
+            {formaPedidoTipo === "whatsapp" && <p className="text-[11px] text-gray-500 mt-1">Usa o WhatsApp do fornecedor (campo acima).</p>}
+            {formaPedidoTipo === "email" && <p className="text-[11px] text-gray-500 mt-1">Usa o e-mail do fornecedor (campo acima).</p>}
+            {formaPedidoTipo === "app" && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">
+                <Input label="Nome do app" value={appNome} onChange={(e) => setAppNome(e.target.value)} placeholder="ex: App Heineken" />
+                <Input label="Link (opcional)" value={appLink} onChange={(e) => setAppLink(e.target.value)} placeholder="https://..." />
+              </div>
+            )}
+            {formaPedidoTipo === "telefone" && <Input label="Telefone" value={telefone} onChange={(e) => setTelefone(e.target.value)} placeholder="ex: 11 99999-9999" className="mt-2" />}
+            {formaPedidoTipo === "outro" && <Input label="Como (detalhe)" value={formaPedido} onChange={(e) => setFormaPedido(e.target.value)} placeholder="ex: site X, vendedor fulano" className="mt-2" />}
+          </div>
           <Input label="Pedido mínimo (obs.)" value={pedidoMinimo} onChange={(e) => setPedidoMinimo(e.target.value)} placeholder="ex: R$ 300 ou 10 cx" />
           <div>
             <Input label="Valor mínimo do pedido (R$)" type="number" inputMode="decimal" value={pedidoMinimoValor} onChange={(e) => setPedidoMinimoValor(e.target.value)} placeholder="ex: 300" />

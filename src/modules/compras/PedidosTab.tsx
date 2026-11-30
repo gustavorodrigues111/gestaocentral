@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Building2, CalendarDays, Package, Banknote, Send, TriangleAlert, FolderOpen, FileText, Check, X, Copy, Plus, Pencil, Trash2, Sparkles, Minus, Clock, Store, ChevronDown, MoreHorizontal, type LucideIcon } from "lucide-react";
+import { Building2, CalendarDays, Package, Banknote, Send, TriangleAlert, FolderOpen, FileText, Check, X, Copy, Plus, Pencil, Trash2, Sparkles, Minus, Clock, Store, ChevronDown, MoreHorizontal, Mail, Phone, ExternalLink, Users, type LucideIcon } from "lucide-react";
 import { deleteDoc, doc, updateDoc } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
 import { useAuth } from "../../core/auth/AuthContext";
@@ -11,7 +11,7 @@ import { sanitizeForFirestore } from "../../core/firebase/sanitize";
 import {
   PEDIDO_STATUS_LABEL, UNIDADES_LABEL, UNIDADES_LISTA,
 } from "../../core/types";
-import type { Pedido, PedidoStatus, PedidoItem, Insumo, RecebimentoNota, UnidadeMedida } from "../../core/types";
+import type { Pedido, PedidoStatus, PedidoItem, Insumo, RecebimentoNota, UnidadeMedida, Fornecedor } from "../../core/types";
 import { normalizar } from "../contagens/sugestoesRecebimento";
 
 type Props = {
@@ -19,6 +19,7 @@ type Props = {
   podeConfig: boolean;
   insumos?: Insumo[];
   recebimentos?: RecebimentoNota[];
+  fornecedores?: Fornecedor[];
   onNovoPedido?: () => void;
 };
 
@@ -40,7 +41,7 @@ const PEDIDO_STATUS_LUCIDE: Record<PedidoStatus, LucideIcon> = {
   cancelado:    X,
 };
 
-export function PedidosTab({ pedidos, podeConfig, insumos = [], recebimentos = [], onNovoPedido }: Props) {
+export function PedidosTab({ pedidos, podeConfig, insumos = [], recebimentos = [], fornecedores = [], onNovoPedido }: Props) {
   const [filtroStatus, setFiltroStatus] = useState<"abertos" | "todos" | PedidoStatus>("abertos");
   const [search, setSearch] = useState("");
   const [recebendo, setRecebendo] = useState<Pedido | null>(null);
@@ -111,6 +112,7 @@ export function PedidosTab({ pedidos, podeConfig, insumos = [], recebimentos = [
             pedido={p}
             podeConfig={podeConfig}
             insumos={insumos}
+            fornecedor={fornecedores.find(f => f.id === p.fornecedorId)}
             onVincularReceb={() => setRecebendo(p)}
           />
         ))}
@@ -166,10 +168,11 @@ export function QtyStepper({ value, onChange, step = 1, disabled, tone = "neutro
   );
 }
 
-function PedidoCard({ pedido, podeConfig, insumos, onVincularReceb }: {
+function PedidoCard({ pedido, podeConfig, insumos, fornecedor, onVincularReceb }: {
   pedido: Pedido;
   podeConfig: boolean;
   insumos: Insumo[];
+  fornecedor?: Fornecedor;
   onVincularReceb: () => void;
 }) {
   const { pessoa: me } = useAuth();
@@ -333,14 +336,14 @@ function PedidoCard({ pedido, podeConfig, insumos, onVincularReceb }: {
         </div>
       )}
 
-      {enviarOpen && <EnviarPedidoModal pedido={pedido} jaEnviado={pedido.status === "enviado"} onEnviado={() => void setStatus("enviado")} onClose={() => setEnviarOpen(false)} />}
+      {enviarOpen && <EnviarPedidoModal pedido={pedido} fornecedor={fornecedor} jaEnviado={pedido.status === "enviado"} onEnviado={() => void setStatus("enviado")} onClose={() => setEnviarOpen(false)} />}
       {editarOpen && <EditarPedidoModal pedido={pedido} insumos={insumos} onClose={() => setEditarOpen(false)} />}
     </div>
   );
 }
 
 // ── EnviarPedidoModal — copiar OU abrir no WhatsApp (wa.me) ───────────────────
-function EnviarPedidoModal({ pedido, jaEnviado, onEnviado, onClose }: { pedido: Pedido; jaEnviado?: boolean; onEnviado: () => void; onClose: () => void }) {
+function EnviarPedidoModal({ pedido, fornecedor, jaEnviado, onEnviado, onClose }: { pedido: Pedido; fornecedor?: Fornecedor; jaEnviado?: boolean; onEnviado: () => void; onClose: () => void }) {
   const [copiado, setCopiado] = useState(false);
   const msg = useMemo(() => {
     // Sem preço/total na mensagem do fornecedor — ele cota com o preço dele.
@@ -349,13 +352,30 @@ function EnviarPedidoModal({ pedido, jaEnviado, onEnviado, onClose }: { pedido: 
     if (pedido.observacaoGeral) linhas.push("", pedido.observacaoGeral);
     return linhas.join("\n");
   }, [pedido]);
-  const num = (pedido.fornecedorWhatsappSnapshot || "").replace(/\D/g, "");
+  const num = (fornecedor?.whatsapp || pedido.fornecedorWhatsappSnapshot || "").replace(/\D/g, "");
+  const tel = (fornecedor?.telefone || "").replace(/\D/g, "");
+  const email = fornecedor?.email || "";
+  // Forma de pedido: se não houver cadastrada, infere WhatsApp (comportamento antigo).
+  const tipo = fornecedor?.formaPedidoTipo || (num ? "whatsapp" : "outro");
   async function copiar() { try { await navigator.clipboard.writeText(msg); setCopiado(true); setTimeout(() => setCopiado(false), 1800); } catch { /* ignore */ } }
-  function abrirWhats() { if (!num) return; window.open(`https://wa.me/${num}?text=${encodeURIComponent(msg)}`, "_blank"); }
+
+  const acao: { label: string; on: () => void; icon: LucideIcon } | null = (() => {
+    if (tipo === "email") return email ? { label: "Enviar e-mail", icon: Mail, on: () => window.open(`mailto:${email}?subject=${encodeURIComponent(`Pedido — ${pedido.fornecedorNomeSnapshot}`)}&body=${encodeURIComponent(msg)}`, "_blank") } : null;
+    if (tipo === "telefone") return tel ? { label: "Ligar", icon: Phone, on: () => window.open(`tel:${tel}`, "_self") } : null;
+    if (tipo === "app") return fornecedor?.appLink ? { label: `Abrir ${fornecedor?.appNome || "app"}`, icon: ExternalLink, on: () => window.open(fornecedor!.appLink!, "_blank") } : null;
+    if (tipo === "grupo") return null;   // F4: a linha dona do grupo posta automático. Por ora, copiar e postar.
+    return num ? { label: "Enviar no WhatsApp", icon: Send, on: () => window.open(`https://wa.me/${num}?text=${encodeURIComponent(msg)}`, "_blank") } : null;
+  })();
+
+  const dica = tipo === "grupo" ? "Copie e poste no grupo do WhatsApp. (Envio automático no grupo, marcando o responsável, vem na próxima fase.)"
+    : tipo === "app" ? `Pedido pelo ${fornecedor?.appNome || "app do fornecedor"}: abra o app, lance o pedido lá e marque como enviado aqui.`
+    : tipo === "telefone" ? "Pedido por telefone: ligue, passe o pedido e marque como enviado."
+    : !acao ? "Copie a mensagem e envie por fora, depois marque como enviado." : "";
+
   return (
     <Modal title={<span className="inline-flex items-center gap-2"><Send size={18} /> Enviar pedido — {pedido.fornecedorNomeSnapshot}</span>} onClose={onClose} maxWidth="max-w-lg">
       <div className="space-y-3">
-        {!num && <div className="text-[12px] text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-900/40 rounded-lg px-3 py-2 inline-flex items-center gap-1.5"><TriangleAlert size={13} className="shrink-0" /> Fornecedor sem WhatsApp cadastrado — copie a mensagem e envie por fora.</div>}
+        {dica && <div className="text-[12px] text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-900/40 rounded-lg px-3 py-2 inline-flex items-start gap-1.5">{tipo === "grupo" ? <Users size={13} className="shrink-0 mt-0.5" /> : <TriangleAlert size={13} className="shrink-0 mt-0.5" />} {dica}</div>}
         <textarea readOnly value={msg} rows={Math.min(14, pedido.itens.length + 5)} className="w-full px-3 py-2 text-sm rounded-lg border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/40 font-mono resize-y" />
         {pedido.totalEstimado != null && pedido.totalEstimado > 0 && (
           <div className="flex items-center justify-between gap-2 rounded-lg border border-indigo-200 dark:border-indigo-900/50 bg-indigo-50/60 dark:bg-indigo-900/15 px-3 py-2">
@@ -363,9 +383,9 @@ function EnviarPedidoModal({ pedido, jaEnviado, onEnviado, onClose }: { pedido: 
             <span className="text-sm font-bold tabular-nums text-indigo-700 dark:text-indigo-300">R$ {pedido.totalEstimado.toFixed(2)}</span>
           </div>
         )}
-        <div className="grid grid-cols-2 gap-2">
+        <div className={`grid gap-2 ${acao ? "grid-cols-2" : "grid-cols-1"}`}>
           <Button variant="secondary" className="w-full justify-center" onClick={() => void copiar()}><span className="inline-flex items-center gap-1.5"><Copy size={15} /> {copiado ? "Copiado!" : "Copiar mensagem"}</span></Button>
-          <Button variant="secondary" className="w-full justify-center" disabled={!num} onClick={abrirWhats} title={num ? "Abrir a conversa no WhatsApp" : "Fornecedor sem WhatsApp"}><span className="inline-flex items-center gap-1.5"><Send size={15} /> Enviar no WhatsApp</span></Button>
+          {acao && <Button variant="secondary" className="w-full justify-center" onClick={acao.on}><span className="inline-flex items-center gap-1.5"><acao.icon size={15} /> {acao.label}</span></Button>}
         </div>
         {!jaEnviado && (
           <Button className="w-full justify-center" onClick={() => { onEnviado(); onClose(); }}><span className="inline-flex items-center gap-1.5"><Check size={15} /> Pedido enviado</span></Button>

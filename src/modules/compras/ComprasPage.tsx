@@ -179,6 +179,7 @@ export function ComprasPage() {
           podeConfig={podeCriar || podeReceber}
           insumos={insumos}
           recebimentos={recebimentos}
+          fornecedores={fornecedores}
           onNovoPedido={podeCriar ? () => setNovoPedido(true) : undefined}
         />
       )}

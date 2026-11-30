@@ -2978,7 +2978,12 @@ export type Fornecedor = {
   cnpj?: string;
   nomeVendedor?: string;              // contato/vendedor
   prazoEntrega?: string;             // ex.: "2 dias úteis"
-  formaPedido?: string;              // como fazer o pedido: WhatsApp, e-mail, site, vendedor...
+  formaPedido?: string;              // (legado) texto livre: "WhatsApp, e-mail, site"
+  // Forma de pedido ESTRUTURADA (F3): define como o passo "Enviar" age.
+  formaPedidoTipo?: "grupo" | "whatsapp" | "email" | "app" | "telefone" | "outro";
+  appNome?: string;                  // tipo "app": nome do app (ex.: "App Heineken")
+  appLink?: string;                  // tipo "app": link pra abrir (opcional)
+  telefone?: string;                 // tipo "telefone": número pra ligar
   pedidoMinimo?: string;             // (legado) texto livre: "R$ 300" ou "10 caixas"
   pedidoMinimoValor?: number;        // pedido mínimo estruturado: VALOR total do pedido (R$)
   // Grupo de WhatsApp onde os pedidos deste fornecedor são feitos (waId "g:<id>").
