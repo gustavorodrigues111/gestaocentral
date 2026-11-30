@@ -5,7 +5,7 @@
 //  módulos antigos (contagens/compras) até validar; depois eles são aposentados.
 // ════════════════════════════════════════════════════════════════════════════
 import { useEffect, useMemo, useState } from "react";
-import { Pencil, History, Lock, Radio, Package, ClipboardCheck, ClipboardList, Building2, Boxes, Settings, MapPin, ArrowLeft } from "lucide-react";
+import { Pencil, History, Lock, Radio, Package, ClipboardCheck, ClipboardList, Building2, Boxes, Settings, MapPin, ArrowLeft, Tag } from "lucide-react";
 import { useParams } from "react-router-dom";
 import { collection, onSnapshot, query, where, doc } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
@@ -30,9 +30,10 @@ import { EspacosChipsPanel } from "../compras/EspacosChips";
 import { VincularGruposPanel } from "../compras/VincularGruposPanel";
 import { ImportarIdealButton, ExportarProdutosButton } from "../compras/ImportarIdealModal";
 import { SeedSororocaButton } from "../compras/seedSororoca";
+import { AreasManager } from "./AreasManager";
 
 type Tab = "contar" | "pedir" | "cadastro";
-type CadSec = "produtos" | "fornecedores";
+type CadSec = "produtos" | "espacos" | "areas" | "fornecedores" | "ferramentas";
 
 export function AbastecimentoPage() {
   const { pessoa: me } = useAuth();
@@ -215,29 +216,32 @@ export function AbastecimentoPage() {
       {/* ── CADASTRO (hub) ── */}
       {tab === "cadastro" && (
         <div className="space-y-4">
-          <div className="inline-flex rounded-xl bg-gray-100 dark:bg-gray-800 p-1 gap-1">
-            {([["produtos", "Produtos", Package], ["fornecedores", "Fornecedores", Building2]] as Array<[CadSec, string, typeof Package]>).map(([id, label, Ico]) => (
+          <div className="flex flex-wrap rounded-xl bg-gray-100 dark:bg-gray-800 p-1 gap-1">
+            {([["produtos", "Produtos", Package], ["espacos", "Espaços", MapPin], ["areas", "Áreas", Tag], ["fornecedores", "Fornecedores", Building2], ["ferramentas", "Ferramentas", Settings]] as Array<[CadSec, string, typeof Package]>).map(([id, label, Ico]) => (
               <button key={id} type="button" onClick={() => setCadSec(id)}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-sm font-medium rounded-lg transition-colors ${cadSec === id ? "bg-white dark:bg-gray-900 text-indigo-600 dark:text-indigo-300 shadow-sm" : "text-gray-500 dark:text-gray-400 hover:text-gray-700"}`}>
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-[13px] font-medium rounded-lg transition-colors ${cadSec === id ? "bg-white dark:bg-gray-900 text-indigo-600 dark:text-indigo-300 shadow-sm" : "text-gray-500 dark:text-gray-400 hover:text-gray-700"}`}>
                 <Ico size={14} /> {label}
               </button>
             ))}
           </div>
 
-          {cadSec === "produtos" && (
-            <>
-              {podeConfigProd && <div className="rounded-xl border border-gray-200 dark:border-gray-800 p-1"><div className="px-2 pt-2 text-[11px] uppercase tracking-wide text-gray-400 font-semibold inline-flex items-center gap-1.5"><MapPin size={12} /> Espaços de estoque</div><EspacosChipsPanel rid={rid} /></div>}
-              {podeConfigProd && <div className="flex justify-end gap-4"><ExportarProdutosButton insumos={insumos} /><ImportarIdealButton insumos={insumos} /></div>}
-              <InsumosManager rid={rid} podeConfig={podeConfigProd} />
-              {podeConfigProd && <div className="mt-4 pt-4 border-t border-gray-200 dark:border-gray-800"><SeedSororocaButton rid={rid} restaurantNome={restaurant.nome} criadoPor={me?.id || ""} /></div>}
-            </>
-          )}
-
+          {cadSec === "produtos" && <InsumosManager rid={rid} podeConfig={podeConfigProd} />}
+          {cadSec === "espacos" && <EspacosChipsPanel rid={rid} />}
+          {cadSec === "areas" && <AreasManager insumos={insumos} podeConfig={podeConfigProd} />}
           {cadSec === "fornecedores" && (
             <>
               {podeConfigForn && <VincularGruposPanel rid={rid} />}
               <FornecedoresTab fornecedores={fornecedores} insumos={insumos} restaurantId={rid} podeConfig={podeConfigForn} emissoresNota={emissoresNota} />
             </>
+          )}
+          {cadSec === "ferramentas" && (
+            <div className="space-y-4">
+              <div className="rounded-xl border border-gray-200 dark:border-gray-800 p-4 space-y-3">
+                <div className="text-[11px] uppercase tracking-wide text-gray-400 font-semibold">Estoque ideal (Excel)</div>
+                <div className="flex flex-wrap gap-4"><ExportarProdutosButton insumos={insumos} /><ImportarIdealButton insumos={insumos} /></div>
+              </div>
+              {podeConfigProd && <div className="rounded-xl border border-gray-200 dark:border-gray-800 p-4"><SeedSororocaButton rid={rid} restaurantNome={restaurant.nome} criadoPor={me?.id || ""} /></div>}
+            </div>
           )}
         </div>
       )}
