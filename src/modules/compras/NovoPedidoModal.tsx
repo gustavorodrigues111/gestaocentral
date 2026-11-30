@@ -9,7 +9,7 @@
 //  Gera 1 pedido por fornecedor.
 // ════════════════════════════════════════════════════════════════════════════
 import { useEffect, useMemo, useState } from "react";
-import { Building2, ClipboardList, TriangleAlert, ChevronDown, ChevronRight, ClipboardCheck, PencilLine, ArrowLeft, Tag, Check, CalendarDays, Minus, Plus, Package } from "lucide-react";
+import { Building2, ClipboardList, TriangleAlert, ChevronDown, ChevronRight, ClipboardCheck, PencilLine, ArrowLeft, Tag, Check, CalendarDays, Minus, Plus, Package, Search } from "lucide-react";
 import { addDoc, collection, doc, updateDoc, onSnapshot, query, where } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
 import { useAuth } from "../../core/auth/AuthContext";
@@ -42,8 +42,8 @@ export function NovoPedidoModal({ rid, insumos, fornecedores, contagens, pedidos
   const [origem, setOrigem] = useState<"contagem" | "avulso" | null>(inicio ? "avulso" : null);
   const [sessaoId, setSessaoId] = useState<string | null>(null);
   const [modo, setModo] = useState<"fornecedor" | "categoria">("fornecedor");
-  const [escopoTodos, setEscopoTodos] = useState(!inicio);
   const [selecionados, setSelecionados] = useState<Set<string>>(new Set(inicio?.selecionadosFornecedores || []));
+  const [buscaAvulso, setBuscaAvulso] = useState("");   // filtro da lista de fornecedores/categorias
   // builder
   const [ajustes, setAjustes] = useState<Record<string, string>>({});
   const [okAberto, setOkAberto] = useState<Record<string, boolean>>({});
@@ -90,11 +90,12 @@ export function NovoPedidoModal({ rid, insumos, fornecedores, contagens, pedidos
   // Grupos por fornecedor, filtrados pelo escopo.
   const grupos = useMemo(() => {
     let base = insumos;
-    if (origem === "avulso" && modo === "categoria" && !escopoTodos) base = insumos.filter(i => selecionados.has(i.area || "(sem categoria)"));
+    const filtra = selecionados.size > 0;   // nada marcado = todos
+    if (origem === "avulso" && modo === "categoria" && filtra) base = insumos.filter(i => selecionados.has(i.area || "(sem categoria)"));
     let gs = montarSugestao(base, contagemMap, fornecedores).filter(g => g.fornecedorId !== null);
-    if (origem === "avulso" && modo === "fornecedor" && !escopoTodos) gs = gs.filter(g => g.fornecedorId && selecionados.has(g.fornecedorId));
+    if (origem === "avulso" && modo === "fornecedor" && filtra) gs = gs.filter(g => g.fornecedorId && selecionados.has(g.fornecedorId));
     return gs.filter(g => !criados.includes(g.fornecedorId!));
-  }, [insumos, origem, modo, escopoTodos, selecionados, contagemMap, fornecedores, criados]);
+  }, [insumos, origem, modo, selecionados, contagemMap, fornecedores, criados]);
 
   // ── Builder zero-based (a quantidade É a inclusão; 0 = fora do pedido) ────────
   const stepDe = (l: LinhaSugestao): number => l.fator > 1 ? l.fator : 1;
@@ -151,38 +152,38 @@ export function NovoPedidoModal({ rid, insumos, fornecedores, contagens, pedidos
 
   // ── Render ───────────────────────────────────────────────────────────────────
   const toggleSel = (id: string) => setSelecionados(s => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
-  const podeAvancarAvulso = escopoTodos || selecionados.size > 0;
 
   const largo = step === "builder";
   return (
     <Modal title={<span className="inline-flex items-center gap-2"><ClipboardList size={18} /> Novo pedido</span>} onClose={onClose} maxWidth={largo ? "max-w-3xl" : "max-w-xl"}>
       {/* STEP ORIGEM */}
       {step === "origem" && (
-        <div className="min-h-[320px] flex flex-col justify-center space-y-4 py-2">
-          <div className="text-center">
-            <p className="text-[15px] font-semibold text-gray-900 dark:text-gray-100">De onde vem esse pedido?</p>
-            <p className="text-[12px] text-gray-500 dark:text-gray-400 mt-0.5">Escolha o ponto de partida</p>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <button type="button" onClick={() => { setOrigem("contagem"); setStep("contagem"); }}
-              className="group relative rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 hover:border-indigo-400 dark:hover:border-indigo-600 hover:shadow-sm p-4 text-left transition-all">
-              <div className="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-300 inline-flex items-center justify-center mb-2.5"><ClipboardCheck size={20} /></div>
-              <div className="font-semibold text-gray-900 dark:text-gray-100">A partir de uma contagem</div>
-              <p className="text-[12px] text-gray-500 mt-1 leading-snug">Sugere quanto pedir a partir de uma contagem feita (contagem × estoque mínimo).</p>
-              <div className={`mt-2 inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full ${sessoes.length > 0 ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300" : "bg-gray-100 text-gray-400 dark:bg-gray-800"}`}>
-                {sessoes.length > 0 ? `${sessoes.length} contagem${sessoes.length > 1 ? "s" : ""} pendente${sessoes.length > 1 ? "s" : ""}` : "nenhuma pendente"}
-              </div>
-              <ChevronRight size={16} className="absolute top-4 right-4 text-gray-300 group-hover:text-indigo-400" />
-            </button>
-            <button type="button" onClick={() => { setOrigem("avulso"); setStep("avulso"); }}
-              className="group relative rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 hover:border-indigo-400 dark:hover:border-indigo-600 hover:shadow-sm p-4 text-left transition-all">
-              <div className="w-10 h-10 rounded-xl bg-violet-50 dark:bg-violet-900/30 text-violet-600 dark:text-violet-300 inline-flex items-center justify-center mb-2.5"><PencilLine size={20} /></div>
-              <div className="font-semibold text-gray-900 dark:text-gray-100">Avulso (sem contagem)</div>
-              <p className="text-[12px] text-gray-500 mt-1 leading-snug">Monta o pedido do zero, escolhendo por fornecedor ou por categoria.</p>
-              <div className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400">{fornecedores.filter(f => f.ativo).length} fornecedores</div>
-              <ChevronRight size={16} className="absolute top-4 right-4 text-gray-300 group-hover:text-indigo-400" />
-            </button>
-          </div>
+        <div className="py-2 space-y-3">
+          <p className="text-[13px] text-gray-500 dark:text-gray-400 px-1">De onde parte o pedido?</p>
+          <button type="button" onClick={() => { setOrigem("contagem"); setStep("contagem"); }}
+            className="w-full flex items-center gap-3.5 text-left rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-3.5 hover:border-indigo-400 dark:hover:border-indigo-600 active:scale-[0.99] transition-all">
+            <span className="w-11 h-11 shrink-0 rounded-xl bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-300 inline-flex items-center justify-center"><ClipboardCheck size={22} /></span>
+            <span className="flex-1 min-w-0">
+              <span className="block font-semibold text-gray-900 dark:text-gray-100">A partir de uma contagem</span>
+              <span className="block text-[12px] text-gray-500 dark:text-gray-400 mt-0.5">usa o que você contou</span>
+            </span>
+            <span className="flex items-center gap-2 shrink-0">
+              <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${sessoes.length > 0 ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300" : "bg-gray-100 text-gray-400 dark:bg-gray-800"}`}>{sessoes.length > 0 ? `${sessoes.length} pendente${sessoes.length > 1 ? "s" : ""}` : "nenhuma"}</span>
+              <ChevronRight size={18} className="text-gray-300" />
+            </span>
+          </button>
+          <button type="button" onClick={() => { setOrigem("avulso"); setStep("avulso"); }}
+            className="w-full flex items-center gap-3.5 text-left rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-3.5 hover:border-indigo-400 dark:hover:border-indigo-600 active:scale-[0.99] transition-all">
+            <span className="w-11 h-11 shrink-0 rounded-xl bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-300 inline-flex items-center justify-center"><PencilLine size={22} /></span>
+            <span className="flex-1 min-w-0">
+              <span className="block font-semibold text-gray-900 dark:text-gray-100">Pedido avulso</span>
+              <span className="block text-[12px] text-gray-500 dark:text-gray-400 mt-0.5">monta do zero, sem contagem</span>
+            </span>
+            <span className="flex items-center gap-2 shrink-0">
+              <span className="text-[11px] text-gray-400">{fornecedores.filter(f => f.ativo).length} fornec.</span>
+              <ChevronRight size={18} className="text-gray-300" />
+            </span>
+          </button>
         </div>
       )}
 
@@ -215,66 +216,51 @@ export function NovoPedidoModal({ rid, insumos, fornecedores, contagens, pedidos
         </div>
       )}
 
-      {/* STEP AVULSO — modo + escopo */}
+      {/* STEP AVULSO — uma tela: segmentado + busca + chips (nada marcado = todos) */}
       {step === "avulso" && (() => {
-        const opcoes = modo === "fornecedor" ? fornecedores.filter(f => f.ativo).map(f => ({ id: f.id, nome: f.nome })) : categoriasExistentes.map(c => ({ id: c, nome: c }));
+        const opcoesAll = modo === "fornecedor" ? fornecedores.filter(f => f.ativo).map(f => ({ id: f.id, nome: f.nome })) : categoriasExistentes.map(c => ({ id: c, nome: c }));
+        const q = buscaAvulso.trim().toLowerCase();
+        const opcoes = q ? opcoesAll.filter(o => o.nome.toLowerCase().includes(q)) : opcoesAll;
+        const n = selecionados.size;
         return (
         <div className="space-y-4">
           <button type="button" onClick={() => setStep("origem")} className="text-[12px] text-gray-500 hover:text-gray-800 inline-flex items-center gap-1"><ArrowLeft size={13} /> voltar</button>
 
-          <div>
-            <div className="text-[11px] uppercase tracking-wide text-gray-500 font-semibold mb-1.5">Organizar por</div>
-            <div className="flex w-full rounded-xl bg-gray-100 dark:bg-gray-800 p-1 gap-1">
-              {(["fornecedor", "categoria"] as const).map(mo => (
-                <button key={mo} type="button" onClick={() => { setModo(mo); setSelecionados(new Set()); }}
-                  className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-sm font-medium rounded-lg transition-colors ${modo === mo ? "bg-white dark:bg-gray-900 text-indigo-600 dark:text-indigo-300 shadow-sm" : "text-gray-500 dark:text-gray-400 hover:text-gray-700"}`}>
-                  {mo === "fornecedor" ? <Building2 size={14} /> : <Tag size={14} />} {mo === "fornecedor" ? "Fornecedor" : "Categoria"}
-                </button>
-              ))}
-            </div>
+          <div className="flex w-full rounded-xl bg-gray-100 dark:bg-gray-800 p-1 gap-1">
+            {(["fornecedor", "categoria"] as const).map(mo => (
+              <button key={mo} type="button" onClick={() => { setModo(mo); setSelecionados(new Set()); setBuscaAvulso(""); }}
+                className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-sm font-medium rounded-lg transition-colors ${modo === mo ? "bg-white dark:bg-gray-900 text-indigo-600 dark:text-indigo-300 shadow-sm" : "text-gray-500 dark:text-gray-400 hover:text-gray-700"}`}>
+                {mo === "fornecedor" ? <Building2 size={14} /> : <Tag size={14} />} {mo === "fornecedor" ? "Fornecedor" : "Categoria"}
+              </button>
+            ))}
           </div>
 
-          <div>
-            <div className="text-[11px] uppercase tracking-wide text-gray-500 font-semibold mb-1.5">Quais {modo === "fornecedor" ? "fornecedores" : "categorias"}?</div>
-            <div className="grid grid-cols-2 gap-2">
-              <button type="button" onClick={() => setEscopoTodos(true)}
-                className={`rounded-xl border p-3 text-left transition-all ${escopoTodos ? "border-indigo-500 bg-indigo-50/60 dark:bg-indigo-900/20 ring-1 ring-indigo-400" : "border-gray-200 dark:border-gray-800 hover:border-indigo-300"}`}>
-                <div className="font-semibold text-sm text-gray-900 dark:text-gray-100">Todos</div>
-                <div className="text-[11px] text-gray-500">{opcoes.length} {modo === "fornecedor" ? "fornecedores" : "categorias"}</div>
-              </button>
-              <button type="button" onClick={() => setEscopoTodos(false)}
-                className={`rounded-xl border p-3 text-left transition-all ${!escopoTodos ? "border-indigo-500 bg-indigo-50/60 dark:bg-indigo-900/20 ring-1 ring-indigo-400" : "border-gray-200 dark:border-gray-800 hover:border-indigo-300"}`}>
-                <div className="font-semibold text-sm text-gray-900 dark:text-gray-100">Selecionar</div>
-                <div className="text-[11px] text-gray-500">{selecionados.size > 0 ? `${selecionados.size} escolhido(s)` : "escolher quais"}</div>
-              </button>
-            </div>
+          <div className="relative">
+            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+            <input value={buscaAvulso} onChange={e => setBuscaAvulso(e.target.value)} placeholder={modo === "fornecedor" ? "Buscar fornecedor" : "Buscar categoria"}
+              className="w-full h-10 pl-9 pr-3 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-sm" />
+          </div>
 
-            {!escopoTodos && (
-              <div className="mt-2.5 rounded-xl border border-gray-200 dark:border-gray-800 p-2.5">
-                <div className="flex items-center justify-between mb-1.5">
-                  <span className="text-[11px] text-gray-400">{selecionados.size} de {opcoes.length}</span>
-                  <div className="flex gap-2 text-[11px] font-medium">
-                    <button type="button" onClick={() => setSelecionados(new Set(opcoes.map(o => o.id)))} className="text-indigo-600 dark:text-indigo-400 hover:underline">todos</button>
-                    <button type="button" onClick={() => setSelecionados(new Set())} className="text-gray-400 hover:text-gray-600">limpar</button>
-                  </div>
-                </div>
-                <div className="flex flex-wrap gap-1.5 max-h-56 overflow-y-auto">
-                  {opcoes.map(o => {
-                    const on = selecionados.has(o.id);
-                    return (
-                      <button key={o.id} type="button" onClick={() => toggleSel(o.id)}
-                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[12px] border transition-colors ${on ? "bg-indigo-600 border-indigo-600 text-white" : "border-gray-300 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800"}`}>
-                        {on && <Check size={11} />} {o.nome}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
+          <div className="flex items-center justify-between">
+            <span className="text-[12px] text-gray-500">{n === 0 ? <>Nada marcado = <strong className="text-gray-800 dark:text-gray-200">todos</strong></> : <><strong className="text-gray-800 dark:text-gray-200">{n}</strong> {modo === "fornecedor" ? "fornecedor" : "categoria"}{n > 1 ? "es" : ""} selecionad{n > 1 ? "os" : "o"}</>}</span>
+            {n > 0 && <button type="button" onClick={() => setSelecionados(new Set())} className="text-[12px] text-indigo-600 dark:text-indigo-400 hover:underline">limpar</button>}
+          </div>
+
+          <div className="flex flex-wrap gap-2 max-h-64 overflow-y-auto">
+            {opcoes.map(o => {
+              const on = selecionados.has(o.id);
+              return (
+                <button key={o.id} type="button" onClick={() => toggleSel(o.id)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[13px] border transition-colors ${on ? "bg-indigo-50 border-indigo-300 text-indigo-700 dark:bg-indigo-900/30 dark:border-indigo-700 dark:text-indigo-300" : "border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800"}`}>
+                  {on && <Check size={12} />} {o.nome}
+                </button>
+              );
+            })}
+            {opcoes.length === 0 && <span className="text-[12px] text-gray-400 py-2">Nada encontrado para "{buscaAvulso}".</span>}
           </div>
 
           <div className="flex justify-end pt-3 border-t border-gray-200 dark:border-gray-800">
-            <Button onClick={() => { setAjustes({}); setStep("builder"); }} disabled={!podeAvancarAvulso}>Continuar →</Button>
+            <Button onClick={() => { setAjustes({}); setStep("builder"); }}><span className="inline-flex items-center gap-1.5">{n === 0 ? "Ver produtos" : `Ver ${n}`} <ArrowLeft size={14} className="rotate-180" /></span></Button>
           </div>
         </div>
         );
