@@ -239,8 +239,8 @@ export function LancarContagensTab({ insumos, ultimaContagem, restaurantId, pode
             const full = feitos > 0 && feitos === total;
             return (
               <button key={esp} type="button" onClick={() => { setSearch(""); setEspaco(esp); }}
-                className="w-full text-left bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl p-3.5 flex items-center gap-3 hover:border-indigo-400 active:scale-[.99] transition">
-                <span className="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-300 grid place-items-center shrink-0"><MapPin size={19} /></span>
+                className={`w-full text-left rounded-xl p-3.5 flex items-center gap-3 active:scale-[.99] transition ${full ? "bg-emerald-50 border border-emerald-300 dark:bg-emerald-900/15 dark:border-emerald-800" : "bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 hover:border-indigo-400"}`}>
+                <span className={`w-10 h-10 rounded-xl grid place-items-center shrink-0 ${full ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300" : "bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-300"}`}><MapPin size={19} /></span>
                 <span className="flex-1 min-w-0"><span className="block font-semibold text-gray-900 dark:text-gray-100 truncate">{esp}</span><span className="block text-xs text-gray-500 dark:text-gray-400">{total} produtos neste espaço</span></span>
                 <span className={`text-xs font-semibold px-2.5 py-1 rounded-full shrink-0 ${full ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300" : "bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400"}`}>{feitos}/{total}</span>
               </button>
