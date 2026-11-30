@@ -2990,6 +2990,8 @@ export type Fornecedor = {
   // Base do ciclo preditivo: minerar o histórico do grupo + enviar o pedido nele.
   whatsappGrupoWaId?: string;
   whatsappGrupoNome?: string;        // snapshot do nome do grupo (exibição)
+  whatsappGrupoNumeroId?: string;    // linha (instância Evolution) dona do grupo — quem posta
+  envioAutoGrupo?: boolean;          // F4: postar o pedido no grupo automático (default OFF)
   ativo: boolean;
   criadoEm: string;
   criadoPor: string;

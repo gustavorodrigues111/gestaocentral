@@ -345,6 +345,9 @@ function PedidoCard({ pedido, podeConfig, insumos, fornecedor, onVincularReceb }
 // ── EnviarPedidoModal — copiar OU abrir no WhatsApp (wa.me) ───────────────────
 function EnviarPedidoModal({ pedido, fornecedor, jaEnviado, onEnviado, onClose }: { pedido: Pedido; fornecedor?: Fornecedor; jaEnviado?: boolean; onEnviado: () => void; onClose: () => void }) {
   const [copiado, setCopiado] = useState(false);
+  const { pessoa: me } = useAuth();
+  const [enviando, setEnviando] = useState(false);
+  const [envErr, setEnvErr] = useState("");
   const msg = useMemo(() => {
     // Sem preço/total na mensagem do fornecedor — ele cota com o preço dele.
     const linhas = [`*Pedido — ${pedido.fornecedorNomeSnapshot}*`, `Data: ${new Date(pedido.criadoEm).toLocaleDateString("pt-BR")}`, "",
@@ -359,15 +362,30 @@ function EnviarPedidoModal({ pedido, fornecedor, jaEnviado, onEnviado, onClose }
   const tipo = fornecedor?.formaPedidoTipo || (num ? "whatsapp" : "outro");
   async function copiar() { try { await navigator.clipboard.writeText(msg); setCopiado(true); setTimeout(() => setCopiado(false), 1800); } catch { /* ignore */ } }
 
+  // Envio automático no grupo (F4): a linha dona do grupo posta direto. Só quando ligado.
+  const grupoWa = fornecedor?.whatsappGrupoWaId || "";
+  const grupoJid = grupoWa.startsWith("g:") ? grupoWa.slice(2) + "@g.us" : grupoWa;   // g:<id> → <id>@g.us
+  const podeAutoGrupo = !!(tipo === "grupo" && fornecedor?.envioAutoGrupo && grupoWa && fornecedor?.whatsappGrupoNumeroId);
+  async function enviarGrupo() {
+    setEnviando(true); setEnvErr("");
+    try {
+      const r = await fetch("/api/evolution-enviar", { method: "POST", headers: { "Content-Type": "application/json", ...(await authHeader()) }, body: JSON.stringify({ instancia: fornecedor!.whatsappGrupoNumeroId, to: grupoJid, texto: msg, autorNome: me?.nome }) });
+      const j = await r.json().catch(() => ({})) as { error?: string };
+      if (!r.ok) { setEnvErr(j?.error || "Falha ao enviar no grupo."); return; }
+      onEnviado(); onClose();
+    } catch (e) { setEnvErr(e instanceof Error ? e.message : "Erro ao enviar."); }
+    finally { setEnviando(false); }
+  }
+
   const acao: { label: string; on: () => void; icon: LucideIcon } | null = (() => {
+    if (tipo === "grupo") return podeAutoGrupo ? { label: enviando ? "Enviando…" : "Enviar no grupo", icon: Users, on: () => void enviarGrupo() } : null;
     if (tipo === "email") return email ? { label: "Enviar e-mail", icon: Mail, on: () => window.open(`mailto:${email}?subject=${encodeURIComponent(`Pedido — ${pedido.fornecedorNomeSnapshot}`)}&body=${encodeURIComponent(msg)}`, "_blank") } : null;
     if (tipo === "telefone") return tel ? { label: "Ligar", icon: Phone, on: () => window.open(`tel:${tel}`, "_self") } : null;
     if (tipo === "app") return fornecedor?.appLink ? { label: `Abrir ${fornecedor?.appNome || "app"}`, icon: ExternalLink, on: () => window.open(fornecedor!.appLink!, "_blank") } : null;
-    if (tipo === "grupo") return null;   // F4: a linha dona do grupo posta automático. Por ora, copiar e postar.
     return num ? { label: "Enviar no WhatsApp", icon: Send, on: () => window.open(`https://wa.me/${num}?text=${encodeURIComponent(msg)}`, "_blank") } : null;
   })();
 
-  const dica = tipo === "grupo" ? "Copie e poste no grupo do WhatsApp. (Envio automático no grupo, marcando o responsável, vem na próxima fase.)"
+  const dica = tipo === "grupo" ? (podeAutoGrupo ? `Vai postar direto no grupo "${fornecedor?.whatsappGrupoNome || ""}" pela linha conectada.` : "Copie e poste no grupo do WhatsApp. (Pra enviar automático, ligue o envio no cadastro do fornecedor.)")
     : tipo === "app" ? `Pedido pelo ${fornecedor?.appNome || "app do fornecedor"}: abra o app, lance o pedido lá e marque como enviado aqui.`
     : tipo === "telefone" ? "Pedido por telefone: ligue, passe o pedido e marque como enviado."
     : !acao ? "Copie a mensagem e envie por fora, depois marque como enviado." : "";
@@ -375,7 +393,8 @@ function EnviarPedidoModal({ pedido, fornecedor, jaEnviado, onEnviado, onClose }
   return (
     <Modal title={<span className="inline-flex items-center gap-2"><Send size={18} /> Enviar pedido — {pedido.fornecedorNomeSnapshot}</span>} onClose={onClose} maxWidth="max-w-lg">
       <div className="space-y-3">
-        {dica && <div className="text-[12px] text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-900/40 rounded-lg px-3 py-2 inline-flex items-start gap-1.5">{tipo === "grupo" ? <Users size={13} className="shrink-0 mt-0.5" /> : <TriangleAlert size={13} className="shrink-0 mt-0.5" />} {dica}</div>}
+        {dica && <div className={`text-[12px] rounded-lg px-3 py-2 inline-flex items-start gap-1.5 ${podeAutoGrupo ? "text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-900/40" : "text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-900/40"}`}>{tipo === "grupo" ? <Users size={13} className="shrink-0 mt-0.5" /> : <TriangleAlert size={13} className="shrink-0 mt-0.5" />} {dica}</div>}
+        {envErr && <div className="text-[12px] text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-900/15 border border-rose-200 dark:border-rose-900/40 rounded-lg px-3 py-2">{envErr}</div>}
         <textarea readOnly value={msg} rows={Math.min(14, pedido.itens.length + 5)} className="w-full px-3 py-2 text-sm rounded-lg border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/40 font-mono resize-y" />
         {pedido.totalEstimado != null && pedido.totalEstimado > 0 && (
           <div className="flex items-center justify-between gap-2 rounded-lg border border-indigo-200 dark:border-indigo-900/50 bg-indigo-50/60 dark:bg-indigo-900/15 px-3 py-2">
@@ -385,7 +404,7 @@ function EnviarPedidoModal({ pedido, fornecedor, jaEnviado, onEnviado, onClose }
         )}
         <div className={`grid gap-2 ${acao ? "grid-cols-2" : "grid-cols-1"}`}>
           <Button variant="secondary" className="w-full justify-center" onClick={() => void copiar()}><span className="inline-flex items-center gap-1.5"><Copy size={15} /> {copiado ? "Copiado!" : "Copiar mensagem"}</span></Button>
-          {acao && <Button variant="secondary" className="w-full justify-center" onClick={acao.on}><span className="inline-flex items-center gap-1.5"><acao.icon size={15} /> {acao.label}</span></Button>}
+          {acao && <Button variant="secondary" className="w-full justify-center" disabled={enviando} onClick={acao.on}><span className="inline-flex items-center gap-1.5"><acao.icon size={15} /> {acao.label}</span></Button>}
         </div>
         {!jaEnviado && (
           <Button className="w-full justify-center" onClick={() => { onEnviado(); onClose(); }}><span className="inline-flex items-center gap-1.5"><Check size={15} /> Pedido enviado</span></Button>

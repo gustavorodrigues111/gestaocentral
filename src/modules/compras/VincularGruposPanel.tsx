@@ -56,9 +56,14 @@ export function VincularGruposPanel({ rid }: { rid: string }) {
   async function vincular(f: Fornecedor, waId: string) {
     const grupo = grupos.find(g => g.waId === waId);
     try {
-      await updateDoc(doc(db, "fornecedores", f.id), waId
-        ? { whatsappGrupoWaId: waId, whatsappGrupoNome: grupo?.nome || "" }
-        : { whatsappGrupoWaId: "", whatsappGrupoNome: "" });
+      if (!waId) {
+        await updateDoc(doc(db, "fornecedores", f.id), { whatsappGrupoWaId: "", whatsappGrupoNome: "", whatsappGrupoNumeroId: "", envioAutoGrupo: false });
+        return;
+      }
+      // Descobre a LINHA (instância Evolution) dona do grupo pelas mensagens já capturadas.
+      let numeroId = "";
+      try { const s = await getDocs(query(collection(db, "whatsappMensagens"), where("waId", "==", waId))); numeroId = (s.docs.map(d => d.data() as Record<string, unknown>).find(x => x.numeroId)?.numeroId as string) || ""; } catch { /* sem msgs ainda */ }
+      await updateDoc(doc(db, "fornecedores", f.id), { whatsappGrupoWaId: waId, whatsappGrupoNome: grupo?.nome || "", ...(numeroId ? { whatsappGrupoNumeroId: numeroId } : {}) });
     } catch { /* snapshot re-renderiza */ }
   }
 

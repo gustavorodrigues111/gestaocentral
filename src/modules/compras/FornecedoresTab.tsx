@@ -492,6 +492,7 @@ function FornecedorModal({
   const [appNome, setAppNome] = useState(fornecedor?.appNome || "");
   const [appLink, setAppLink] = useState(fornecedor?.appLink || "");
   const [telefone, setTelefone] = useState(fornecedor?.telefone || "");
+  const [envioAutoGrupo, setEnvioAutoGrupo] = useState(fornecedor?.envioAutoGrupo ?? false);
   const [pedidoMinimo, setPedidoMinimo] = useState(fornecedor?.pedidoMinimo || "");
   const [pedidoMinimoValor, setPedidoMinimoValor] = useState(fornecedor?.pedidoMinimoValor != null ? String(fornecedor.pedidoMinimoValor) : "");
   const [observacoes, setObservacoes] = useState(fornecedor?.observacoes || "");
@@ -548,6 +549,7 @@ function FornecedorModal({
         appNome: appNome.trim() || undefined,
         appLink: appLink.trim() || undefined,
         telefone: telefone.trim() || undefined,
+        envioAutoGrupo: formaPedidoTipo === "grupo" ? envioAutoGrupo : undefined,
         pedidoMinimo: pedidoMinimo.trim() || undefined,
         pedidoMinimoValor: pedidoMinimoValor.trim() ? Number(pedidoMinimoValor.replace(",", ".")) || undefined : undefined,
         observacoes: observacoes.trim() || undefined,
@@ -618,7 +620,16 @@ function FornecedorModal({
               <option value="telefone">Telefone</option>
               <option value="outro">Outro</option>
             </select>
-            {formaPedidoTipo === "grupo" && <p className="text-[11px] text-gray-500 mt-1">{fornecedor?.whatsappGrupoNome ? `Grupo vinculado: ${fornecedor.whatsappGrupoNome}` : "Vincule o grupo em Cadastro → Fornecedores → Vincular grupos."}</p>}
+            {formaPedidoTipo === "grupo" && (
+              <div className="mt-1.5 space-y-1.5">
+                <p className="text-[11px] text-gray-500">{fornecedor?.whatsappGrupoNome ? `Grupo vinculado: ${fornecedor.whatsappGrupoNome}` : "Vincule o grupo em Cadastro → Fornecedores → Vincular grupos."}</p>
+                <label className="flex items-start gap-2 text-[12px] text-gray-700 dark:text-gray-300">
+                  <input type="checkbox" checked={envioAutoGrupo} onChange={(e) => setEnvioAutoGrupo(e.target.checked)} className="w-4 h-4 mt-0.5 accent-indigo-600 shrink-0" />
+                  <span>Enviar o pedido <strong>automático</strong> no grupo (pela linha conectada). Desligado = só copiar a mensagem.</span>
+                </label>
+                {envioAutoGrupo && !fornecedor?.whatsappGrupoNumeroId && <p className="text-[11px] text-amber-600 dark:text-amber-400">Pra enviar automático falta saber a linha dona do grupo — vincule o grupo e aguarde ele sincronizar mensagens.</p>}
+              </div>
+            )}
             {formaPedidoTipo === "whatsapp" && <p className="text-[11px] text-gray-500 mt-1">Usa o WhatsApp do fornecedor (campo acima).</p>}
             {formaPedidoTipo === "email" && <p className="text-[11px] text-gray-500 mt-1">Usa o e-mail do fornecedor (campo acima).</p>}
             {formaPedidoTipo === "app" && (
