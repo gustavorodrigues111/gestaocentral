@@ -6,7 +6,7 @@
 //  dados (insumos/fornecedores/recebimentos) — os dois módulos só montam o componente.
 // ════════════════════════════════════════════════════════════════════════════
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import { Package, Plus, Sparkles, Truck, Link2, Loader2, Layers, EyeOff, RotateCcw, GitMerge, Ruler, Save } from "lucide-react";
+import { Package, Plus, Sparkles, Truck, Link2, Loader2, Layers, EyeOff, RotateCcw, GitMerge, Ruler, Save, Target } from "lucide-react";
 import { addDoc, collection, deleteDoc, deleteField, doc, getDoc, onSnapshot, query, setDoc, updateDoc, where, writeBatch } from "firebase/firestore";
 import { db, auth } from "../../core/firebase/config";
 import { sanitizeForFirestore } from "../../core/firebase/sanitize";
@@ -66,6 +66,10 @@ export function InsumosManager({ rid, podeConfig }: { rid: string; podeConfig: b
   const [editandoMin, setEditandoMin] = useState(false);
   const [minEdits, setMinEdits] = useState<Record<string, string>>({});
   const [salvandoMin, setSalvandoMin] = useState(false);
+  // Definir estoque IDEAL em LOTE (alvo de reposição do pedido). Mesma mecânica do mínimo.
+  const [editandoIdeal, setEditandoIdeal] = useState(false);
+  const [idealEdits, setIdealEdits] = useState<Record<string, string>>({});
+  const [salvandoIdeal, setSalvandoIdeal] = useState(false);
 
   // ── Dados ────────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -459,6 +463,50 @@ export function InsumosManager({ rid, podeConfig }: { rid: string; podeConfig: b
     }, 0);
   }, [editandoMin, minEdits, insumos]);
 
+  // ── Definir estoque ideal em lote (alvo de reposição do pedido) ──────────────
+  function abrirDefinirIdeal() {
+    const m: Record<string, string> = {};
+    for (const i of insumos) m[i.id] = i.idealStock != null ? String(i.idealStock) : "";
+    setIdealEdits(m);
+    setEditandoIdeal(true);
+  }
+  async function salvarIdeal() {
+    setSalvandoIdeal(true);
+    try {
+      const now = new Date().toISOString();
+      const alterados = insumos.filter(i => {
+        if (!(i.id in idealEdits)) return false;
+        const v = (idealEdits[i.id] ?? "").trim();
+        const novo = v === "" ? undefined : parseFloat(v.replace(",", "."));
+        const novoNorm = novo == null || isNaN(novo) ? undefined : novo;
+        return novoNorm !== (i.idealStock ?? undefined);
+      });
+      for (let k = 0; k < alterados.length; k += 400) {
+        const batch = writeBatch(db);
+        for (const i of alterados.slice(k, k + 400)) {
+          const v = (idealEdits[i.id] ?? "").trim();
+          const novo = v === "" ? undefined : parseFloat(v.replace(",", "."));
+          const novoNorm = novo == null || isNaN(novo) ? undefined : novo;
+          batch.update(doc(db, "insumos", i.id), { idealStock: novoNorm ?? deleteField(), atualizadoEm: now });
+        }
+        await batch.commit();
+      }
+      setEditandoIdeal(false);
+    } catch (e) {
+      alert(e instanceof Error ? e.message : "Erro ao salvar estoque ideal");
+    } finally { setSalvandoIdeal(false); }
+  }
+  const idealAlterados = useMemo(() => {
+    if (!editandoIdeal) return 0;
+    return insumos.reduce((n, i) => {
+      if (!(i.id in idealEdits)) return n;
+      const v = (idealEdits[i.id] ?? "").trim();
+      const novo = v === "" ? undefined : parseFloat(v.replace(",", "."));
+      const novoNorm = novo == null || isNaN(novo) ? undefined : novo;
+      return n + (novoNorm !== (i.idealStock ?? undefined) ? 1 : 0);
+    }, 0);
+  }, [editandoIdeal, idealEdits, insumos]);
+
   return (
     <div className="space-y-3">
       <Input placeholder="🔍 Buscar por nome ou categoria..." value={searchConfig} onChange={(e) => setSearchConfig(e.target.value)} />
@@ -570,8 +618,17 @@ export function InsumosManager({ rid, podeConfig }: { rid: string; podeConfig: b
               <button type="button" onClick={() => void salvarMin()} disabled={salvandoMin} className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50 inline-flex items-center gap-1"><Save size={13} /> {salvandoMin ? "Salvando…" : `Salvar estoque mínimo${minAlterados > 0 ? ` (${minAlterados})` : ""}`}</button>
             </div>
           </div>
+        ) : editandoIdeal ? (
+          <div className="sticky top-0 z-10 flex items-center justify-between gap-2 flex-wrap rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50/80 dark:bg-emerald-900/20 px-3 py-2 backdrop-blur">
+            <span className="text-[12px] font-medium text-emerald-800 dark:text-emerald-200 inline-flex items-center gap-1.5"><Target size={14} /> Preencha o estoque ideal (alvo do pedido) de cada produto {idealAlterados > 0 && <span className="text-emerald-600">· {idealAlterados} alterado(s)</span>}</span>
+            <div className="inline-flex items-center gap-2">
+              <button type="button" onClick={() => setEditandoIdeal(false)} disabled={salvandoIdeal} className="text-xs font-medium px-2.5 py-1.5 rounded-lg border border-gray-300 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-white dark:hover:bg-gray-800 disabled:opacity-50">Cancelar</button>
+              <button type="button" onClick={() => void salvarIdeal()} disabled={salvandoIdeal} className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 inline-flex items-center gap-1"><Save size={13} /> {salvandoIdeal ? "Salvando…" : `Salvar estoque ideal${idealAlterados > 0 ? ` (${idealAlterados})` : ""}`}</button>
+            </div>
+          </div>
         ) : (
-          <div className="flex justify-end gap-4 items-center">
+          <div className="flex justify-end gap-4 items-center flex-wrap">
+            <button type="button" onClick={abrirDefinirIdeal} className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:text-emerald-800 dark:hover:text-emerald-300 inline-flex items-center gap-1"><Target size={13} /> Definir estoque ideal</button>
             <button type="button" onClick={abrirDefinirMin} className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300 inline-flex items-center gap-1"><Ruler size={13} /> Definir estoque mínimo</button>
             {insumos.length >= 2 && <button type="button" onClick={() => setMesclando(true)} className="text-xs font-medium text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200 inline-flex items-center gap-1"><Layers size={13} /> Mesclar duplicados</button>}
           </div>
@@ -592,6 +649,7 @@ export function InsumosManager({ rid, podeConfig }: { rid: string; podeConfig: b
                 <th className="px-3 py-1.5 font-semibold">Produto</th>
                 <th className="px-2 py-1.5 font-semibold w-24">Unidade</th>
                 <th className="px-2 py-1.5 font-semibold w-24 text-right">Estoque mín.</th>
+                <th className="px-2 py-1.5 font-semibold w-24 text-right">Estoque ideal</th>
                 <th className="px-2 py-1.5 font-semibold w-24 text-right">R$/un</th>
                 <th className="px-2 py-1.5 font-semibold w-52">
                   <div className="inline-flex items-center gap-1.5">
@@ -609,14 +667,16 @@ export function InsumosManager({ rid, podeConfig }: { rid: string; podeConfig: b
               {gruposExibidos.map(([grupo, list]) => (
                 <Fragment key={grupo}>
                   <tr className="bg-gray-50 dark:bg-gray-800/40">
-                    <td colSpan={5} className="px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">{grupo} <span className="font-normal text-gray-400">({list.length})</span></td>
+                    <td colSpan={6} className="px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">{grupo} <span className="font-normal text-gray-400">({list.length})</span></td>
                   </tr>
                   {list.map(i => {
                     const forn = i.fornecedorPreferredId ? fornecedorMap[i.fornecedorPreferredId] : null;
                     const fornNome = (i.fornecedores && i.fornecedores.length) ? (i.fornecedores.find(f => f.primario)?.nome || i.fornecedores[0].nome) : forn?.nome;
                     const semMin = !i.minStock || i.minStock <= 0;
+                    const semIdeal = !i.idealStock || i.idealStock <= 0;
+                    const editando = editandoMin || editandoIdeal;
                     return (
-                      <tr key={i.id} onClick={() => { if (!editandoMin) setEditing(i); }} className={`border-b border-gray-50 dark:border-gray-800/40 ${editandoMin ? "" : "cursor-pointer hover:bg-indigo-50/40 dark:hover:bg-indigo-900/10"} ${!i.ativo ? "opacity-50" : ""}`}>
+                      <tr key={i.id} onClick={() => { if (!editando) setEditing(i); }} className={`border-b border-gray-50 dark:border-gray-800/40 ${editando ? "" : "cursor-pointer hover:bg-indigo-50/40 dark:hover:bg-indigo-900/10"} ${!i.ativo ? "opacity-50" : ""}`}>
                         <td className="px-3 py-1.5">
                           <span className={`font-medium ${(i.nome || "").trim() ? "text-gray-900 dark:text-gray-100" : "text-amber-600 dark:text-amber-400"}`}>{(i.nome || "").trim() || "⚠ sem nome — toque pra renomear"}</span>
                           {i.fatorCompra && i.fatorCompra > 1 && <span className="ml-1.5 text-[10px] text-gray-400">pct {i.fatorCompra}</span>}
@@ -631,6 +691,15 @@ export function InsumosManager({ rid, podeConfig }: { rid: string; podeConfig: b
                               placeholder="—" className="w-16 px-2 py-1 text-sm text-right rounded border border-indigo-300 dark:border-indigo-700 bg-white dark:bg-gray-900 tabular-nums focus:outline-none focus:ring-1 focus:ring-indigo-400" />
                           ) : (
                             <span className={semMin ? "text-amber-600 dark:text-amber-400" : "text-gray-700 dark:text-gray-200 font-medium"}>{semMin ? "definir" : i.minStock}</span>
+                          )}
+                        </td>
+                        <td className="px-2 py-1.5 text-right tabular-nums">
+                          {editandoIdeal ? (
+                            <input inputMode="decimal" value={idealEdits[i.id] ?? ""} onClick={e => e.stopPropagation()}
+                              onChange={e => { const v = e.target.value.replace(/[^\d.,]/g, ""); setIdealEdits(s => ({ ...s, [i.id]: v })); }}
+                              placeholder="—" className="w-16 px-2 py-1 text-sm text-right rounded border border-emerald-300 dark:border-emerald-700 bg-white dark:bg-gray-900 tabular-nums focus:outline-none focus:ring-1 focus:ring-emerald-400" />
+                          ) : (
+                            <span className={semIdeal ? "text-gray-400" : "text-gray-700 dark:text-gray-200 font-medium"}>{semIdeal ? "—" : i.idealStock}</span>
                           )}
                         </td>
                         <td className="px-2 py-1.5 text-right tabular-nums text-gray-600 dark:text-gray-300">{i.precoEstimado != null ? i.precoEstimado.toFixed(2) : "—"}</td>
