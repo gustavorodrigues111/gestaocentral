@@ -284,7 +284,14 @@ export function LancarContagensTab({ insumos, ultimaContagem, restaurantId, pode
   }
 
   // ── CONTANDO UM ESPAÇO ──────────────────────────────────────────────────────
-  const itens = itensDoEspaco(espaco).filter(i => !search.trim() || i.nome.toLowerCase().includes(search.toLowerCase()));
+  // Busca por nome, fornecedor, categoria OU local (aceita várias palavras: todas precisam casar).
+  const termos = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const casaBusca = (i: Insumo) => {
+    if (!termos.length) return true;
+    const hay = [i.nome, i.categoria, fornecedorDe(i), ...locaisDoItem(i)].join(" ").toLowerCase();
+    return termos.every(t => hay.includes(t));
+  };
+  const itens = itensDoEspaco(espaco).filter(casaBusca);
   const byForn: Record<string, Insumo[]> = {};
   for (const i of itens) { const k = fornecedorDe(i); (byForn[k] = byForn[k] || []).push(i); }
   const grupos = Object.entries(byForn).sort(([a], [b]) => a.localeCompare(b, "pt-BR"));
@@ -298,7 +305,7 @@ export function LancarContagensTab({ insumos, ultimaContagem, restaurantId, pode
       {!podeConfig && <div className="text-xs text-gray-500 italic">Sem permissão pra salvar — você vê mas não persiste.</div>}
       <div className="relative">
         <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-        <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Buscar item neste espaço…" className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 dark:text-gray-100" />
+        <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Buscar por item, fornecedor, categoria ou local…" className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 dark:text-gray-100" />
       </div>
       <div className="space-y-3 pb-2">
         {grupos.map(([grupo, list]) => (
