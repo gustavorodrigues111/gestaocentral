@@ -9,7 +9,7 @@
 //  Gera 1 pedido por fornecedor.
 // ════════════════════════════════════════════════════════════════════════════
 import { useEffect, useMemo, useState } from "react";
-import { Building2, ClipboardList, TriangleAlert, ChevronDown, ChevronRight, ClipboardCheck, PencilLine, ArrowLeft, Tag, Check, CalendarDays } from "lucide-react";
+import { Building2, ClipboardList, TriangleAlert, ChevronDown, ChevronRight, ClipboardCheck, PencilLine, ArrowLeft, Tag, Check, CalendarDays, Minus, Plus, Package } from "lucide-react";
 import { addDoc, collection, doc, updateDoc, onSnapshot, query, where } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
 import { useAuth } from "../../core/auth/AuthContext";
@@ -18,7 +18,6 @@ import { Modal } from "../../core/ui/Modal";
 import { sanitizeForFirestore } from "../../core/firebase/sanitize";
 import { UNIDADES_LABEL } from "../../core/types";
 import type { Contagem, Fornecedor, Insumo, Pedido, PedidoItem, CompraPadrao } from "../../core/types";
-import { QtyStepper } from "./PedidosTab";
 import { montarSugestao, type LinhaSugestao, type GrupoFornecedor } from "./sugestao";
 
 type Props = {
@@ -47,7 +46,6 @@ export function NovoPedidoModal({ rid, insumos, fornecedores, contagens, pedidos
   const [selecionados, setSelecionados] = useState<Set<string>>(new Set(inicio?.selecionadosFornecedores || []));
   // builder
   const [ajustes, setAjustes] = useState<Record<string, string>>({});
-  const [incluir, setIncluir] = useState<Record<string, boolean>>({});
   const [okAberto, setOkAberto] = useState<Record<string, boolean>>({});
   const [cardAberto, setCardAberto] = useState<Record<string, boolean>>({});
   const [savingFornId, setSavingFornId] = useState<string | null>(null);
@@ -98,20 +96,17 @@ export function NovoPedidoModal({ rid, insumos, fornecedores, contagens, pedidos
     return gs.filter(g => !criados.includes(g.fornecedorId!));
   }, [insumos, origem, modo, escopoTodos, selecionados, contagemMap, fornecedores, criados]);
 
-  // ── Builder helpers (sem IA: a base é a regra) ───────────────────────────────
-  const baseQtd = (l: LinhaSugestao): number => l.qtdSugerida;
-  const isIncluido = (l: LinhaSugestao): boolean => incluir[l.insumo.id] ?? l.precisaPedido;
-  const qtdInicialOk = (l: LinhaSugestao): number => l.fator > 1 ? l.fator : (l.minPedido > 0 ? l.minPedido : 1);
+  // ── Builder zero-based (a quantidade É a inclusão; 0 = fora do pedido) ────────
+  const stepDe = (l: LinhaSugestao): number => l.fator > 1 ? l.fator : 1;
   const qtd = (l: LinhaSugestao): number => {
     const v = ajustes[l.insumo.id];
-    if (v != null && v !== "") { const n = parseFloat(v.replace(",", ".")); return isNaN(n) ? 0 : n; }
-    const b = baseQtd(l);
-    return b > 0 ? b : (isIncluido(l) ? qtdInicialOk(l) : 0);
+    if (v != null && v !== "") { const n = parseFloat(v.replace(",", ".")); return isNaN(n) || n < 0 ? 0 : n; }
+    return l.precisaPedido ? l.qtdSugerida : 0;   // sugeridos já vêm preenchidos; o resto começa em 0
   };
-  const valorCampo = (l: LinhaSugestao): string => ajustes[l.insumo.id] ?? (qtd(l) > 0 ? String(qtd(l)) : String(qtdInicialOk(l)));
+  const setQtd = (l: LinhaSugestao, n: number) => setAjustes(s => ({ ...s, [l.insumo.id]: String(Math.max(0, +n.toFixed(3))) }));
   const totalLinha = (l: LinhaSugestao): number => (l.precoUnit || 0) * qtd(l);
-  const totalGrupo = (g: GrupoFornecedor): number => [...g.precisam, ...g.ok].filter(isIncluido).reduce((s, l) => s + totalLinha(l), 0);
-  const itensIncluidos = (g: GrupoFornecedor): LinhaSugestao[] => [...g.precisam, ...g.ok].filter(l => isIncluido(l) && qtd(l) > 0);
+  const totalGrupo = (g: GrupoFornecedor): number => [...g.precisam, ...g.ok].reduce((s, l) => s + (qtd(l) > 0 ? totalLinha(l) : 0), 0);
+  const itensIncluidos = (g: GrupoFornecedor): LinhaSugestao[] => [...g.precisam, ...g.ok].filter(l => qtd(l) > 0);
 
   // Cesta típica (nomes normalizados) do fornecedor, pra marcar anomalia.
   const cestaDe = (fid: string | null): Set<string> | null => {
@@ -201,7 +196,7 @@ export function NovoPedidoModal({ rid, insumos, fornecedores, contagens, pedidos
           ) : (
             <div className="space-y-1.5">
               {sessoes.map(s => (
-                <button key={s.sessaoId} type="button" onClick={() => { setSessaoId(s.sessaoId); setAjustes({}); setIncluir({}); setStep("builder"); }}
+                <button key={s.sessaoId} type="button" onClick={() => { setSessaoId(s.sessaoId); setAjustes({}); setStep("builder"); }}
                   className="group w-full text-left rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 px-3 py-2.5 hover:border-indigo-400 hover:shadow-sm transition-all flex items-center gap-3">
                   <div className="w-9 h-9 rounded-lg bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-300 inline-flex items-center justify-center shrink-0"><CalendarDays size={18} /></div>
                   <div className="min-w-0 flex-1">
@@ -279,7 +274,7 @@ export function NovoPedidoModal({ rid, insumos, fornecedores, contagens, pedidos
           </div>
 
           <div className="flex justify-end pt-3 border-t border-gray-200 dark:border-gray-800">
-            <Button onClick={() => { setAjustes({}); setIncluir({}); setStep("builder"); }} disabled={!podeAvancarAvulso}>Continuar →</Button>
+            <Button onClick={() => { setAjustes({}); setStep("builder"); }} disabled={!podeAvancarAvulso}>Continuar →</Button>
           </div>
         </div>
         );
@@ -325,20 +320,18 @@ export function NovoPedidoModal({ rid, insumos, fornecedores, contagens, pedidos
                 </button>
                 {cardOpen && (
                   <div className="border-t border-gray-100 dark:border-gray-800 px-3 pb-3 pt-1">
-                    {faltaMin > 0 && <div className="my-2 text-[12px] inline-flex items-center gap-1.5 text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg px-2 py-1"><TriangleAlert size={13} /> Faltam <strong>{fmtR$(faltaMin)}</strong> pro pedido mínimo ({fmtR$(g.pedidoMinimoValor!)}).</div>}
-                    <div className="grid grid-cols-[1fr_auto] sm:grid-cols-[1fr_auto_auto_auto] gap-x-3 px-2 pt-1 pb-1 text-[10px] uppercase tracking-wide text-gray-400 font-semibold border-b border-gray-100 dark:border-gray-800">
-                      <span>Item</span><span className="w-16 text-right hidden sm:block">Tem</span><span className="w-16 text-right hidden sm:block">Mínimo</span><span className="w-24 text-right">Sugestão</span>
-                    </div>
-                    <div className="divide-y divide-gray-50 dark:divide-gray-800/50">
-                      {g.precisam.map(l => <Linha key={l.insumo.id} l={l} incluido={isIncluido(l)} costuma={!!cesta?.has(nrm(l.insumo.nome))} valor={valorCampo(l)} onQtd={v => setAjustes(s => ({ ...s, [l.insumo.id]: v }))} onToggle={v => setIncluir(s => ({ ...s, [l.insumo.id]: v }))} />)}
-                      {g.precisam.length === 0 && <div className="text-[12px] text-gray-400 py-2 px-2">Nada abaixo do mínimo. Abra "{origem === "avulso" ? "demais produtos" : "itens em dia"}" pra incluir algo manualmente.</div>}
+                    {faltaMin > 0 && <div className="mb-2 text-[12px] inline-flex items-center gap-1.5 text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg px-2 py-1"><TriangleAlert size={13} /> Faltam <strong>{fmtR$(faltaMin)}</strong> pro pedido mínimo ({fmtR$(g.pedidoMinimoValor!)}).</div>}
+                    {g.precisam.length > 0 && <div className="text-[11px] text-gray-400 font-medium px-1 pb-1.5">{origem === "avulso" ? "Sugeridos" : "Abaixo do mínimo"} · já vêm preenchidos</div>}
+                    <div className="space-y-2">
+                      {g.precisam.map(l => <Linha key={l.insumo.id} l={l} qty={qtd(l)} costuma={!!cesta?.has(nrm(l.insumo.nome))} onInc={() => setQtd(l, qtd(l) + stepDe(l))} onDec={() => setQtd(l, qtd(l) - stepDe(l))} />)}
+                      {g.precisam.length === 0 && <div className="text-[12px] text-gray-400 py-2 px-1">Nada abaixo do mínimo. Abra "{origem === "avulso" ? "demais produtos" : "itens em dia"}" e aumente a quantidade pra incluir.</div>}
                     </div>
                     {g.ok.length > 0 && (
-                      <div className="mt-1.5 border-t border-dashed border-gray-200 dark:border-gray-800 pt-1.5">
-                        <button type="button" onClick={() => setOkAberto(s => ({ ...s, [forn.id]: !okOpen }))} className="text-[11px] font-medium text-gray-500 hover:text-gray-700 inline-flex items-center gap-1">{okOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />} {origem === "avulso" ? "Demais produtos" : "Itens em dia"} ({g.ok.length})</button>
+                      <div className="mt-2.5 border-t border-dashed border-gray-200 dark:border-gray-800 pt-2">
+                        <button type="button" onClick={() => setOkAberto(s => ({ ...s, [forn.id]: !okOpen }))} className="text-[12px] font-medium text-gray-500 hover:text-gray-700 inline-flex items-center gap-1 mb-1.5">{okOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />} {origem === "avulso" ? "Demais produtos" : "Itens em dia"} ({g.ok.length})</button>
                         {okOpen && (
-                          <div className="divide-y divide-gray-50 dark:divide-gray-800/50 mt-1">
-                            {g.ok.map(l => <Linha key={l.insumo.id} l={l} incluido={isIncluido(l)} opaco costuma={!!cesta?.has(nrm(l.insumo.nome))} valor={valorCampo(l)} onQtd={v => setAjustes(s => ({ ...s, [l.insumo.id]: v }))} onToggle={v => setIncluir(s => ({ ...s, [l.insumo.id]: v }))} />)}
+                          <div className="space-y-2">
+                            {g.ok.map(l => <Linha key={l.insumo.id} l={l} qty={qtd(l)} costuma={!!cesta?.has(nrm(l.insumo.nome))} onInc={() => setQtd(l, qtd(l) + stepDe(l))} onDec={() => setQtd(l, qtd(l) - stepDe(l))} />)}
                           </div>
                         )}
                       </div>
@@ -361,32 +354,38 @@ export function NovoPedidoModal({ rid, insumos, fornecedores, contagens, pedidos
   );
 }
 
-function Linha({ l, incluido, opaco, costuma, valor, onQtd, onToggle }: { l: LinhaSugestao; incluido: boolean; opaco?: boolean; costuma?: boolean; valor: string; onQtd: (v: string) => void; onToggle: (v: boolean) => void }) {
-  const tem = l.temContagem ? l.contagem : 0;
+function Linha({ l, qty, costuma, onInc, onDec }: { l: LinhaSugestao; qty: number; costuma?: boolean; onInc: () => void; onDec: () => void }) {
+  const ativo = qty > 0;
+  const nome = (l.insumo.nome || "").trim();
+  const und = undLabel(l.insumo);
   const alvo = l.idealStock && l.idealStock > 0 ? l.idealStock : l.minStock;
-  const nec = Math.max(0, alvo - tem);
-  const refTxt = l.idealStock && l.idealStock > 0 ? `ideal ${l.idealStock}` : `mín ${l.minStock}`;
-  const anom = !l.precisaPedido && !!costuma;   // costuma pedir, mas a contagem diz que tem
-  // "Porquê" transparente da sugestão (calculadora, não IA).
-  const why = l.precisaPedido
-    ? `repõe ${nec} (${refTxt} − tem ${tem})${l.fator > 1 ? `, pacote ${l.fator}` : ""}`
-    : (l.temContagem ? "tem o suficiente" : "sem contagem");
+  const anom = !l.precisaPedido && !!costuma && !ativo;   // costuma pedir, mas a contagem diz que tem
+  const packTxt = l.fator > 1 ? `pacote ${l.fator} ${und}` : null;
+  const precoTxt = l.precoUnit != null ? `${fmtR$(l.precoUnit)}/${und}` : null;
+  const sub = [packTxt, precoTxt].filter(Boolean).join(" · ");
+  const estoque = l.temContagem ? `tem ${l.contagem}${alvo > 0 ? ` · ideal ${alvo}` : ""}` : "sem contagem";
+  const pacotes = l.fator > 1 ? +(qty / l.fator).toFixed(2) : 0;
+  const cap = ativo
+    ? (l.fator > 1 ? `${pacotes} ${pacotes === 1 ? "pacote" : "pacotes"}` : `${+qty.toFixed(2)} ${und}`)
+    : "toque + pra incluir";
   return (
-    <div className={`grid grid-cols-[1fr_auto] sm:grid-cols-[1fr_auto_auto_auto] gap-x-3 items-center px-2 py-1.5 ${opaco && !incluido && !anom ? "opacity-55" : ""}`}>
-      <div className="flex items-center gap-2 min-w-0">
-        <input type="checkbox" checked={incluido} onChange={e => onToggle(e.target.checked)} className="shrink-0 w-4 h-4 accent-indigo-600" />
-        <div className="min-w-0">
-          <div className={`font-medium text-sm ${(l.insumo.nome || "").trim() ? "text-gray-900 dark:text-gray-100" : "text-amber-600 dark:text-amber-400"}`}>{(l.insumo.nome || "").trim() || "⚠ produto sem nome"}</div>
+    <div className={`rounded-xl border p-3 transition-colors ${ativo ? "border-indigo-200 bg-indigo-50/60 dark:border-indigo-900/60 dark:bg-indigo-900/15" : "border-gray-200 dark:border-gray-800"}`}>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <div className={`font-medium text-sm ${nome ? (ativo ? "text-gray-900 dark:text-gray-100" : "text-gray-700 dark:text-gray-300") : "text-amber-600 dark:text-amber-400"}`}>{nome || "⚠ produto sem nome"}</div>
+          {sub && <div className="text-[12px] text-gray-500 dark:text-gray-400 mt-0.5">{sub}</div>}
           {anom
-            ? <div className="text-[10px] text-amber-600 dark:text-amber-400 font-medium inline-flex items-center gap-1"><TriangleAlert size={10} /> costuma pedir, mas tem de sobra</div>
-            : <div className="text-[10px] text-gray-400">{why}{l.minPedido > 0 && <> · mín/item {l.minPedido}</>}{l.precoUnit != null && <> · {fmtR$(l.precoUnit)}/{undLabel(l.insumo)}</>}</div>}
+            ? <div className="text-[11px] text-amber-600 dark:text-amber-400 font-medium inline-flex items-center gap-1 mt-1.5"><TriangleAlert size={11} /> costuma pedir, mas tem de sobra</div>
+            : <div className="inline-flex items-center gap-1.5 text-[11px] text-gray-500 dark:text-gray-400 mt-1.5 bg-gray-100 dark:bg-gray-800 rounded-full px-2 py-0.5"><Package size={11} /> {estoque}</div>}
         </div>
-      </div>
-      <span className={`w-16 text-right tabular-nums text-sm hidden sm:block ${l.temContagem ? "text-gray-700 dark:text-gray-200" : "text-gray-300 dark:text-gray-600"}`}>{l.temContagem ? l.contagem : "—"}</span>
-      <span className="w-16 text-right tabular-nums text-sm text-gray-500 hidden sm:block">{l.minStock || "—"}</span>
-      <div className="flex items-center justify-end gap-1 shrink-0">
-        <QtyStepper value={parseFloat(valor.replace(",", ".")) || 0} onChange={n => onQtd(String(n))} step={l.fator > 1 ? l.fator : 1} disabled={!incluido} />
-        <span className="text-[10px] text-gray-400 w-6">{undLabel(l.insumo)}</span>
+        <div className="flex flex-col items-end gap-1 shrink-0">
+          <div className="flex items-center">
+            <button type="button" onClick={onDec} aria-label="Diminuir" disabled={qty <= 0} className="w-9 h-9 flex items-center justify-center border border-gray-300 dark:border-gray-600 rounded-l-lg text-gray-700 dark:text-gray-200 active:scale-95 disabled:opacity-40"><Minus size={16} /></button>
+            <span className={`min-w-[44px] h-9 flex items-center justify-center text-base font-medium tabular-nums border-y border-gray-300 dark:border-gray-600 ${ativo ? "text-gray-900 dark:text-gray-100" : "text-gray-400 dark:text-gray-600"}`}>{+qty.toFixed(2)}</span>
+            <button type="button" onClick={onInc} aria-label="Aumentar" className="w-9 h-9 flex items-center justify-center border border-gray-300 dark:border-gray-600 rounded-r-lg text-indigo-600 dark:text-indigo-400 active:scale-95"><Plus size={16} /></button>
+          </div>
+          <span className={`text-[11px] ${ativo ? "text-indigo-600 dark:text-indigo-400" : "text-gray-400"}`}>{cap}</span>
+        </div>
       </div>
     </div>
   );
