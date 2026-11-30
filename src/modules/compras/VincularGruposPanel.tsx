@@ -11,6 +11,7 @@ import { MessageSquare, ChevronDown, ChevronRight, Check, Search, Sparkles, Load
 import { collection, onSnapshot, query, where, updateDoc, doc, getDocs, setDoc } from "firebase/firestore";
 import { db, auth } from "../../core/firebase/config";
 import { sanitizeForFirestore } from "../../core/firebase/sanitize";
+import { semAcento } from "../../core/texto";
 import type { Fornecedor, CompraPadrao } from "../../core/types";
 
 type Grupo = { waId: string; nome: string };
@@ -49,8 +50,8 @@ export function VincularGruposPanel({ rid }: { rid: string }) {
 
   const nMapeados = useMemo(() => fornecedores.filter(f => f.whatsappGrupoWaId).length, [fornecedores]);
   const filtrados = useMemo(() => {
-    const q = busca.trim().toLowerCase();
-    return q ? fornecedores.filter(f => f.nome.toLowerCase().includes(q)) : fornecedores;
+    const q = semAcento(busca.trim());
+    return q ? fornecedores.filter(f => semAcento(f.nome).includes(q)) : fornecedores;
   }, [fornecedores, busca]);
 
   async function vincular(f: Fornecedor, waId: string) {

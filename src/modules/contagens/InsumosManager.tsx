@@ -10,6 +10,7 @@ import { Package, Plus, Sparkles, Truck, Link2, Loader2, Layers, EyeOff, RotateC
 import { addDoc, collection, deleteDoc, deleteField, doc, getDoc, onSnapshot, query, setDoc, updateDoc, where, writeBatch } from "firebase/firestore";
 import { db, auth } from "../../core/firebase/config";
 import { sanitizeForFirestore } from "../../core/firebase/sanitize";
+import { semAcento } from "../../core/texto";
 import { useAuth } from "../../core/auth/AuthContext";
 import { Input } from "../../core/ui/Input";
 import { Modal } from "../../core/ui/Modal";
@@ -396,8 +397,8 @@ export function InsumosManager({ rid, podeConfig }: { rid: string; podeConfig: b
   const fornecedorMap = useMemo(() => Object.fromEntries(fornecedores.map(f => [f.id, f])), [fornecedores]);
   const insumosFiltrados = useMemo(() => {
     if (!searchConfig.trim()) return insumos;
-    const s = searchConfig.toLowerCase();
-    return insumos.filter(i => (i.nome || "").toLowerCase().includes(s) || (i.categoria || "").toLowerCase().includes(s));
+    const s = semAcento(searchConfig.trim());
+    return insumos.filter(i => semAcento(i.nome).includes(s) || semAcento(i.categoria).includes(s));
   }, [insumos, searchConfig]);
   // Rótulo do grupo do insumo conforme a organização escolhida.
   const grupoFornLabel = (i: Insumo) => {
@@ -744,8 +745,8 @@ function VincularExistenteModal({ grupo, insumos, onPick, onClose }: { grupo: Gr
   const [alvo, setAlvo] = useState<Insumo | null>(null);   // insumo escolhido → passo de resolução
   const [salvando, setSalvando] = useState(false);
   const lista = useMemo(() => {
-    const b = busca.trim().toLowerCase();
-    return insumos.filter(i => i.ativo).filter(i => !b || (i.nome || "").toLowerCase().includes(b) || (i.categoria || "").toLowerCase().includes(b))
+    const b = semAcento(busca.trim());
+    return insumos.filter(i => i.ativo).filter(i => !b || semAcento(i.nome).includes(b) || semAcento(i.categoria).includes(b))
       .sort((a, c) => (a.nome || "").localeCompare(c.nome || "", "pt-BR")).slice(0, 200);
   }, [insumos, busca]);
 

@@ -8,6 +8,7 @@ import { Modal } from "../../core/ui/Modal";
 import { Input } from "../../core/ui/Input";
 import { Button } from "../../core/ui/Button";
 import { sanitizeForFirestore } from "../../core/firebase/sanitize";
+import { semAcento } from "../../core/texto";
 import type { Insumo, InsumoFornecedor } from "../../core/types";
 import { normalizar } from "./sugestoesRecebimento";
 
@@ -49,8 +50,8 @@ export function MesclarInsumosModal({ insumos, onClose }: { insumos: Insumo[]; o
   }
 
   const lista = useMemo(() => {
-    const b = busca.trim().toLowerCase();
-    return insumos.filter(i => !b || i.nome.toLowerCase().includes(b) || (i.categoria || "").toLowerCase().includes(b))
+    const b = semAcento(busca.trim());
+    return insumos.filter(i => !b || semAcento(i.nome).includes(b) || semAcento(i.categoria).includes(b))
       .sort((a, b2) => a.nome.localeCompare(b2.nome));
   }, [insumos, busca]);
 

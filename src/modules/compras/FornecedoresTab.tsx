@@ -8,6 +8,7 @@ import { Modal } from "../../core/ui/Modal";
 import { Input } from "../../core/ui/Input";
 import { Button } from "../../core/ui/Button";
 import { sanitizeForFirestore } from "../../core/firebase/sanitize";
+import { semAcento } from "../../core/texto";
 import { useAbrirWhatsapp } from "../../core/whatsapp/roteios";
 import { normalizar, tituloCaso, levenshtein } from "../contagens/sugestoesRecebimento";
 import type { Fornecedor, Insumo } from "../../core/types";
@@ -182,11 +183,11 @@ export function FornecedoresTab({ fornecedores, insumos = [], restaurantId, pode
 
   const filtered = useMemo(() => {
     if (!search.trim()) return fornecedores;
-    const s = search.toLowerCase();
+    const s = semAcento(search.trim());
     return fornecedores.filter(f =>
-      f.nome.toLowerCase().includes(s) ||
-      (f.whatsapp || "").toLowerCase().includes(s) ||
-      (f.email || "").toLowerCase().includes(s)
+      semAcento(f.nome).includes(s) ||
+      semAcento(f.whatsapp).includes(s) ||
+      semAcento(f.email).includes(s)
     );
   }, [fornecedores, search]);
 

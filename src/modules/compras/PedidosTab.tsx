@@ -8,6 +8,7 @@ import { Button } from "../../core/ui/Button";
 import { Input } from "../../core/ui/Input";
 import { Modal } from "../../core/ui/Modal";
 import { sanitizeForFirestore } from "../../core/firebase/sanitize";
+import { semAcento } from "../../core/texto";
 import {
   PEDIDO_STATUS_LABEL, UNIDADES_LABEL, UNIDADES_ABREV, UNIDADES_LISTA,
 } from "../../core/types";
@@ -52,10 +53,10 @@ export function PedidosTab({ pedidos, podeConfig, insumos = [], recebimentos = [
         if (p.status === "recebido_ok" || p.status === "recebido_div" || p.status === "cancelado") return false;
       } else if (filtroStatus !== "todos" && p.status !== filtroStatus) return false;
       if (search.trim()) {
-        const s = search.toLowerCase();
+        const s = semAcento(search.trim());
         if (
-          !p.fornecedorNomeSnapshot.toLowerCase().includes(s) &&
-          !p.itens.some(it => it.insumoNomeSnapshot.toLowerCase().includes(s))
+          !semAcento(p.fornecedorNomeSnapshot).includes(s) &&
+          !p.itens.some(it => semAcento(it.insumoNomeSnapshot).includes(s))
         ) return false;
       }
       return true;
@@ -426,8 +427,8 @@ function EditarPedidoModal({ pedido, insumos, onClose }: { pedido: Pedido; insum
   const [iaFeitas, setIaFeitas] = useState<Set<string>>(new Set());
   const jaTem = new Set(itens.map(i => i.insumoId));
   const addOpcoes = useMemo(() => {
-    const b = addBusca.trim().toLowerCase(); if (!b) return [] as Insumo[];
-    return insumos.filter(i => i.ativo && !jaTem.has(i.id) && (i.nome || "").toLowerCase().includes(b)).slice(0, 6);
+    const b = semAcento(addBusca.trim()); if (!b) return [] as Insumo[];
+    return insumos.filter(i => i.ativo && !jaTem.has(i.id) && semAcento(i.nome).includes(b)).slice(0, 6);
   }, [insumos, addBusca, itens]);
   const total = itens.reduce((s, it) => s + ((it.precoUnit || 0) * (it.qtdPedida || 0)), 0);
   function setQtd(id: string, n: number) { setItens(arr => arr.map(it => it.insumoId === id ? { ...it, qtdPedida: n } : it)); }

@@ -10,6 +10,7 @@ import { MapPin, ChevronDown, ChevronRight, Search, Plus, Check, Boxes, Tag, Tra
 import { collection, onSnapshot, query, where, updateDoc, doc, writeBatch, deleteDoc, setDoc } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
 import { sanitizeForFirestore } from "../../core/firebase/sanitize";
+import { semAcento } from "../../core/texto";
 import type { Insumo } from "../../core/types";
 
 // Espaços padrão do Sororoca (aparecem mesmo vazios); + o que já existe + os add.
@@ -64,10 +65,10 @@ export function EspacosChipsPanel({ rid }: { rid: string }) {
   const grupoDe = (i: Insumo): string => (i.fornecedores?.find(f => f.primario)?.nome || i.fornecedores?.[0]?.nome || i.categoria || "Sem fornecedor");
 
   const filtrados = useMemo(() => {
-    const q = busca.trim().toLowerCase();
+    const q = semAcento(busca.trim());
     let arr = insumos;
     if (soSemDef) arr = arr.filter(i => !i.area || !(i.locais && i.locais.length));
-    if (q) arr = arr.filter(i => i.nome.toLowerCase().includes(q) || grupoDe(i).toLowerCase().includes(q));
+    if (q) arr = arr.filter(i => semAcento(i.nome).includes(q) || semAcento(grupoDe(i)).includes(q));
     return arr;
   }, [insumos, busca, soSemDef]);
 

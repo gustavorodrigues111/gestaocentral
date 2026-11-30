@@ -5,6 +5,7 @@ import { db } from "../../core/firebase/config";
 import { useAuth } from "../../core/auth/AuthContext";
 import { Button } from "../../core/ui/Button";
 import { sanitizeForFirestore } from "../../core/firebase/sanitize";
+import { semAcento } from "../../core/texto";
 import { todayYmd } from "../../core/utils/date";
 import { UNIDADES_ABREV } from "../../core/types";
 import type { Contagem, ContagemSessao, Insumo } from "../../core/types";
@@ -285,10 +286,10 @@ export function LancarContagensTab({ insumos, ultimaContagem, restaurantId, pode
 
   // ── CONTANDO UM ESPAÇO ──────────────────────────────────────────────────────
   // Busca por nome, fornecedor, categoria OU local (aceita várias palavras: todas precisam casar).
-  const termos = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const termos = semAcento(search.trim()).split(/\s+/).filter(Boolean);
   const casaBusca = (i: Insumo) => {
     if (!termos.length) return true;
-    const hay = [i.nome, i.categoria, fornecedorDe(i), ...locaisDoItem(i)].join(" ").toLowerCase();
+    const hay = semAcento([i.nome, i.categoria, fornecedorDe(i), ...locaisDoItem(i)].join(" "));
     return termos.every(t => hay.includes(t));
   };
   const itens = itensDoEspaco(espaco).filter(casaBusca);

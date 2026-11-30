@@ -16,6 +16,7 @@ import { useAuth } from "../../core/auth/AuthContext";
 import { Button } from "../../core/ui/Button";
 import { Modal } from "../../core/ui/Modal";
 import { sanitizeForFirestore } from "../../core/firebase/sanitize";
+import { semAcento } from "../../core/texto";
 import { UNIDADES_ABREV } from "../../core/types";
 import type { Contagem, Fornecedor, Insumo, Pedido, PedidoItem, CompraPadrao } from "../../core/types";
 import { montarSugestao, type LinhaSugestao, type GrupoFornecedor } from "./sugestao";
@@ -278,8 +279,8 @@ export function NovoPedidoModal({ rid, insumos, fornecedores, contagens, pedidos
       {/* STEP AVULSO — uma tela: segmentado + busca + chips (nada marcado = todos) */}
       {step === "avulso" && (() => {
         const opcoesAll = modo === "fornecedor" ? fornecedores.filter(f => f.ativo).map(f => ({ id: f.id, nome: f.nome })) : categoriasExistentes.map(c => ({ id: c, nome: c }));
-        const q = buscaAvulso.trim().toLowerCase();
-        const opcoes = q ? opcoesAll.filter(o => o.nome.toLowerCase().includes(q)) : opcoesAll;
+        const q = semAcento(buscaAvulso.trim());
+        const opcoes = q ? opcoesAll.filter(o => semAcento(o.nome).includes(q)) : opcoesAll;
         const n = selecionados.size;
         return (
         <div className="space-y-4">
