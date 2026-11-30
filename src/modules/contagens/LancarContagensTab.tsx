@@ -6,7 +6,7 @@ import { useAuth } from "../../core/auth/AuthContext";
 import { Button } from "../../core/ui/Button";
 import { sanitizeForFirestore } from "../../core/firebase/sanitize";
 import { todayYmd } from "../../core/utils/date";
-import { UNIDADES_LABEL } from "../../core/types";
+import { UNIDADES_ABREV } from "../../core/types";
 import type { Contagem, ContagemSessao, Insumo } from "../../core/types";
 
 type Props = {
@@ -270,7 +270,7 @@ export function LancarContagensTab({ insumos, ultimaContagem, restaurantId, pode
         <div className="text-[10px] uppercase tracking-wider text-gray-400 font-semibold px-1">Soma por produto (todos os espaços)</div>
         {comValor.map(i => {
           const v = sessao?.valores?.[i.id]; const pl = v?.porLocal || {};
-          const und = i.unidade === "outro" ? (i.unidadeOutroLabel || "un") : UNIDADES_LABEL[i.unidade];
+          const und = i.unidade === "outro" ? (i.unidadeOutroLabel || "un") : UNIDADES_ABREV[i.unidade];
           return (
             <div key={i.id} className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl p-3">
               <div className="flex items-center justify-between gap-2"><span className="font-medium text-sm">{i.nome}</span><span className="font-bold text-sm tabular-nums">{totalItem(i.id)} <span className="text-[11px] text-gray-400 font-semibold">{und}</span></span></div>
@@ -317,7 +317,7 @@ export function LancarContagensTab({ insumos, ultimaContagem, restaurantId, pode
                 const draft = drafts[k] || "";
                 const ult = ultimaContagem[i.id];
                 const outros = locaisDoItem(i).filter(l => l !== espaco);
-                const und = i.unidade === "outro" ? (i.unidadeOutroLabel || "un") : UNIDADES_LABEL[i.unidade];
+                const und = i.unidade === "outro" ? (i.unidadeOutroLabel || "un") : UNIDADES_ABREV[i.unidade];
                 const tot = totalItem(i.id);
                 const vEsp = valEspaco(i.id, espaco);
                 return (

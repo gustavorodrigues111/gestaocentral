@@ -5,12 +5,12 @@
 import { useMemo, useState } from "react";
 import { TriangleAlert, PackageX, ClipboardCheck, Banknote, Store } from "lucide-react";
 import { Modal } from "../../core/ui/Modal";
-import { UNIDADES_LABEL } from "../../core/types";
+import { UNIDADES_ABREV } from "../../core/types";
 import type { Contagem, Insumo, Fornecedor } from "../../core/types";
 import { todayYmd } from "../../core/utils/date";
 
 const fmtR$ = (v: number) => `R$ ${v.toFixed(2).replace(".", ",")}`;
-const und = (i: Insumo) => (i.unidade === "outro" ? (i.unidadeOutroLabel || "un") : (UNIDADES_LABEL[i.unidade] || i.unidade)).slice(0, 3).toLowerCase();
+const und = (i: Insumo) => (i.unidade === "outro" ? (i.unidadeOutroLabel || "un") : (UNIDADES_ABREV[i.unidade] || i.unidade));
 
 type Metrica = "hoje" | "abaixo" | "sem" | "reposicao";
 const SEM_FORN = "__sem__";

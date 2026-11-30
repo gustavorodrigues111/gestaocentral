@@ -9,7 +9,7 @@ import { Input } from "../../core/ui/Input";
 import { Modal } from "../../core/ui/Modal";
 import { sanitizeForFirestore } from "../../core/firebase/sanitize";
 import {
-  PEDIDO_STATUS_LABEL, UNIDADES_LABEL, UNIDADES_LISTA,
+  PEDIDO_STATUS_LABEL, UNIDADES_LABEL, UNIDADES_ABREV, UNIDADES_LISTA,
 } from "../../core/types";
 import type { Pedido, PedidoStatus, PedidoItem, Insumo, RecebimentoNota, UnidadeMedida, Fornecedor } from "../../core/types";
 import { normalizar } from "../contagens/sugestoesRecebimento";
@@ -137,7 +137,7 @@ export function PedidosTab({ pedidos, podeConfig, insumos = [], recebimentos = [
 
 // ── PedidoCard ─────────────────────────────────────────────────────────────
 
-const undPed = (u: string) => u === "outro" ? "" : (UNIDADES_LABEL[u as keyof typeof UNIDADES_LABEL] || u || "").slice(0, 3).toLowerCase();
+const undPed = (u: string) => u === "outro" ? "" : (UNIDADES_ABREV[u as keyof typeof UNIDADES_ABREV] || u || "");
 // Precisa atribuir unidade? (vazia). "outro" tem rótulo próprio no cadastro, então não conta.
 const precisaUnidade = (u?: string) => !u;
 
@@ -704,7 +704,7 @@ function ReceberModal({ pedido, insumos, recebimentos, onClose }: { pedido: Pedi
               <div key={it.insumoId} className="grid grid-cols-12 gap-2 p-2 items-center">
                 <div className="col-span-6">
                   <div className="text-sm font-medium">{it.insumoNomeSnapshot}</div>
-                  <div className="text-[10px] text-gray-500">{UNIDADES_LABEL[it.unidadeSnapshot]}</div>
+                  <div className="text-[10px] text-gray-500">{UNIDADES_ABREV[it.unidadeSnapshot] || UNIDADES_LABEL[it.unidadeSnapshot]}</div>
                 </div>
                 <div className="col-span-2 text-right text-sm">{it.qtdPedida}</div>
                 <div className="col-span-3 flex justify-end">

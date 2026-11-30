@@ -13,7 +13,7 @@ import { sanitizeForFirestore } from "../../core/firebase/sanitize";
 import { useAuth } from "../../core/auth/AuthContext";
 import { Input } from "../../core/ui/Input";
 import { Modal } from "../../core/ui/Modal";
-import { UNIDADES_LABEL } from "../../core/types";
+import { UNIDADES_ABREV } from "../../core/types";
 import type { Fornecedor, Insumo, InsumoFornecedor, RecebimentoNota, UnidadeMedida } from "../../core/types";
 import { InsumoModal, type OpcaoPreco } from "./InsumoModal";
 import { agruparSugestoes, normalizar, tituloCaso, levenshtein, criarIndiceInsumos, type SugestaoInsumo, type GrupoSugerido } from "./sugestoesRecebimento";
@@ -588,7 +588,7 @@ export function InsumosManager({ rid, podeConfig }: { rid: string; podeConfig: b
                         {g.membros.length > 1 && <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-indigo-50 text-indigo-600 dark:bg-indigo-900/30 dark:text-indigo-300 inline-flex items-center gap-1" title={g.membros.map(m => m.nome).join(" · ")}><Layers size={10} /> {g.membros.length} nomes</span>}
                       </div>
                       <div className="text-[11px] text-gray-500 flex gap-2 flex-wrap mt-0.5">
-                        <span className="uppercase">{g.unidade === "outro" ? (g.unidadeOutroLabel || "outro") : UNIDADES_LABEL[g.unidade]}</span>
+                        <span className="uppercase">{g.unidade === "outro" ? (g.unidadeOutroLabel || "outro") : (UNIDADES_ABREV[g.unidade] || g.unidade)}</span>
                         <span>{g.ocorrencias} nota(s)</span>
                         {g.precoEstimado != null && <span>R$ {g.precoEstimado.toFixed(2)}/un</span>}
                         {g.fornecedores[0] && <span className="inline-flex items-center gap-1"><Truck size={11} /> {tituloCaso(g.fornecedores[0].nome)}{g.fornecedores.length > 1 ? ` +${g.fornecedores.length - 1}` : ""}</span>}
@@ -683,7 +683,7 @@ export function InsumosManager({ rid, podeConfig }: { rid: string; podeConfig: b
                           {!i.ativo && <span className="ml-1.5 text-[10px] uppercase text-gray-400">inativo</span>}
                           {agrupamento === "fornecedor" && i.categoria && <span className="ml-1.5 text-[10px] text-gray-400">· {i.categoria}</span>}
                         </td>
-                        <td className="px-2 py-1.5 text-gray-500 uppercase">{i.unidade === "outro" ? (i.unidadeOutroLabel || "outro") : (UNIDADES_LABEL[i.unidade] || i.unidade)}</td>
+                        <td className="px-2 py-1.5 text-gray-500 uppercase">{i.unidade === "outro" ? (i.unidadeOutroLabel || "outro") : (UNIDADES_ABREV[i.unidade] || i.unidade)}</td>
                         <td className="px-2 py-1.5 text-right tabular-nums">
                           {editandoMin ? (
                             <input inputMode="decimal" value={minEdits[i.id] ?? ""} onClick={e => e.stopPropagation()}

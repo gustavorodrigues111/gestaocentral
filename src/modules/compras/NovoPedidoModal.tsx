@@ -16,7 +16,7 @@ import { useAuth } from "../../core/auth/AuthContext";
 import { Button } from "../../core/ui/Button";
 import { Modal } from "../../core/ui/Modal";
 import { sanitizeForFirestore } from "../../core/firebase/sanitize";
-import { UNIDADES_LABEL } from "../../core/types";
+import { UNIDADES_ABREV } from "../../core/types";
 import type { Contagem, Fornecedor, Insumo, Pedido, PedidoItem, CompraPadrao } from "../../core/types";
 import { montarSugestao, type LinhaSugestao, type GrupoFornecedor } from "./sugestao";
 
@@ -31,7 +31,7 @@ type Props = {
   inicio?: { selecionadosFornecedores: string[] };   // atalho (ex: Pedido da cozinha) — já abre no builder avulso filtrado
 };
 
-const undLabel = (i: Insumo) => i.unidade === "outro" ? (i.unidadeOutroLabel || "?") : (UNIDADES_LABEL[i.unidade]?.slice(0, 3) ?? String(i.unidade || "?").slice(0, 3));
+const undLabel = (i: Insumo) => i.unidade === "outro" ? (i.unidadeOutroLabel || "?") : (UNIDADES_ABREV[i.unidade] || String(i.unidade || "?"));
 const fmtR$ = (v: number) => `R$ ${v.toFixed(2).replace(".", ",")}`;
 const DIAS = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 const nrm = (s: string) => (s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();

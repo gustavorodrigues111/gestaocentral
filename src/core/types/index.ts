@@ -3004,9 +3004,16 @@ export type UnidadeMedida =
   | "outro";
 
 export const UNIDADES_LABEL: Record<UnidadeMedida, string> = {
-  un: "Unidade", kg: "Quilo", g: "Grama", L: "Litro", ml: "Mililitro",
+  un: "Unidade", kg: "Kilo", g: "Grama", L: "Litro", ml: "Mililitro",
   cx: "Caixa", pct: "Pacote", fardo: "Fardo", garrafa: "Garrafa", lata: "Lata",
   outro: "Outro",
+};
+
+// Abreviação compacta (mostrada junto da quantidade). "Kilo" = kg, não "kil".
+export const UNIDADES_ABREV: Record<UnidadeMedida, string> = {
+  un: "un", kg: "kg", g: "g", L: "L", ml: "ml",
+  cx: "cx", pct: "pct", fardo: "fd", garrafa: "grf", lata: "lt",
+  outro: "",
 };
 
 export const UNIDADES_LISTA: UnidadeMedida[] = [

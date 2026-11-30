@@ -10,7 +10,7 @@ import { useAuth } from "../../core/auth/AuthContext";
 import { Modal } from "../../core/ui/Modal";
 import { Button } from "../../core/ui/Button";
 import { sanitizeForFirestore } from "../../core/firebase/sanitize";
-import { UNIDADES_LABEL } from "../../core/types";
+import { UNIDADES_ABREV } from "../../core/types";
 import type { ContagemSessao, ContagemSessaoStatus, Insumo } from "../../core/types";
 
 const STATUS_INFO: Record<ContagemSessaoStatus, { label: string; cls: string; Icon: typeof Radio }> = {
@@ -21,7 +21,7 @@ const STATUS_INFO: Record<ContagemSessaoStatus, { label: string; cls: string; Ic
   cancelada:    { label: "Cancelada", cls: "bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400", Icon: Ban },
 };
 const statusDe = (s: ContagemSessao): ContagemSessaoStatus => s.status || "em_andamento";
-const und = (i?: Insumo) => i ? (i.unidade === "outro" ? (i.unidadeOutroLabel || "un") : (UNIDADES_LABEL[i.unidade] || i.unidade)).slice(0, 3).toLowerCase() : "";
+const und = (i?: Insumo) => i ? (i.unidade === "outro" ? (i.unidadeOutroLabel || "un") : (UNIDADES_ABREV[i.unidade] || i.unidade)) : "";
 const fmtDia = (d?: string) => d ? new Date(d + "T12:00:00").toLocaleDateString("pt-BR") : "—";
 const fmtHora = (iso?: string) => iso ? new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
 

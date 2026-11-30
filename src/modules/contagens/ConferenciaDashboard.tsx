@@ -10,7 +10,7 @@ import { addDoc, collection, deleteField, doc, onSnapshot, query, updateDoc, whe
 import { db } from "../../core/firebase/config";
 import { useAuth } from "../../core/auth/AuthContext";
 import { sanitizeForFirestore } from "../../core/firebase/sanitize";
-import { UNIDADES_LABEL } from "../../core/types";
+import { UNIDADES_ABREV } from "../../core/types";
 import type { ContagemSessao, Insumo } from "../../core/types";
 import { finalizarSessao, cancelarSessao } from "./sessaoLifecycle";
 import { ClipboardCheck, ChevronDown, ChevronRight, Pencil, Check, X, Radio, History, Users, Ban, Save } from "lucide-react";
@@ -241,7 +241,7 @@ export function ConferenciaDashboard({ rid, podeEditar, podeCancelar = false, po
                         <div className="border-t border-gray-100 dark:border-gray-800 divide-y divide-gray-100 dark:divide-gray-800/50 bg-white dark:bg-gray-900">
                           {itensNoLocal(a, l).map(i => {
                             const pl = plOf(i);
-                            const und = i.unidade === "outro" ? (i.unidadeOutroLabel || "un") : UNIDADES_LABEL[i.unidade];
+                            const und = i.unidade === "outro" ? (i.unidadeOutroLabel || "un") : UNIDADES_ABREV[i.unidade];
                             const emEdicao = editId === i.id;
                             const temLocal = pl[l] != null;
                             const quem = attr[`${i.id}|${l}`]?.nome || valores[i.id]?.porNome;
