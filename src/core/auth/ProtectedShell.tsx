@@ -39,6 +39,7 @@ import { ReservasPage } from "../../modules/reservas/ReservasPage";
 import { HorariosPage } from "../../modules/horarios/HorariosPage";
 import { ContagensPage } from "../../modules/contagens/ContagensPage";
 import { ComprasPage } from "../../modules/compras/ComprasPage";
+import { AbastecimentoPage } from "../../modules/abastecimento/AbastecimentoPage";
 import { RecebimentoPage } from "../../modules/recebimento/RecebimentoPage";
 import { AtivosPage } from "../../modules/ativos/AtivosPage";
 import { FechamentoCaixaPage } from "../../modules/fechamentoCaixa/FechamentoCaixaPage";
@@ -132,6 +133,7 @@ function ModuleRouter() {
     case "horarios":      return <HorariosPage key={k} />;
     case "contagens":     return <ContagensPage key={k} />;
     case "compras":       return <ComprasPage key={k} />;
+    case "abastecimento": return <AbastecimentoPage key={k} />;
     case "recebimento":   return <RecebimentoPage key={k} />;
     case "ativos":        return <AtivosPage key={k} />;
     case "estoqueValidade": return <EstoqueValidadePage key={k} />;
