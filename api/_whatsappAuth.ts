@@ -14,7 +14,8 @@ import type { UsuarioAuth } from "./_auth.js";
 
 export type NumAuth = { permitido: boolean; master: boolean; pessoaId: string | null; motivo?: string };
 
-type PessoaMin = { id: string; isMaster: boolean };
+type PessoaMin = { id: string; isMaster: boolean; restaurantIds: string[] };
+const arrStr = (x: unknown): string[] => (Array.isArray(x) ? x.map(String) : []);
 // Caches em memória do lambda (reduzem leituras: envio/ação acontecem em ritmo
 // humano, mas o container quente reaproveita). pessoa: 5min; número: 60s.
 const pessoaCache = new Map<string, { v: PessoaMin | null; exp: number }>();
@@ -27,11 +28,11 @@ async function resolverPessoa(u: UsuarioAuth): Promise<PessoaMin | null> {
   if (hit && hit.exp > Date.now()) return hit.v;
   let v: PessoaMin | null = null;
   const direto = await firestoreLer("pessoas", u.uid);
-  if (direto) v = { id: u.uid, isMaster: !!direto.isMaster };
+  if (direto) v = { id: u.uid, isMaster: !!direto.isMaster, restaurantIds: arrStr(direto.restaurantIds) };
   else {
     let p = await firestoreConsultarUm("pessoas", "uidVinculado", u.uid);
     if (!p && u.email) p = await firestoreConsultarUm("pessoas", "email", u.email);
-    if (p && p.id) v = { id: String(p.id), isMaster: !!p.isMaster };
+    if (p && p.id) v = { id: String(p.id), isMaster: !!p.isMaster, restaurantIds: arrStr(p.restaurantIds) };
   }
   pessoaCache.set(u.uid, { v, exp: Date.now() + 5 * 60_000 });
   return v;
@@ -59,4 +60,34 @@ export async function autorizarNumero(u: UsuarioAuth, instancia: string, exigirM
   const uids = await usuariosDoNumero(instancia);
   const ok = uids.includes(pessoa.id);
   return { permitido: ok, master: false, pessoaId: pessoa.id, motivo: ok ? undefined : "Você não tem acesso a este número do WhatsApp." };
+}
+
+// Autoriza APENAS postar um pedido no grupo de UM fornecedor, pela linha que o
+// próprio cadastro do fornecedor define. Blast radius mínimo: mesmo sem acesso
+// geral à linha de WhatsApp, quem é do restaurante pode mandar o pedido — mas só
+// pro grupo/linha exatos configurados naquele fornecedor, nada além disso.
+export async function autorizarGrupoFornecedor(u: UsuarioAuth, instancia: string, toJid: string, fornecedorId: string): Promise<NumAuth> {
+  if (!firestoreDisponivel()) return { permitido: true, master: false, pessoaId: null, motivo: "sem-verificacao" };
+  let pessoa: PessoaMin | null;
+  try { pessoa = await resolverPessoa(u); }
+  catch { return { permitido: true, master: false, pessoaId: null, motivo: "sem-verificacao" }; }
+  if (!pessoa) return { permitido: false, master: false, pessoaId: null, motivo: "Usuário não encontrado no sistema." };
+  if (pessoa.isMaster) return { permitido: true, master: true, pessoaId: pessoa.id };
+  if (!fornecedorId) return { permitido: false, master: false, pessoaId: pessoa.id, motivo: "Fornecedor não informado." };
+  let forn: Record<string, unknown> | null = null;
+  try { forn = await firestoreLer("fornecedores", fornecedorId); }
+  catch { return { permitido: true, master: false, pessoaId: pessoa.id, motivo: "sem-verificacao" }; }
+  if (!forn) return { permitido: false, master: false, pessoaId: pessoa.id, motivo: "Fornecedor não encontrado." };
+  const grupoWaId = String(forn.whatsappGrupoWaId || "");
+  const grupoJid = grupoWaId.startsWith("g:") ? grupoWaId.slice(2) + "@g.us" : grupoWaId;
+  const numeroId = String(forn.whatsappGrupoNumeroId || "");
+  const rid = String(forn.restaurantId || "");
+  // Precisa casar EXATAMENTE a linha e o grupo que o fornecedor tem configurados.
+  if (!numeroId || numeroId !== instancia || !grupoJid || grupoJid !== toJid) {
+    return { permitido: false, master: false, pessoaId: pessoa.id, motivo: "Esse grupo/linha não confere com o cadastro do fornecedor." };
+  }
+  if (!rid || !pessoa.restaurantIds.includes(rid)) {
+    return { permitido: false, master: false, pessoaId: pessoa.id, motivo: "Você não é deste restaurante." };
+  }
+  return { permitido: true, master: false, pessoaId: pessoa.id };
 }

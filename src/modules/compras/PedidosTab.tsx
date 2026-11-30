@@ -370,7 +370,7 @@ function EnviarPedidoModal({ pedido, fornecedor, jaEnviado, onEnviado, onClose }
     if (!confirm(`Enviar este pedido no grupo "${fornecedor?.whatsappGrupoNome || "do fornecedor"}" agora, pela linha conectada?`)) return;
     setEnviando(true); setEnvErr("");
     try {
-      const r = await fetch("/api/evolution-enviar", { method: "POST", headers: { "Content-Type": "application/json", ...(await authHeader()) }, body: JSON.stringify({ instancia: fornecedor!.whatsappGrupoNumeroId, to: grupoJid, texto: msg, autorNome: me?.nome }) });
+      const r = await fetch("/api/evolution-enviar", { method: "POST", headers: { "Content-Type": "application/json", ...(await authHeader()) }, body: JSON.stringify({ instancia: fornecedor!.whatsappGrupoNumeroId, to: grupoJid, texto: msg, autorNome: me?.nome, fornecedorId: fornecedor!.id }) });
       const j = await r.json().catch(() => ({})) as { error?: string };
       if (!r.ok) { setEnvErr(j?.error || "Falha ao enviar no grupo."); return; }
       onEnviado(); onClose();

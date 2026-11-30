@@ -11,7 +11,7 @@
 //  Corpo: { instancia, to, texto, autorNome? }
 // ════════════════════════════════════════════════════════════════════════════
 import { requireUser, AuthError } from "./_auth.js";
-import { autorizarNumero } from "./_whatsappAuth.js";
+import { autorizarNumero, autorizarGrupoFornecedor } from "./_whatsappAuth.js";
 
 export const config = { maxDuration: 60 };
 // Evolution/Railway sob carga (ex.: Sororoca) pode levar >20s pra devolver o
@@ -42,11 +42,9 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
   const key = process.env.EVOLUTION_API_KEY;
   if (!base || !key) { res.status(503).json({ error: "Evolution ainda não configurada (faltam EVOLUTION_API_URL / EVOLUTION_API_KEY nas env vars).", naoConfigurado: true }); return; }
 
-  const body = (typeof req.body === "string" ? safeParse(req.body) : req.body) as { instancia?: string; to?: string; texto?: string; autorNome?: string; mentioned?: string[]; quoted?: { key?: { id?: string; remoteJid?: string; fromMe?: boolean; participant?: string }; message?: unknown } } | null;
+  const body = (typeof req.body === "string" ? safeParse(req.body) : req.body) as { instancia?: string; to?: string; texto?: string; autorNome?: string; fornecedorId?: string; mentioned?: string[]; quoted?: { key?: { id?: string; remoteJid?: string; fromMe?: boolean; participant?: string }; message?: unknown } } | null;
   const instancia = (body?.instancia || "").toString().trim();
   if (!instancia) { res.status(400).json({ error: "Informe a instância (número)." }); return; }
-  const autz = await autorizarNumero(user, instancia);
-  if (!autz.permitido) { res.status(403).json({ error: autz.motivo || "Sem acesso a este número." }); return; }
   const toRaw = (body?.to || "").toString();
   // Grupo: JID "<id>@g.us" vai VERBATIM (não normaliza — senão perde o @g.us e
   // vira envio pra um número). JID individual completo "<num>@s.whatsapp.net":
@@ -64,6 +62,14 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
   if (!instancia) { res.status(400).json({ error: "Informe a instância (número)." }); return; }
   if (!to) { res.status(400).json({ error: "Número (to) inválido." }); return; }
   if (!textoBase.trim()) { res.status(400).json({ error: "Texto vazio." }); return; }
+
+  // Autorização: acesso geral à linha, OU (fallback) postar o pedido no grupo
+  // exato de um fornecedor do restaurante da pessoa. Checado depois de montar
+  // o `to` pra comparar o JID real do grupo com o do cadastro do fornecedor.
+  const fornecedorId = (body?.fornecedorId || "").toString().trim();
+  let autz = await autorizarNumero(user, instancia);
+  if (!autz.permitido && fornecedorId) autz = await autorizarGrupoFornecedor(user, instancia, to, fornecedorId);
+  if (!autz.permitido) { res.status(403).json({ error: autz.motivo || "Sem acesso a este número." }); return; }
 
   // Prefixo de autoria: "*Gustavo Rodrigues:*\n<texto>"
   const texto = autor ? `*${autor}:*\n${textoBase}` : textoBase;
