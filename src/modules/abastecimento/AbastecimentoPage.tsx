@@ -27,7 +27,7 @@ import { FornecedoresTab } from "../compras/FornecedoresTab";
 import { NovoPedidoModal } from "../compras/NovoPedidoModal";
 import { EspacosChipsPanel } from "../compras/EspacosChips";
 import { VincularGruposPanel } from "../compras/VincularGruposPanel";
-import { ImportarIdealButton, ExportarProdutosButton } from "../compras/ImportarIdealModal";
+import { ImportarIdealButton, ExportarProdutosButton, ExportarIdealButton } from "../compras/ImportarIdealModal";
 import { SeedSororocaButton } from "../compras/seedSororoca";
 import { AreasManager } from "./AreasManager";
 import { ExportarGruposButton, ImportarVinculosButton } from "../compras/GruposVinculo";
@@ -245,7 +245,8 @@ export function AbastecimentoPage() {
             <div className="space-y-4">
               <div className="rounded-xl border border-gray-200 dark:border-gray-800 p-4 space-y-3">
                 <div className="text-[11px] uppercase tracking-wide text-gray-400 font-semibold">Estoque ideal (Excel)</div>
-                <div className="flex flex-wrap gap-4"><ExportarProdutosButton insumos={insumos} /><ImportarIdealButton insumos={insumos} /></div>
+                <p className="text-[12px] text-gray-500 dark:text-gray-400">Exporte a planilha por fornecedor (a coluna <strong>IDEAL SEGUNDA</strong> já vem preenchida com o valor atual), ajuste o que precisar e reimporte.</p>
+                <div className="flex flex-wrap gap-4"><ExportarIdealButton insumos={insumos} /><ImportarIdealButton insumos={insumos} /><ExportarProdutosButton insumos={insumos} /></div>
               </div>
               {podeConfigProd && <div className="rounded-xl border border-gray-200 dark:border-gray-800 p-4"><SeedSororocaButton rid={rid} restaurantNome={restaurant.nome} criadoPor={me?.id || ""} /></div>}
             </div>

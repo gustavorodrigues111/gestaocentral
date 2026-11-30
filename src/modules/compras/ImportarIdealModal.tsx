@@ -51,6 +51,69 @@ export function ExportarProdutosButton({ insumos }: { insumos: Insumo[] }) {
   );
 }
 
+// Exporta um .xlsx ORDENADO POR FORNECEDOR, com a coluna "IDEAL SEGUNDA" já
+// preenchida com o ideal atual — pra facilitar a primeira revisão. O próprio
+// importador acima lê essa planilha de volta (casa por PRODUTO, grava IDEAL SEGUNDA).
+export function ExportarIdealButton({ insumos }: { insumos: Insumo[] }) {
+  function fornDe(i: Insumo): string {
+    return i.fornecedores && i.fornecedores.length
+      ? (i.fornecedores.find(f => f.primario)?.nome || i.fornecedores[0].nome || "")
+      : "";
+  }
+  function exportar() {
+    const ativos = insumos.filter(i => i.ativo !== false);
+    const ord = [...ativos].sort((a, b) => {
+      const fa = fornDe(a) || "zzz (sem fornecedor)", fb = fornDe(b) || "zzz (sem fornecedor)";
+      const c = fa.localeCompare(fb, "pt-BR", { sensitivity: "base" });
+      return c !== 0 ? c : String(a.nome || "").localeCompare(String(b.nome || ""), "pt-BR", { sensitivity: "base" });
+    });
+    const header = ["PRODUTO", "FORNECEDOR", "UNIDADE", "IDEAL ATUAL", "IDEAL SEGUNDA"];
+    const aoa: unknown[][] = [header];
+    const zebra: boolean[] = [false];   // true = linha com leve fundo (alterna por fornecedor)
+    let fornAnterior: string | null = null;
+    let faixa = false;
+    for (const i of ord) {
+      const forn = fornDe(i);
+      if (fornAnterior !== null && forn !== fornAnterior) faixa = !faixa;
+      fornAnterior = forn;
+      const un = i.unidade === "outro" ? (i.unidadeOutroLabel || "outro") : (i.unidade || "");
+      aoa.push([i.nome || "", forn, un, i.idealStock ?? "", i.idealStock ?? ""]);
+      zebra.push(faixa);
+    }
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    ws["!cols"] = [{ wch: 34 }, { wch: 26 }, { wch: 10 }, { wch: 11 }, { wch: 13 }];
+    ws["!freeze"] = { xSplit: 0, ySplit: 1 };
+    // Estilo: cabeçalho forte; coluna E (editável) destacada; zebra por fornecedor.
+    const nrows = aoa.length, ncols = header.length;
+    for (let r = 0; r < nrows; r++) {
+      for (let c = 0; c < ncols; c++) {
+        const ref = XLSX.utils.encode_cell({ r, c });
+        if (!ws[ref]) ws[ref] = { t: "s", v: "" };
+        if (r === 0) {
+          ws[ref].s = { font: { bold: true, color: { rgb: "FFFFFF" } }, fill: { fgColor: { rgb: "334155" } }, alignment: { horizontal: c >= 3 ? "right" : "left" } };
+        } else {
+          const base = zebra[r] ? "F1F5F9" : "FFFFFF";
+          const isEdit = c === 4;
+          ws[ref].s = {
+            fill: { fgColor: { rgb: isEdit ? "ECFDF5" : base } },
+            alignment: { horizontal: c >= 3 ? "right" : "left" },
+            font: isEdit ? { bold: true, color: { rgb: "047857" } } : {},
+          };
+        }
+      }
+    }
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "IDEAL");
+    XLSX.writeFile(wb, "estoque-ideal-por-fornecedor.xlsx");
+  }
+  return (
+    <button type="button" onClick={exportar}
+      className="inline-flex items-center gap-2 text-[13px] font-medium text-emerald-600 dark:text-emerald-400 hover:underline">
+      <Download size={15} /> Exportar ideal p/ preencher (Excel)
+    </button>
+  );
+}
+
 export function ImportarIdealButton({ insumos }: { insumos: Insumo[] }) {
   const [open, setOpen] = useState(false);
   return (
