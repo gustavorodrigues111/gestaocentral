@@ -326,8 +326,8 @@ export function NovoPedidoModal({ rid, insumos, fornecedores, contagens, pedidos
                 {cardOpen && (
                   <div className="border-t border-gray-100 dark:border-gray-800 px-3 pb-3 pt-1">
                     {faltaMin > 0 && <div className="my-2 text-[12px] inline-flex items-center gap-1.5 text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg px-2 py-1"><TriangleAlert size={13} /> Faltam <strong>{fmtR$(faltaMin)}</strong> pro pedido mínimo ({fmtR$(g.pedidoMinimoValor!)}).</div>}
-                    <div className="grid grid-cols-[1fr_auto_auto_auto] gap-x-3 px-2 pt-1 pb-1 text-[10px] uppercase tracking-wide text-gray-400 font-semibold border-b border-gray-100 dark:border-gray-800">
-                      <span>Item</span><span className="w-16 text-right">Tem</span><span className="w-16 text-right">Mínimo</span><span className="w-24 text-right">Sugestão</span>
+                    <div className="grid grid-cols-[1fr_auto] sm:grid-cols-[1fr_auto_auto_auto] gap-x-3 px-2 pt-1 pb-1 text-[10px] uppercase tracking-wide text-gray-400 font-semibold border-b border-gray-100 dark:border-gray-800">
+                      <span>Item</span><span className="w-16 text-right hidden sm:block">Tem</span><span className="w-16 text-right hidden sm:block">Mínimo</span><span className="w-24 text-right">Sugestão</span>
                     </div>
                     <div className="divide-y divide-gray-50 dark:divide-gray-800/50">
                       {g.precisam.map(l => <Linha key={l.insumo.id} l={l} incluido={isIncluido(l)} costuma={!!cesta?.has(nrm(l.insumo.nome))} valor={valorCampo(l)} onQtd={v => setAjustes(s => ({ ...s, [l.insumo.id]: v }))} onToggle={v => setIncluir(s => ({ ...s, [l.insumo.id]: v }))} />)}
@@ -372,18 +372,18 @@ function Linha({ l, incluido, opaco, costuma, valor, onQtd, onToggle }: { l: Lin
     ? `repõe ${nec} (${refTxt} − tem ${tem})${l.fator > 1 ? `, pacote ${l.fator}` : ""}`
     : (l.temContagem ? "tem o suficiente" : "sem contagem");
   return (
-    <div className={`grid grid-cols-[1fr_auto_auto_auto] gap-x-3 items-center px-2 py-1.5 ${opaco && !incluido && !anom ? "opacity-55" : ""}`}>
+    <div className={`grid grid-cols-[1fr_auto] sm:grid-cols-[1fr_auto_auto_auto] gap-x-3 items-center px-2 py-1.5 ${opaco && !incluido && !anom ? "opacity-55" : ""}`}>
       <div className="flex items-center gap-2 min-w-0">
         <input type="checkbox" checked={incluido} onChange={e => onToggle(e.target.checked)} className="shrink-0 w-4 h-4 accent-indigo-600" />
         <div className="min-w-0">
-          <div className={`font-medium text-sm truncate ${(l.insumo.nome || "").trim() ? "text-gray-900 dark:text-gray-100" : "text-amber-600 dark:text-amber-400"}`}>{(l.insumo.nome || "").trim() || "⚠ produto sem nome"}</div>
+          <div className={`font-medium text-sm ${(l.insumo.nome || "").trim() ? "text-gray-900 dark:text-gray-100" : "text-amber-600 dark:text-amber-400"}`}>{(l.insumo.nome || "").trim() || "⚠ produto sem nome"}</div>
           {anom
             ? <div className="text-[10px] text-amber-600 dark:text-amber-400 font-medium inline-flex items-center gap-1"><TriangleAlert size={10} /> costuma pedir, mas tem de sobra</div>
             : <div className="text-[10px] text-gray-400">{why}{l.minPedido > 0 && <> · mín/item {l.minPedido}</>}{l.precoUnit != null && <> · {fmtR$(l.precoUnit)}/{undLabel(l.insumo)}</>}</div>}
         </div>
       </div>
-      <span className={`w-16 text-right tabular-nums text-sm ${l.temContagem ? "text-gray-700 dark:text-gray-200" : "text-gray-300 dark:text-gray-600"}`}>{l.temContagem ? l.contagem : "—"}</span>
-      <span className="w-16 text-right tabular-nums text-sm text-gray-500">{l.minStock || "—"}</span>
+      <span className={`w-16 text-right tabular-nums text-sm hidden sm:block ${l.temContagem ? "text-gray-700 dark:text-gray-200" : "text-gray-300 dark:text-gray-600"}`}>{l.temContagem ? l.contagem : "—"}</span>
+      <span className="w-16 text-right tabular-nums text-sm text-gray-500 hidden sm:block">{l.minStock || "—"}</span>
       <div className="flex items-center justify-end gap-1 shrink-0">
         <QtyStepper value={parseFloat(valor.replace(",", ".")) || 0} onChange={n => onQtd(String(n))} step={l.fator > 1 ? l.fator : 1} disabled={!incluido} />
         <span className="text-[10px] text-gray-400 w-6">{undLabel(l.insumo)}</span>
