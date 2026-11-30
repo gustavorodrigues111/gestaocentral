@@ -154,6 +154,19 @@ function ImportarVinculosModal({ fornecedores, onClose }: { fornecedores: Fornec
             ))}
           </div>
         )}
+        {semMatch.length > 0 && (
+          <details className="rounded-xl border border-amber-200 dark:border-amber-900/50 overflow-hidden">
+            <summary className="px-3 py-2 text-[12px] font-medium text-amber-700 dark:text-amber-300 cursor-pointer bg-amber-50/60 dark:bg-amber-900/15">Não encontrados ({semMatch.length}) — nome do fornecedor difere do cadastro</summary>
+            <div className="max-h-44 overflow-y-auto divide-y divide-amber-50 dark:divide-amber-900/20">
+              {semMatch.map((s, i) => (
+                <div key={i} className="flex items-center justify-between gap-2 px-3 py-1.5 text-[13px]">
+                  <span className="min-w-0 truncate text-gray-700 dark:text-gray-300">{s.fornPlanilha}</span>
+                  <span className="shrink-0 text-gray-400 text-[11px] truncate max-w-[45%]">{s.grupoNome}</span>
+                </div>
+              ))}
+            </div>
+          </details>
+        )}
         <div className="flex items-center justify-end gap-2 pt-2 border-t border-gray-200 dark:border-gray-800">
           <Button variant="secondary" onClick={onClose}>{gravado ? "Fechar" : "Cancelar"}</Button>
           <Button onClick={() => void gravar()} disabled={busy || matched.length === 0}>{busy ? <span className="inline-flex items-center gap-1.5"><Loader2 size={14} className="animate-spin" /> Gravando…</span> : `Vincular (${matched.length})`}</Button>
