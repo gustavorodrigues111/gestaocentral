@@ -118,7 +118,7 @@ function ImportarVinculosModal({ fornecedores, onClose }: { fornecedores: Fornec
         try { const s = await getDocs(query(collection(db, "whatsappMensagens"), where("waId", "==", m.grupoWaId))); numeroId = (s.docs.map(d => d.data() as Record<string, unknown>).find(x => x.numeroId)?.numeroId as string) || ""; } catch { /* sem msgs */ }
         await updateDoc(doc(db, "fornecedores", m.id), sanitizeForFirestore({
           whatsappGrupoWaId: m.grupoWaId, whatsappGrupoNome: m.grupoNome || undefined,
-          ...(numeroId ? { whatsappGrupoNumeroId: numeroId } : {}), formaPedidoTipo: "grupo", atualizadoEm: now,
+          ...(numeroId ? { whatsappGrupoNumeroId: numeroId } : {}), formaPedidoTipo: "grupo", envioAutoGrupo: true, atualizadoEm: now,
         }));
         n++;
       }

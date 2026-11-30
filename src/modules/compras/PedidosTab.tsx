@@ -367,6 +367,7 @@ function EnviarPedidoModal({ pedido, fornecedor, jaEnviado, onEnviado, onClose }
   const grupoJid = grupoWa.startsWith("g:") ? grupoWa.slice(2) + "@g.us" : grupoWa;   // g:<id> → <id>@g.us
   const podeAutoGrupo = !!(tipo === "grupo" && fornecedor?.envioAutoGrupo && grupoWa && fornecedor?.whatsappGrupoNumeroId);
   async function enviarGrupo() {
+    if (!confirm(`Enviar este pedido no grupo "${fornecedor?.whatsappGrupoNome || "do fornecedor"}" agora, pela linha conectada?`)) return;
     setEnviando(true); setEnvErr("");
     try {
       const r = await fetch("/api/evolution-enviar", { method: "POST", headers: { "Content-Type": "application/json", ...(await authHeader()) }, body: JSON.stringify({ instancia: fornecedor!.whatsappGrupoNumeroId, to: grupoJid, texto: msg, autorNome: me?.nome }) });

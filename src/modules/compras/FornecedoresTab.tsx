@@ -625,7 +625,7 @@ function FornecedorModal({
                 <p className="text-[11px] text-gray-500">{fornecedor?.whatsappGrupoNome ? `Grupo vinculado: ${fornecedor.whatsappGrupoNome}` : "Vincule o grupo em Cadastro → Fornecedores → Vincular grupos."}</p>
                 <label className="flex items-start gap-2 text-[12px] text-gray-700 dark:text-gray-300">
                   <input type="checkbox" checked={envioAutoGrupo} onChange={(e) => setEnvioAutoGrupo(e.target.checked)} className="w-4 h-4 mt-0.5 accent-indigo-600 shrink-0" />
-                  <span>Enviar o pedido <strong>automático</strong> no grupo (pela linha conectada). Desligado = só copiar a mensagem.</span>
+                  <span>Enviar o pedido <strong>direto</strong> no grupo (pela linha conectada, com confirmação). Desligado = só copiar a mensagem.</span>
                 </label>
                 {envioAutoGrupo && !fornecedor?.whatsappGrupoNumeroId && <p className="text-[11px] text-amber-600 dark:text-amber-400">Pra enviar automático falta saber a linha dona do grupo — vincule o grupo e aguarde ele sincronizar mensagens.</p>}
               </div>
