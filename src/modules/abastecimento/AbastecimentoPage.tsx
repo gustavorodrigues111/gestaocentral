@@ -5,7 +5,7 @@
 //  módulos antigos (contagens/compras) até validar; depois eles são aposentados.
 // ════════════════════════════════════════════════════════════════════════════
 import { useEffect, useMemo, useState } from "react";
-import { Pencil, History, Lock, Radio, Package, ClipboardCheck, ClipboardList, Building2, Boxes, Settings, MapPin } from "lucide-react";
+import { Pencil, History, Lock, Radio, Package, ClipboardCheck, ClipboardList, Building2, Boxes, Settings, MapPin, ArrowLeft } from "lucide-react";
 import { useParams } from "react-router-dom";
 import { collection, onSnapshot, query, where, doc } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
@@ -31,7 +31,7 @@ import { VincularGruposPanel } from "../compras/VincularGruposPanel";
 import { ImportarIdealButton, ExportarProdutosButton } from "../compras/ImportarIdealModal";
 import { SeedSororocaButton } from "../compras/seedSororoca";
 
-type Tab = "contar" | "pedir" | "acompanhar" | "cadastro";
+type Tab = "contar" | "pedir" | "cadastro";
 type CadSec = "produtos" | "fornecedores";
 
 export function AbastecimentoPage() {
@@ -57,6 +57,7 @@ export function AbastecimentoPage() {
   const [tab, setTab] = useState<Tab>("contar");
   const [cadSec, setCadSec] = useState<CadSec>("produtos");
   const [contando, setContando] = useState(false);
+  const [conf, setConf] = useState(false);   // acompanhar a contagem ao vivo (dentro do Contar)
   const [novoPedido, setNovoPedido] = useState(false);
 
   const [insumos, setInsumos] = useState<Insumo[]>([]);
@@ -144,8 +145,7 @@ export function AbastecimentoPage() {
 
   const abas: Array<[Tab, string, typeof Package]> = [
     ["contar", `Contar${nVivas > 0 ? " · ● ao vivo" : ""}`, Boxes],
-    ["pedir", `Pedir (${pedidos.length})`, ClipboardList],
-    ["acompanhar", "Acompanhar", ClipboardCheck],
+    ["pedir", `Pedidos (${pedidos.length})`, ClipboardList],
     ["cadastro", "Cadastro", Settings],
   ];
 
@@ -168,7 +168,14 @@ export function AbastecimentoPage() {
       </div>
 
       {/* ── CONTAR ── */}
-      {tab === "contar" && (
+      {tab === "contar" && conf && (
+        <div className="space-y-3">
+          <button type="button" onClick={() => setConf(false)} className="text-[12px] text-gray-500 hover:text-gray-800 inline-flex items-center gap-1"><ArrowLeft size={13} /> voltar pra contagem</button>
+          <ConferenciaDashboard rid={rid} podeEditar={podeConferir} podeCancelar={podeCancelar} podeFinalizar={podeConferir} podeContinuar={podeContar}
+            onContinuar={() => { setConf(false); setContando(true); }} ocultarAreas={[...pedidoDireto]} />
+        </div>
+      )}
+      {tab === "contar" && !conf && (
         <div className="space-y-4">
           <LinkContagemBotao rid={rid} slug={restaurant?.subdomain || restaurant?.shortCode || rid} podeConfig={podeConfigProd} />
           {nVivas > 0 ? (
@@ -176,7 +183,7 @@ export function AbastecimentoPage() {
               <Radio size={15} className="text-emerald-600 dark:text-emerald-400 animate-pulse shrink-0" />
               <span className="text-sm font-medium text-emerald-800 dark:text-emerald-200">Contagem ao vivo em andamento</span>
               <div className="ml-auto flex gap-2 flex-wrap">
-                {podeConferir && <button type="button" onClick={() => setTab("acompanhar")} className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 inline-flex items-center gap-1"><ClipboardCheck size={14} /> Acompanhar</button>}
+                {podeConferir && <button type="button" onClick={() => setConf(true)} className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 inline-flex items-center gap-1"><ClipboardCheck size={14} /> Acompanhar</button>}
                 {podeContar && <button type="button" onClick={() => setContando(true)} className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300 inline-flex items-center gap-1"><Pencil size={14} /> Continuar no app</button>}
               </div>
             </div>
@@ -203,12 +210,6 @@ export function AbastecimentoPage() {
               onClose={() => setNovoPedido(false)} onCreated={() => setTab("pedir")} />
           )}
         </>
-      )}
-
-      {/* ── ACOMPANHAR ── */}
-      {tab === "acompanhar" && (
-        <ConferenciaDashboard rid={rid} podeEditar={podeConferir} podeCancelar={podeCancelar} podeFinalizar={podeConferir} podeContinuar={podeContar}
-          onContinuar={() => { setTab("contar"); setContando(true); }} ocultarAreas={[...pedidoDireto]} />
       )}
 
       {/* ── CADASTRO (hub) ── */}

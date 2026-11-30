@@ -116,7 +116,7 @@ export function ConferenciaDashboard({ rid, podeEditar, podeCancelar = false, po
 
   async function encerrar() {
     if (!sessao || !me || acaoBusy) return;
-    if (!confirm("Encerrar esta contagem ao vivo? Os valores ficam salvos em 'Canceladas' — dá pra retomar no Histórico.")) return;
+    if (!confirm("Abortar esta contagem ao vivo? Ela NÃO vira contagem oficial. Os valores ficam salvos em 'Canceladas' — dá pra retomar no Histórico.")) return;
     setAcaoBusy("cancel");
     try { await cancelarSessao(rid, sessao, me); } catch { /* snapshot reflete */ } finally { setAcaoBusy(""); }
   }
@@ -175,7 +175,7 @@ export function ConferenciaDashboard({ rid, podeEditar, podeCancelar = false, po
           <Radio size={15} className="text-emerald-600 dark:text-emerald-400 animate-pulse shrink-0" />
           <span className="text-sm text-emerald-800 dark:text-emerald-200"><strong>{nContados}</strong> de {insumosVis.length} itens · <strong>{geralPct}%</strong></span>
           {podeCancelar
-            ? <button type="button" onClick={() => void encerrar()} className="ml-auto text-[11px] font-semibold text-rose-600 dark:text-rose-400 hover:underline inline-flex items-center gap-1"><Ban size={12} /> Encerrar contagem</button>
+            ? <button type="button" onClick={() => void encerrar()} className="ml-auto text-[11px] font-semibold text-rose-600 dark:text-rose-400 hover:underline inline-flex items-center gap-1"><Ban size={12} /> Abortar contagem</button>
             : <span className="text-[11px] text-emerald-600/80 dark:text-emerald-400/80 ml-auto">ao vivo</span>}
         </div>
         <div className="h-1.5 rounded-full bg-emerald-100 dark:bg-emerald-900/40 overflow-hidden">
