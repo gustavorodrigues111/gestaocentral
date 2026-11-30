@@ -147,6 +147,12 @@ export function LancarContagensTab({ insumos, ultimaContagem, restaurantId, pode
     if (!me) return;
     const itens = valoresParaGravar();
     if (itens.length === 0) { setErr("Conte pelo menos um item"); return; }
+    // Confere espaços com itens sem contar (nem zerado) — pra ninguém esquecer.
+    const parciais = espacos.map(e => { const p = progressoEspaco(e); return { e, faltam: p.total - p.feitos, feitos: p.feitos }; }).filter(p => p.feitos > 0 && p.faltam > 0);
+    if (parciais.length) {
+      const lista = parciais.map(p => `• ${p.e}: faltam ${p.faltam}`).join("\n");
+      if (!confirm(`Alguns espaços têm itens sem contar:\n\n${lista}\n\nEsses itens ficam como "sem contagem" (fora do pedido) — não viram 0.\n\nFinalizar mesmo assim?`)) return;
+    }
     setErr(""); setOkMsg(""); setSaving(true);
     try {
       const now = new Date().toISOString();
@@ -306,6 +312,7 @@ export function LancarContagensTab({ insumos, ultimaContagem, restaurantId, pode
                 const outros = locaisDoItem(i).filter(l => l !== espaco);
                 const und = i.unidade === "outro" ? (i.unidadeOutroLabel || "un") : UNIDADES_LABEL[i.unidade];
                 const tot = totalItem(i.id);
+                const vEsp = valEspaco(i.id, espaco);
                 return (
                   <div key={i.id} className={`bg-white dark:bg-gray-900 border rounded-xl p-3 ${draft ? "border-emerald-300 dark:border-emerald-800" : "border-gray-200 dark:border-gray-800"}`}>
                     <div className="flex items-center gap-3">
@@ -322,6 +329,12 @@ export function LancarContagensTab({ insumos, ultimaContagem, restaurantId, pode
                         onFocus={() => { editandoRef.current = k; }} onBlur={() => { editandoRef.current = null; void commitEspaco(i.id, espaco, drafts[k]); }}
                         disabled={!podeConfig} destaque={!!draft} />
                     </div>
+                    {podeConfig && (vEsp == null || vEsp === 0) && (
+                      <button type="button" onClick={() => { setDraftLocal(i.id, espaco, "0"); void commitEspaco(i.id, espaco, "0"); }}
+                        className={`mt-2 text-[11px] font-medium inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border transition-colors ${vEsp === 0 ? "border-emerald-300 bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:border-emerald-800 dark:text-emerald-300" : "border-gray-200 dark:border-gray-700 text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800"}`}>
+                        <Ban size={12} /> {vEsp === 0 ? "Não tem — confirmado" : "Não tem / zerado"}
+                      </button>
+                    )}
                     {!!draft && (
                       <input type="text" value={obsDrafts[i.id] || ""} onChange={e => setObs(i.id, e.target.value)} onFocus={() => { editandoRef.current = i.id; }} onBlur={() => { editandoRef.current = null; void commitEspaco(i.id, espaco, drafts[k]); }}
                         disabled={!podeConfig} placeholder="observação (opcional)" className="mt-2 w-full px-3 py-1.5 text-xs rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/40 disabled:opacity-60" />
