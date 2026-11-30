@@ -140,9 +140,27 @@ export function NovoPedidoModal({ rid, insumos, fornecedores, contagens, pedidos
         origemContagemSessaoId: origem === "contagem" && sessaoId ? sessaoId : undefined,
         criadoEm: now, criadoPor: me.id, atualizadoEm: now,
       };
-      const ref = await addDoc(collection(db, "pedidos"), sanitizeForFirestore(pedido));
+      // Sempre MESCLA: se já existe um pedido ABERTO (não enviado) desse fornecedor,
+      // soma as quantidades dos itens repetidos e adiciona os novos — em vez de duplicar.
+      const abertoExistente = pedidos.find(p => p.fornecedorId === g.fornecedor!.id && (p.status === "rascunho" || p.status === "aprovado"));
+      let pedidoId: string;
+      if (abertoExistente) {
+        const mapa = new Map<string, PedidoItem>(abertoExistente.itens.map(it => [it.insumoId, { ...it }]));
+        for (const novo of itens) {
+          const cur = mapa.get(novo.insumoId);
+          if (cur) cur.qtdPedida = (cur.qtdPedida || 0) + novo.qtdPedida;
+          else mapa.set(novo.insumoId, novo);
+        }
+        const mergeItens = [...mapa.values()];
+        const mergeTotal = mergeItens.reduce((s, it) => s + ((it.precoUnit || 0) * it.qtdPedida), 0);
+        await updateDoc(doc(db, "pedidos", abertoExistente.id), sanitizeForFirestore({ itens: mergeItens, totalEstimado: mergeTotal > 0 ? mergeTotal : undefined, atualizadoEm: now }));
+        pedidoId = abertoExistente.id;
+      } else {
+        const ref = await addDoc(collection(db, "pedidos"), sanitizeForFirestore(pedido));
+        pedidoId = ref.id;
+      }
       if (origem === "contagem" && sessaoId) {
-        await updateDoc(doc(db, "contagemSessoes", sessaoId), sanitizeForFirestore({ status: "pedido", pedidoId: ref.id, atualizadoEm: now })).catch(() => {});
+        await updateDoc(doc(db, "contagemSessoes", sessaoId), sanitizeForFirestore({ status: "pedido", pedidoId, atualizadoEm: now })).catch(() => {});
       }
       setCriados(c => [...c, g.fornecedorId!]);
       onCreated?.();
