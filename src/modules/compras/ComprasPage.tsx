@@ -12,6 +12,7 @@ import { FornecedoresTab } from "./FornecedoresTab";
 import { PedidosTab } from "./PedidosTab";
 import { NovoPedidoModal } from "./NovoPedidoModal";
 import { SeedSororocaButton } from "./seedSororoca";
+import { ImportarIdealButton } from "./ImportarIdealModal";
 import { EspacosChipsPanel } from "./EspacosChips";
 import { VincularGruposPanel } from "./VincularGruposPanel";
 import { InsumosManager } from "../contagens/InsumosManager";
@@ -185,6 +186,7 @@ export function ComprasPage() {
         <>
           {podeConfigProd && <EspacosChipsPanel rid={rid} />}
           <InsumosManager rid={rid} podeConfig={podeConfigProd} />
+          {podeConfigProd && <div className="mt-5"><ImportarIdealButton insumos={insumos} /></div>}
           {podeConfigProd && <div className="mt-6 pt-4 border-t border-gray-200 dark:border-gray-800"><SeedSororocaButton rid={rid} restaurantNome={restaurant.nome} criadoPor={me?.id || ""} /></div>}
         </>
       )}
