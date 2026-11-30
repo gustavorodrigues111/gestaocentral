@@ -30,6 +30,7 @@ import { VincularGruposPanel } from "../compras/VincularGruposPanel";
 import { ImportarIdealButton, ExportarProdutosButton } from "../compras/ImportarIdealModal";
 import { SeedSororocaButton } from "../compras/seedSororoca";
 import { AreasManager } from "./AreasManager";
+import { ExportarGruposButton, ImportarVinculosButton } from "../compras/GruposVinculo";
 
 type Tab = "contar" | "pedir" | "cadastro";
 type CadSec = "produtos" | "espacos" | "areas" | "fornecedores" | "ferramentas";
@@ -235,6 +236,7 @@ export function AbastecimentoPage() {
           {cadSec === "areas" && <AreasManager insumos={insumos} podeConfig={podeConfigProd} />}
           {cadSec === "fornecedores" && (
             <>
+              {podeConfigForn && <div className="flex flex-wrap gap-4 justify-end items-center"><ExportarGruposButton /><ImportarVinculosButton fornecedores={fornecedores} /></div>}
               {podeConfigForn && <VincularGruposPanel rid={rid} />}
               <FornecedoresTab fornecedores={fornecedores} insumos={insumos} restaurantId={rid} podeConfig={podeConfigForn} emissoresNota={emissoresNota} />
             </>
