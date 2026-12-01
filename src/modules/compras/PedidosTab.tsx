@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Building2, CalendarDays, Package, Banknote, Send, TriangleAlert, FolderOpen, FileText, Check, CheckCheck, X, Copy, Plus, Pencil, Trash2, Sparkles, Minus, Clock, Store, ChevronDown, MoreHorizontal, Mail, Phone, ExternalLink, Users, MessageSquare, RefreshCw, Loader2, Radio, type LucideIcon } from "lucide-react";
+import { Building2, CalendarDays, Package, Banknote, Send, TriangleAlert, FolderOpen, FileText, Check, CheckCheck, X, Copy, Plus, Pencil, Trash2, Sparkles, Minus, Clock, Store, ChevronDown, MoreHorizontal, Mail, Phone, ExternalLink, Users, MessageSquare, RefreshCw, Loader2, Radio, LayoutGrid, List, GripVertical, Hand, type LucideIcon } from "lucide-react";
 import { deleteDoc, doc, updateDoc } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
 import { useAuth } from "../../core/auth/AuthContext";
@@ -61,10 +61,37 @@ const CONF_ESTADOS: PedidoConfirmacaoEstado[] = ["confirmado", "excecao", "difer
 // está e recebe as respostas. Só esses dá pra acompanhar automático.
 const ehMonitoravel = (f?: Fornecedor): boolean => !!(f && f.whatsappGrupoWaId && f.formaPedidoTipo === "grupo");
 
+// ── Kanban: colunas do ciclo do pedido ───────────────────────────────────────
+// Os monitoráveis ANDAM sozinhos entre Enviado → Confirmado / Com ressalva (IA);
+// o usuário arrasta pra mudar o ciclo (A enviar → Enviado → Recebido).
+type ColKey = "a_enviar" | "enviado" | "confirmado" | "ressalva" | "recebido";
+const KANBAN_COLS: { key: ColKey; label: string; icon: LucideIcon; accent: string }[] = [
+  { key: "a_enviar",   label: "A enviar",    icon: FileText,      accent: "text-gray-600 dark:text-gray-300" },
+  { key: "enviado",    label: "Enviado",     icon: Send,          accent: "text-indigo-600 dark:text-indigo-300" },
+  { key: "confirmado", label: "Confirmado",  icon: CheckCheck,    accent: "text-emerald-600 dark:text-emerald-300" },
+  { key: "ressalva",   label: "Com ressalva", icon: TriangleAlert, accent: "text-amber-600 dark:text-amber-300" },
+  { key: "recebido",   label: "Recebido",    icon: Package,       accent: "text-emerald-700 dark:text-emerald-400" },
+];
+// Em qual coluna o pedido está hoje. Cancelado fica fora do board.
+function colunaDe(p: Pedido, monit: boolean): ColKey | null {
+  if (p.status === "rascunho" || p.status === "aprovado") return "a_enviar";
+  if (p.status === "recebido_ok" || p.status === "recebido_div") return "recebido";
+  if (p.status === "cancelado") return null;
+  // enviado:
+  if (!monit) return "enviado";
+  const e = p.confirmacao?.estado || "aguardando";
+  return e === "confirmado" ? "confirmado" : (e === "excecao" || e === "diferenca") ? "ressalva" : "enviado";
+}
+
 export function PedidosTab({ pedidos, podeConfig, insumos = [], recebimentos = [], fornecedores = [], onNovoPedido }: Props) {
+  const { pessoa: me } = useAuth();
   const [filtroStatus, setFiltroStatus] = useState<"abertos" | "todos" | PedidoStatus>("abertos");
   const [search, setSearch] = useState("");
   const [recebendo, setRecebendo] = useState<Pedido | null>(null);
+  const [view, setView] = useState<"kanban" | "lista">(() => {
+    try { return localStorage.getItem("pedidosView") === "lista" ? "lista" : "kanban"; } catch { return "kanban"; }
+  });
+  useEffect(() => { try { localStorage.setItem("pedidosView", view); } catch { /* ignore */ } }, [view]);
 
   const filtered = useMemo(() => {
     return pedidos.filter(p => {
@@ -110,6 +137,38 @@ export function PedidosTab({ pedidos, podeConfig, insumos = [], recebimentos = [
     setVerificandoTodos(false);
   }
 
+  // Dados do Kanban: todos (menos cancelado), filtrados só pela busca (as colunas
+  // já representam o status). Mover = arrastar card → aplica a transição.
+  const kanbanPedidos = useMemo(() => {
+    const s = semAcento(search.trim());
+    return pedidos.filter(p => {
+      if (p.status === "cancelado") return false;
+      if (s && !semAcento(p.fornecedorNomeSnapshot).includes(s) && !p.itens.some(it => semAcento(it.insumoNomeSnapshot).includes(s))) return false;
+      return true;
+    });
+  }, [pedidos, search]);
+
+  async function moverPara(p: Pedido, col: ColKey) {
+    if (!me) return;
+    const monit = ehMonitoravel(fornById.get(p.fornecedorId));
+    if (colunaDe(p, monit) === col) return;
+    if (col === "recebido") { setRecebendo(p); return; }   // receber precisa das quantidades → modal
+    const now = new Date().toISOString();
+    const patch: Record<string, unknown> = { atualizadoEm: now };
+    if (col === "a_enviar") {
+      patch.status = "aprovado";
+    } else {
+      patch.status = "enviado";
+      if (!p.enviadoEm) { patch.enviadoEm = now; patch.enviadoPor = me.id; }
+      const estado: PedidoConfirmacaoEstado = col === "confirmado" ? "confirmado"
+        : col === "ressalva" ? (p.confirmacao?.estado === "diferenca" ? "diferenca" : "excecao")
+        : "aguardando";
+      patch.confirmacao = { ...(p.confirmacao || {}), estado, porIA: false, corrigidoPor: me.id, analisadoEm: now };
+    }
+    try { await updateDoc(doc(db, "pedidos", p.id), sanitizeForFirestore(patch)); }
+    catch (e) { alert(e instanceof Error ? e.message : "Erro"); }
+  }
+
   const NovoPedidoCard = onNovoPedido ? (
     <button type="button" onClick={onNovoPedido}
       className="group w-full flex items-center gap-3 rounded-xl border-2 border-dashed border-indigo-300 dark:border-indigo-800 bg-indigo-50/40 dark:bg-indigo-900/10 hover:bg-indigo-50 dark:hover:bg-indigo-900/20 hover:border-indigo-400 px-4 py-3.5 text-left transition-all">
@@ -123,12 +182,25 @@ export function PedidosTab({ pedidos, podeConfig, insumos = [], recebimentos = [
 
   return (
     <div className="space-y-3">
-      <Input
-        placeholder="🔍 Buscar por fornecedor ou item..."
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-      />
+      <div className="flex items-center gap-2">
+        <div className="flex-1 min-w-0">
+          <Input
+            placeholder="🔍 Buscar por fornecedor ou item..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
+        <div className="inline-flex rounded-lg border border-gray-200 dark:border-gray-700 p-0.5 bg-gray-50 dark:bg-gray-800/50 shrink-0">
+          {([["kanban", LayoutGrid, "Kanban"], ["lista", List, "Lista"]] as const).map(([v, Ic, lbl]) => (
+            <button key={v} type="button" onClick={() => setView(v)}
+              className={`inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1.5 rounded-md ${view === v ? "bg-white dark:bg-gray-900 shadow-sm text-indigo-700 dark:text-indigo-300" : "text-gray-500 hover:text-gray-700 dark:hover:text-gray-300"}`}>
+              <Ic size={14} /> <span className="hidden sm:inline">{lbl}</span>
+            </button>
+          ))}
+        </div>
+      </div>
 
+      {view === "lista" && (
       <div className="flex items-center gap-2 flex-wrap">
         <span className="text-[10px] uppercase tracking-wider text-gray-500 font-semibold">Status:</span>
         {(["abertos", "rascunho", "aprovado", "enviado", "recebido_ok", "recebido_div", "cancelado", "todos"] as const).map(f => (
@@ -151,10 +223,12 @@ export function PedidosTab({ pedidos, podeConfig, insumos = [], recebimentos = [
           </button>
         ))}
       </div>
+      )}
 
+      {NovoPedidoCard}
+
+      {view === "lista" ? (
       <div className="space-y-2">
-        {NovoPedidoCard}
-
         {/* Monitoráveis — grupo de WhatsApp (a IA acompanha a resposta do fornecedor) */}
         {monitoraveis.length > 0 && (
           <div className="pt-1">
@@ -205,6 +279,16 @@ export function PedidosTab({ pedidos, podeConfig, insumos = [], recebimentos = [
           </div>
         )}
       </div>
+      ) : (
+        <PedidosKanban
+          pedidos={kanbanPedidos}
+          fornById={fornById}
+          podeConfig={podeConfig}
+          insumos={insumos}
+          onReceber={(p) => setRecebendo(p)}
+          onMover={moverPara}
+        />
+      )}
 
       {recebendo && (
         <ReceberModal
@@ -214,6 +298,79 @@ export function PedidosTab({ pedidos, podeConfig, insumos = [], recebimentos = [
           onClose={() => setRecebendo(null)}
         />
       )}
+    </div>
+  );
+}
+
+// ── PedidosKanban — board único (colunas = ciclo do pedido) ──────────────────
+// Card traz tag Auto (monitorado) / Manual. Auto anda sozinho entre Enviado →
+// Confirmado / Com ressalva (IA); arrastar o card aplica a transição do ciclo.
+function PedidosKanban({ pedidos, fornById, podeConfig, insumos, onReceber, onMover }: {
+  pedidos: Pedido[];
+  fornById: Map<string, Fornecedor>;
+  podeConfig: boolean;
+  insumos: Insumo[];
+  onReceber: (p: Pedido) => void;
+  onMover: (p: Pedido, col: ColKey) => void;
+}) {
+  const [overCol, setOverCol] = useState<ColKey | null>(null);
+  const [dragId, setDragId] = useState<string | null>(null);
+
+  const porColuna = useMemo(() => {
+    const m: Record<ColKey, Pedido[]> = { a_enviar: [], enviado: [], confirmado: [], ressalva: [], recebido: [] };
+    for (const p of pedidos) { const c = colunaDe(p, ehMonitoravel(fornById.get(p.fornecedorId))); if (c) m[c].push(p); }
+    const recente = (a: Pedido, b: Pedido) => (b.enviadoEm || b.criadoEm || "").localeCompare(a.enviadoEm || a.criadoEm || "");
+    for (const k of Object.keys(m) as ColKey[]) m[k].sort(recente);
+    return m;
+  }, [pedidos, fornById]);
+
+  function handleDrop(e: React.DragEvent, col: ColKey) {
+    e.preventDefault();
+    const id = e.dataTransfer.getData("text/plain") || dragId || "";
+    setOverCol(null); setDragId(null);
+    const p = pedidos.find(x => x.id === id);
+    if (p) void onMover(p, col);
+  }
+
+  return (
+    <div className="flex gap-3 overflow-x-auto pb-2 -mx-1 px-1 snap-x">
+      {KANBAN_COLS.map(c => {
+        const Ic = c.icon;
+        const lista = porColuna[c.key];
+        return (
+          <div key={c.key}
+            onDragOver={e => { e.preventDefault(); if (overCol !== c.key) setOverCol(c.key); }}
+            onDragLeave={() => setOverCol(o => (o === c.key ? null : o))}
+            onDrop={e => handleDrop(e, c.key)}
+            className={`shrink-0 w-[272px] sm:w-[292px] snap-start rounded-xl border p-2 transition-colors ${overCol === c.key ? "border-indigo-400 dark:border-indigo-600 bg-indigo-50/60 dark:bg-indigo-900/15" : "border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-900/30"}`}>
+            <div className={`flex items-center justify-between gap-2 px-1 pb-2 text-[11px] font-bold uppercase tracking-wide ${c.accent}`}>
+              <span className="inline-flex items-center gap-1.5"><Ic size={13} /> {c.label}</span>
+              <span className="text-gray-400 font-semibold tabular-nums">{lista.length}</span>
+            </div>
+            <div className="space-y-2 min-h-[48px]">
+              {lista.map(p => {
+                const monit = ehMonitoravel(fornById.get(p.fornecedorId));
+                return (
+                  <div key={p.id} className={dragId === p.id ? "opacity-40" : ""}>
+                    <div draggable={podeConfig}
+                      onDragStart={e => { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", p.id); setDragId(p.id); }}
+                      onDragEnd={() => { setDragId(null); setOverCol(null); }}
+                      className={`flex items-center justify-between gap-1 px-1 pb-0.5 ${podeConfig ? "cursor-grab active:cursor-grabbing" : ""}`}>
+                      <span className={`inline-flex items-center gap-1 text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded ${monit ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300" : "bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400"}`}>
+                        {monit ? <><Radio size={9} /> Auto</> : <><Hand size={9} /> Manual</>}
+                      </span>
+                      {podeConfig && <GripVertical size={14} className="text-gray-300 dark:text-gray-600" />}
+                    </div>
+                    <PedidoCard pedido={p} podeConfig={podeConfig} insumos={insumos}
+                      fornecedor={fornById.get(p.fornecedorId)} monitoravel={monit} onVincularReceb={() => onReceber(p)} />
+                  </div>
+                );
+              })}
+              {lista.length === 0 && <div className="text-center text-[11px] text-gray-400 py-3 select-none">—</div>}
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }
