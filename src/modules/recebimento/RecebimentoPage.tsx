@@ -240,6 +240,10 @@ export function RecebimentoPage() {
   const [categoriaSel, setCategoriaSel] = useState<string>("");
   const [erro, setErro] = useState("");
   const [exportando, setExportando] = useState<"" | "pdf" | "xlsx">("");
+  // Iniciar recebimento a partir de um PEDIDO (ou avulso).
+  const [escolhendoPedido, setEscolhendoPedido] = useState(false);
+  const [pedidoAlvo, setPedidoAlvo] = useState<Pedido | null>(null);
+  const [pedidos, setPedidos] = useState<Pedido[]>([]);
 
   useEffect(() => {
     if (!rid) return;
@@ -248,6 +252,13 @@ export function RecebimentoPage() {
       setNotas(snap.docs.map((d) => ({ id: d.id, ...d.data() }) as RecebimentoNota));
     });
     return () => unsub();
+  }, [rid]);
+
+  useEffect(() => {
+    if (!rid) return;
+    const unsubP = onSnapshot(query(collection(db, "pedidos"), where("restaurantId", "==", rid)),
+      (snap) => setPedidos(snap.docs.map((d) => ({ id: d.id, ...d.data() }) as Pedido)), () => setPedidos([]));
+    return () => unsubP();
   }, [rid]);
 
   const ordenadasTodas = useMemo(
@@ -411,11 +422,11 @@ export function RecebimentoPage() {
       {/* Aba Recebimento — botão grande "Novo recebimento" */}
       {abaEfetiva === "receber" && podeReceber && (
         <div className="flex flex-col items-center justify-center py-16 gap-4">
-          <button type="button" onClick={() => { setErro(""); setEscolhendoTipo(true); }}
+          <button type="button" onClick={() => { setErro(""); setEscolhendoPedido(true); }}
             className="flex flex-col items-center justify-center gap-3 w-full max-w-sm py-10 rounded-2xl border-2 border-dashed border-indigo-300 dark:border-indigo-700 bg-indigo-50/50 dark:bg-indigo-950/20 hover:bg-indigo-100/60 dark:hover:bg-indigo-950/40 transition">
             <ReceiptText size={48} className="text-indigo-500" />
             <span className="text-lg font-semibold text-indigo-700 dark:text-indigo-300">Novo recebimento</span>
-            <span className="text-xs text-gray-500 dark:text-gray-400">Toque pra dar entrada</span>
+            <span className="text-xs text-gray-500 dark:text-gray-400">A partir de um pedido ou avulso</span>
           </button>
         </div>
       )}
@@ -533,6 +544,15 @@ export function RecebimentoPage() {
 
       {detalheHist && <DetalheModal nota={detalheHist} podeEditar={podeEditar} onClose={() => setDetalheHist(null)} onEditar={() => setDetalheHist(null)} />}
 
+      {escolhendoPedido && (
+        <SelecionarPedidoModal
+          pedidos={pedidos}
+          onEscolher={(p) => { setPedidoAlvo(p); setEscolhendoPedido(false); setEscolhendoTipo(true); }}
+          onAvulso={() => { setPedidoAlvo(null); setEscolhendoPedido(false); setEscolhendoTipo(true); }}
+          onClose={() => setEscolhendoPedido(false)}
+        />
+      )}
+
       {escolhendoTipo && (
         <EscolhaTipoModal
           onClose={() => setEscolhendoTipo(false)}
@@ -556,11 +576,67 @@ export function RecebimentoPage() {
           arquivoInicial={arquivoInicial}
           tipoDocumento={tipoSel}
           contaCategoria={categoriaSel}
-          onClose={() => { setNovo(false); setArquivoInicial(null); }}
-          onSalvo={() => { setNovo(false); setArquivoInicial(null); }}
+          pedidoAlvo={pedidoAlvo}
+          onClose={() => { setNovo(false); setArquivoInicial(null); setPedidoAlvo(null); }}
+          onSalvo={() => { setNovo(false); setArquivoInicial(null); setPedidoAlvo(null); }}
         />
       )}
     </PageContainer>
+  );
+}
+
+// ─── Modal: receber A PARTIR DE um pedido (ou avulso na última opção) ───────
+function SelecionarPedidoModal({ pedidos, onEscolher, onAvulso, onClose }: {
+  pedidos: Pedido[];
+  onEscolher: (p: Pedido) => void;
+  onAvulso: () => void;
+  onClose: () => void;
+}) {
+  const [busca, setBusca] = useState("");
+  const base = useMemo(() => pedidos.filter((p) => (p.status === "enviado" || p.status === "aprovado") && !p.recebimentoNotaId), [pedidos]);
+  const abertos = useMemo(() => {
+    const s = busca.trim().toLowerCase();
+    return base
+      .filter((p) => !s || p.fornecedorNomeSnapshot.toLowerCase().includes(s))
+      .sort((a, b) => (b.enviadoEm || b.criadoEm || "").localeCompare(a.enviadoEm || a.criadoEm || ""));
+  }, [base, busca]);
+  const fmtDia = (s?: string | null) => s ? (s.length <= 10 ? s.split("-").reverse().join("/") : new Date(s).toLocaleDateString("pt-BR")) : "—";
+
+  return (
+    <Modal title={<span className="inline-flex items-center gap-2"><Package size={18} /> Receber a partir de…</span>} onClose={onClose} maxWidth="max-w-md">
+      <div className="space-y-2">
+        <p className="text-[13px] text-gray-500 dark:text-gray-400">Escolha o pedido que está chegando — ou dê entrada avulsa (o sistema tenta casar com um pedido depois).</p>
+        {base.length > 4 && (
+          <div className="relative">
+            <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
+            <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar fornecedor…"
+              className="w-full pl-8 pr-3 py-2 text-sm rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100" />
+          </div>
+        )}
+        <div className="max-h-[52vh] overflow-y-auto space-y-1.5 -mx-1 px-1">
+          {abertos.length === 0 && (
+            <div className="text-center text-[13px] text-gray-400 py-4">{base.length === 0 ? "Nenhum pedido aberto pra receber." : "Nenhum pedido com esse nome."} Use a entrada avulsa abaixo.</div>
+          )}
+          {abertos.map((p) => (
+            <button key={p.id} type="button" onClick={() => onEscolher(p)}
+              className="w-full text-left rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 hover:border-indigo-300 dark:hover:border-indigo-700 hover:bg-indigo-50/40 dark:hover:bg-indigo-900/10 px-3 py-2.5 transition-colors">
+              <div className="font-semibold text-[14px] text-gray-900 dark:text-gray-100 flex items-center gap-1.5"><Package size={14} className="text-gray-400 shrink-0" /> <span className="min-w-0 break-words">{p.fornecedorNomeSnapshot}</span></div>
+              <div className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5 flex items-center gap-2.5 flex-wrap">
+                <span className="inline-flex items-center gap-1"><CalendarDays size={11} /> {fmtDia(p.enviadoEm || p.criadoEm)}</span>
+                <span>{p.itens.length} {p.itens.length === 1 ? "item" : "itens"}</span>
+                {p.totalEstimado != null && p.totalEstimado > 0 && <span className="inline-flex items-center gap-1"><Banknote size={11} /> R$ {p.totalEstimado.toFixed(2)}</span>}
+              </div>
+            </button>
+          ))}
+
+          <button type="button" onClick={onAvulso}
+            className="w-full text-left rounded-xl border-2 border-dashed border-gray-300 dark:border-gray-700 hover:border-indigo-400 hover:bg-indigo-50/40 dark:hover:bg-indigo-900/10 px-3 py-2.5 transition-colors">
+            <div className="font-semibold text-[14px] text-gray-700 dark:text-gray-200 flex items-center gap-1.5"><ReceiptText size={14} className="text-gray-400 shrink-0" /> Recebimento avulso</div>
+            <div className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5">Sem pedido — o sistema sugere o match se encontrar um.</div>
+          </button>
+        </div>
+      </div>
+    </Modal>
   );
 }
 
@@ -1884,13 +1960,14 @@ function IncluirDanfeModal({ nota, restaurant, por, onClose, onSaved }: {
 }
 
 // ─── Modal: novo recebimento ────────────────────────────────────────────────
-function NovoRecebimentoModal({ rid, restaurant, por, arquivoInicial, tipoDocumento, contaCategoria, onClose, onSalvo }: {
+function NovoRecebimentoModal({ rid, restaurant, por, arquivoInicial, tipoDocumento, contaCategoria, pedidoAlvo, onClose, onSalvo }: {
   rid: string;
   restaurant: { driveRootFolderId?: string };
   por: { id: string; nome: string };
   arquivoInicial?: File | null;
   tipoDocumento?: TipoDocumento;
   contaCategoria?: string;
+  pedidoAlvo?: Pedido | null;
   onClose: () => void;
   onSalvo: () => void;
 }) {
@@ -2107,10 +2184,23 @@ function NovoRecebimentoModal({ rid, restaurant, por, arquivoInicial, tipoDocume
         ...(boletos.length ? { boletos } : {}),
         ...(comprovantes.length ? { comprovantes } : {}),
         ...(fotoDiv ? { fotoDivergenciaDriveFileId: fotoDiv.id, ...(fotoDiv.url ? { fotoDivergenciaUrl: fotoDiv.url } : {}) } : {}),
+        ...(pedidoAlvo ? { pedidoVinculadoId: pedidoAlvo.id, pedidoVinculadoEm: recebidoEm, pedidoVinculadoPor: por } : {}),
       };
       etapa = "gravar o recebimento";
       const ref = await addDoc(collection(db, "recebimentos"), nota);
       setSalvo(true);
+      // Iniciado a partir de um pedido → dá baixa no pedido (vínculo mão dupla).
+      if (pedidoAlvo) {
+        const nowP = new Date().toISOString();
+        const statusPed: PedidoStatus = conforme ? "recebido_ok" : "recebido_div";
+        await updateDoc(doc(db, "pedidos", pedidoAlvo.id), sanitizeForFirestore({
+          status: statusPed, recebidoEm: nowP, recebidoPor: por.id,
+          recebimentoNotaId: ref.id, recebimentoVinculadoEm: nowP, recebimentoVinculadoPor: por.id,
+          itens: pedidoAlvo.itens.map((it) => ({ ...it, qtdRecebida: it.qtdRecebida ?? it.qtdPedida })),
+          ...(!conforme && divergencia.trim() ? { observacaoRecebimento: divergencia.trim() } : {}),
+          atualizadoEm: nowP,
+        })).catch(() => {});
+      }
       // Alimenta o Estoques e Validades com rascunhos de entrada (idempotente).
       void criarPendentesEntrada(rid, ref.id, emissor.trim(), itens).catch(() => {});
     } catch (e) {
@@ -2136,6 +2226,11 @@ function NovoRecebimentoModal({ rid, restaurant, por, arquivoInicial, tipoDocume
   const avancar = () => { if (idxPasso < passos.length - 1) setEtapa(passos[idxPasso + 1]); };
   return (
     <Modal title={<span className="inline-flex items-center gap-2"><ReceiptText size={18} /> Novo recebimento</span>} onClose={onClose} maxWidth="max-w-lg">
+      {pedidoAlvo && !salvo && (
+        <div className="mb-3 rounded-lg border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-900/20 px-3 py-2 text-[12px] text-indigo-800 dark:text-indigo-200 flex items-center gap-1.5">
+          <Package size={14} className="shrink-0" /> Recebendo o pedido de <strong>{pedidoAlvo.fornecedorNomeSnapshot}</strong> · {pedidoAlvo.itens.length} {pedidoAlvo.itens.length === 1 ? "item" : "itens"}
+        </div>
+      )}
       {salvo ? (
         <div className="py-10 flex flex-col items-center text-center gap-3">
           <CheckSquare size={48} className="text-emerald-500" />
