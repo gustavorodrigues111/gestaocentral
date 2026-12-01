@@ -233,7 +233,7 @@ export function AbastecimentoPage() {
 
           {cadSec === "produtos" && <InsumosManager rid={rid} podeConfig={podeConfigProd} />}
           {cadSec === "espacos" && <EspacosChipsPanel rid={rid} />}
-          {cadSec === "areas" && <AreasManager insumos={insumos} podeConfig={podeConfigProd} />}
+          {cadSec === "areas" && <AreasManager rid={rid} insumos={insumos} podeConfig={podeConfigProd} />}
           {cadSec === "fornecedores" && (
             <>
               {podeConfigForn && <div className="flex flex-wrap gap-4 justify-end items-center"><ExportarGruposButton /><ImportarVinculosButton fornecedores={fornecedores} /></div>}

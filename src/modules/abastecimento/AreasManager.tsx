@@ -1,56 +1,118 @@
 // Gerencia as ÁREAS (Bar, Cozinha, Limpeza…). Área é um campo do produto, então
 // renomear = atualizar o campo em todos os produtos; excluir = mover os produtos
-// pra outra área (aí a área some sozinha). Tudo via writeBatch.
-import { useMemo, useState } from "react";
-import { Tag, Pencil, Loader2 } from "lucide-react";
-import { writeBatch, doc } from "firebase/firestore";
+// pra outra área. Áreas criadas à mão (sem produto ainda) ficam em
+// contagemConfig/{rid}.areasExtras; áreas-base renomeadas/excluídas em areasOcultas
+// — mesma mecânica dos Espaços, pra a área nova aparecer no seletor do produto.
+import { useEffect, useMemo, useState } from "react";
+import { Tag, Pencil, Loader2, Plus, Trash2 } from "lucide-react";
+import { writeBatch, doc, onSnapshot, setDoc } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
 import { sanitizeForFirestore } from "../../core/firebase/sanitize";
+import { semAcento } from "../../core/texto";
+import { BASE_AREAS } from "../compras/EspacosChips";
 import type { Insumo } from "../../core/types";
 
-export function AreasManager({ insumos, podeConfig }: { insumos: Insumo[]; podeConfig: boolean }) {
+export function AreasManager({ rid, insumos, podeConfig }: { rid: string; insumos: Insumo[]; podeConfig: boolean }) {
   const [busy, setBusy] = useState(false);
+  const [novo, setNovo] = useState("");
+  const [areasExtras, setAreasExtras] = useState<string[]>([]);
+  const [areasOcultas, setAreasOcultas] = useState<string[]>([]);
 
+  useEffect(() => {
+    if (!rid) return;
+    return onSnapshot(doc(db, "contagemConfig", rid), s => {
+      const d = (s.exists() ? s.data() : {}) as Record<string, unknown>;
+      setAreasExtras(Array.isArray(d.areasExtras) ? (d.areasExtras as unknown[]).map(String) : []);
+      setAreasOcultas(Array.isArray(d.areasOcultas) ? (d.areasOcultas as unknown[]).map(String) : []);
+    }, () => { setAreasExtras([]); setAreasOcultas([]); });
+  }, [rid]);
+
+  async function persistConfig(patch: Record<string, unknown>) {
+    try {
+      await setDoc(doc(db, "contagemConfig", rid), sanitizeForFirestore({ restaurantId: rid, ...patch, atualizadoEm: new Date().toISOString() }), { merge: true });
+    } catch { /* snapshot reidrata */ }
+  }
+
+  // Lista de áreas = base + criadas à mão + em uso nos produtos − ocultas. Com contagem.
   const areas = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const i of insumos) { const a = (i.area || "").trim(); if (a) m.set(a, (m.get(a) || 0) + 1); }
-    return [...m.entries()].map(([nome, n]) => ({ nome, n })).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
-  }, [insumos]);
+    const emUso = new Map<string, number>();
+    for (const i of insumos) { const a = (i.area || "").trim(); if (a) emUso.set(a, (emUso.get(a) || 0) + 1); }
+    const nomes = new Set<string>([...BASE_AREAS, ...areasExtras, ...emUso.keys()]);
+    for (const o of areasOcultas) nomes.delete(o);
+    return [...nomes].map(nome => ({ nome, n: emUso.get(nome) || 0 })).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+  }, [insumos, areasExtras, areasOcultas]);
 
+  // Reescreve o campo area em todos os produtos de uma área (renomear/excluir).
   async function reatribuir(de: string, para: string) {
     const alvo = insumos.filter(i => (i.area || "").trim() === de);
     if (!alvo.length) return;
+    const now = new Date().toISOString();
+    for (let i = 0; i < alvo.length; i += 400) {
+      const b = writeBatch(db);
+      for (const it of alvo.slice(i, i + 400)) b.update(doc(db, "insumos", it.id), sanitizeForFirestore({ area: para || "", atualizadoEm: now }));
+      await b.commit();
+    }
+  }
+
+  async function addArea() {
+    const v = novo.trim(); setNovo("");
+    if (!v) return;
+    if (areas.some(a => semAcento(a.nome) === semAcento(v))) return;   // já existe
     setBusy(true);
     try {
-      const now = new Date().toISOString();
-      for (let i = 0; i < alvo.length; i += 400) {
-        const b = writeBatch(db);
-        for (const it of alvo.slice(i, i + 400)) b.update(doc(db, "insumos", it.id), sanitizeForFirestore({ area: para || "", atualizadoEm: now }));
-        await b.commit();
-      }
-    } catch { /* snapshot reflete */ } finally { setBusy(false); }
+      // cria (e desesconde, caso fosse uma base que havia sido excluída)
+      await persistConfig({ areasExtras: [...new Set([...areasExtras, v])], areasOcultas: areasOcultas.filter(x => x !== v) });
+    } finally { setBusy(false); }
   }
 
-  function renomear(de: string) {
-    const nv = prompt(`Renomear a área "${de}" para:`, de)?.trim();
+  async function renomear(de: string) {
+    const nv = (window.prompt(`Renomear a área "${de}" para:\n(se o nome já existir, os produtos são UNIDOS nessa área)`, de) || "").trim();
     if (!nv || nv === de) return;
-    const existe = areas.some(a => a.nome.toLowerCase() === nv.toLowerCase());
+    const existe = areas.some(a => semAcento(a.nome) === semAcento(nv) && a.nome !== de);
     if (existe && !confirm(`Já existe a área "${nv}". Unir "${de}" nela (os produtos passam pra "${nv}")?`)) return;
-    void reatribuir(de, nv);
+    setBusy(true);
+    try {
+      await reatribuir(de, nv);
+      const nvEhBase = BASE_AREAS.some(b => semAcento(b) === semAcento(nv));
+      const deEhBase = BASE_AREAS.some(b => semAcento(b) === semAcento(de));
+      await persistConfig({
+        areasExtras: [...new Set([...areasExtras.filter(x => x !== de), ...(nvEhBase ? [] : [nv])])],
+        areasOcultas: [...new Set([...areasOcultas.filter(x => x !== nv), ...(deEhBase ? [de] : [])])],
+      });
+    } catch { /* snapshot */ } finally { setBusy(false); }
   }
 
-  function excluir(de: string, n: number) {
-    const para = prompt(`Excluir a área "${de}" movendo seus ${n} produto(s) pra qual área?\n(deixe em branco pra "sem área")`, "");
-    if (para === null) return;
-    const destino = para.trim();
-    if (!confirm(`Mover ${n} produto(s) de "${de}" para "${destino || "(sem área)"}"? A área "${de}" deixa de existir.`)) return;
-    void reatribuir(de, destino);
+  async function excluir(de: string, n: number) {
+    let destino = "";
+    if (n > 0) {
+      const para = window.prompt(`Excluir a área "${de}" movendo seus ${n} produto(s) pra qual área?\n(deixe em branco pra "sem área")`, "");
+      if (para === null) return;
+      destino = para.trim();
+      if (!confirm(`Mover ${n} produto(s) de "${de}" para "${destino || "(sem área)"}"? A área "${de}" deixa de existir.`)) return;
+    } else if (!confirm(`Excluir a área "${de}"?`)) return;
+    setBusy(true);
+    try {
+      if (n > 0) await reatribuir(de, destino);
+      await persistConfig({
+        areasExtras: areasExtras.filter(x => x !== de),
+        areasOcultas: BASE_AREAS.some(b => semAcento(b) === semAcento(de)) ? [...new Set([...areasOcultas, de])] : areasOcultas,
+      });
+    } catch { /* snapshot */ } finally { setBusy(false); }
   }
 
   return (
     <div className="space-y-2">
       <div className="text-[11px] uppercase tracking-wide text-gray-400 font-semibold px-1">Áreas — Bar, Cozinha, Limpeza…</div>
-      {areas.length === 0 && <div className="text-sm text-gray-400 py-2 px-1">Nenhuma área ainda. A área vem do campo "área" de cada produto (no cadastro do produto).</div>}
+
+      {podeConfig && (
+        <div className="flex items-center gap-2">
+          <input value={novo} onChange={e => setNovo(e.target.value)} onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); void addArea(); } }}
+            placeholder="+ nova área (ex: Sushi bar)" className="flex-1 px-2.5 py-2 text-sm rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 dark:text-gray-100" />
+          <button type="button" disabled={busy || !novo.trim()} onClick={() => void addArea()} className="rounded-lg border border-violet-300 dark:border-violet-700 text-violet-600 dark:text-violet-300 px-2 py-2 hover:bg-violet-50 dark:hover:bg-violet-900/20 disabled:opacity-50"><Plus size={15} /></button>
+        </div>
+      )}
+
+      {areas.length === 0 && <div className="text-sm text-gray-400 py-2 px-1">Nenhuma área ainda. Crie acima, ou defina a área no cadastro de cada produto.</div>}
       {areas.map(a => (
         <div key={a.nome} className="flex items-center gap-3 rounded-xl border border-gray-200 dark:border-gray-800 p-3">
           <span className="w-9 h-9 rounded-lg bg-violet-50 dark:bg-violet-900/30 text-violet-600 dark:text-violet-300 grid place-items-center shrink-0"><Tag size={17} /></span>
@@ -58,7 +120,7 @@ export function AreasManager({ insumos, podeConfig }: { insumos: Insumo[]; podeC
           {podeConfig && (
             <div className="flex items-center gap-3 shrink-0 text-[12px] font-medium">
               <button type="button" disabled={busy} onClick={() => renomear(a.nome)} className="text-indigo-600 dark:text-indigo-400 hover:underline inline-flex items-center gap-1 disabled:opacity-50"><Pencil size={12} /> Renomear</button>
-              <button type="button" disabled={busy} onClick={() => excluir(a.nome, a.n)} className="text-rose-600 dark:text-rose-400 hover:underline disabled:opacity-50">Excluir</button>
+              <button type="button" disabled={busy} onClick={() => excluir(a.nome, a.n)} className="text-rose-600 dark:text-rose-400 hover:underline inline-flex items-center gap-1 disabled:opacity-50"><Trash2 size={12} /> Excluir</button>
             </div>
           )}
         </div>

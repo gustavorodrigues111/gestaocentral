@@ -15,7 +15,7 @@ import type { Insumo } from "../../core/types";
 
 // Espaços padrão do Sororoca (aparecem mesmo vazios); + o que já existe + os add.
 const BASE_ESPACOS = ["Bar", "Adega", "Estoque seco", "Geladeiras de cerveja", "Congelador do bar", "Câmara fria", "Câmara congelada", "Estoque de bebidas", "Estoque de descartáveis", "Almoxarifado"];
-const BASE_AREAS = ["Bar", "Vinhos", "Cervejas", "Cozinha", "Limpeza", "Salão"];
+export const BASE_AREAS = ["Bar", "Vinhos", "Cervejas", "Cozinha", "Limpeza", "Salão"];
 
 export function EspacosChipsPanel({ rid }: { rid: string }) {
   const [aberto, setAberto] = useState(false);
@@ -25,12 +25,18 @@ export function EspacosChipsPanel({ rid }: { rid: string }) {
   const [busca, setBusca] = useState("");
   const [espacosExtras, setEspacosExtras] = useState<string[]>([]);   // espaços criados à mão (persistidos)
   const [espacosOcultos, setEspacosOcultos] = useState<string[]>([]); // padrões renomeados/excluídos (somem do seletor)
+  const [areasExtras, setAreasExtras] = useState<string[]>([]);       // áreas criadas à mão (gerenciadas na aba Áreas)
+  const [areasOcultas, setAreasOcultas] = useState<string[]>([]);     // áreas-base renomeadas/excluídas
   const [novo, setNovo] = useState("");
   const [estoqueSel, setEstoqueSel] = useState<string>("");
   const [grupoAberto, setGrupoAberto] = useState<string | null>(null);
   const [soSemDef, setSoSemDef] = useState(false);
 
-  const areaOpts = useMemo(() => [...new Set([...BASE_AREAS, ...insumos.map(i => i.area).filter((a): a is string => !!a)])].sort((a, b) => a.localeCompare(b, "pt-BR")), [insumos]);
+  const areaOpts = useMemo(() => {
+    const set = new Set<string>([...BASE_AREAS, ...areasExtras, ...insumos.map(i => i.area).filter((a): a is string => !!a)]);
+    for (const o of areasOcultas) set.delete(o);
+    return [...set].sort((a, b) => a.localeCompare(b, "pt-BR"));
+  }, [insumos, areasExtras, areasOcultas]);
   async function setArea(i: Insumo, area: string) { try { await updateDoc(doc(db, "insumos", i.id), { area }); } catch { /* snapshot */ } }
   async function excluir(i: Insumo) { if (!confirm(`Excluir "${i.nome}" do catálogo? Não dá pra desfazer.`)) return; try { await deleteDoc(doc(db, "insumos", i.id)); } catch { /* ignora */ } }
 
@@ -46,7 +52,9 @@ export function EspacosChipsPanel({ rid }: { rid: string }) {
       const d = (s.exists() ? s.data() : {}) as Record<string, unknown>;
       setEspacosExtras(Array.isArray(d.espacosExtras) ? (d.espacosExtras as unknown[]).map(String) : []);
       setEspacosOcultos(Array.isArray(d.espacosOcultos) ? (d.espacosOcultos as unknown[]).map(String) : []);
-    }, () => { setEspacosExtras([]); setEspacosOcultos([]); });
+      setAreasExtras(Array.isArray(d.areasExtras) ? (d.areasExtras as unknown[]).map(String) : []);
+      setAreasOcultas(Array.isArray(d.areasOcultas) ? (d.areasOcultas as unknown[]).map(String) : []);
+    }, () => { setEspacosExtras([]); setEspacosOcultos([]); setAreasExtras([]); setAreasOcultas([]); });
   }, [rid]);
 
   async function persistConfig(patch: Record<string, unknown>) {
