@@ -75,6 +75,10 @@
       "schedule": "*/15 * * * *"
     },
     {
+      "path": "/api/compras-confirmar",
+      "schedule": "*/15 * * * *"
+    },
+    {
       "path": "/api/altec-sync",
       "schedule": "*/15 * * * *"
     },

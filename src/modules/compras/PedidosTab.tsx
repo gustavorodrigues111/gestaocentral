@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Building2, CalendarDays, Package, Banknote, Send, TriangleAlert, FolderOpen, FileText, Check, X, Copy, Plus, Pencil, Trash2, Sparkles, Minus, Clock, Store, ChevronDown, MoreHorizontal, Mail, Phone, ExternalLink, Users, type LucideIcon } from "lucide-react";
+import { Building2, CalendarDays, Package, Banknote, Send, TriangleAlert, FolderOpen, FileText, Check, CheckCheck, X, Copy, Plus, Pencil, Trash2, Sparkles, Minus, Clock, Store, ChevronDown, MoreHorizontal, Mail, Phone, ExternalLink, Users, MessageSquare, RefreshCw, Loader2, Radio, type LucideIcon } from "lucide-react";
 import { deleteDoc, doc, updateDoc } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
 import { useAuth } from "../../core/auth/AuthContext";
@@ -10,9 +10,9 @@ import { Modal } from "../../core/ui/Modal";
 import { sanitizeForFirestore } from "../../core/firebase/sanitize";
 import { semAcento } from "../../core/texto";
 import {
-  PEDIDO_STATUS_LABEL, UNIDADES_LABEL, UNIDADES_ABREV, UNIDADES_LISTA,
+  PEDIDO_STATUS_LABEL, PEDIDO_CONFIRMACAO_LABEL, UNIDADES_LABEL, UNIDADES_ABREV, UNIDADES_LISTA,
 } from "../../core/types";
-import type { Pedido, PedidoStatus, PedidoItem, Insumo, RecebimentoNota, UnidadeMedida, Fornecedor } from "../../core/types";
+import type { Pedido, PedidoStatus, PedidoConfirmacaoEstado, PedidoItem, Insumo, RecebimentoNota, UnidadeMedida, Fornecedor } from "../../core/types";
 import { normalizar } from "../contagens/sugestoesRecebimento";
 
 type Props = {
@@ -42,6 +42,25 @@ const PEDIDO_STATUS_LUCIDE: Record<PedidoStatus, LucideIcon> = {
   cancelado:    X,
 };
 
+// Badge da CONFIRMAÇÃO do fornecedor (lida do grupo de WhatsApp pela IA).
+const CONF_CLS: Record<PedidoConfirmacaoEstado, string> = {
+  aguardando: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300",
+  confirmado: "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300",
+  excecao:    "bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300",
+  diferenca:  "bg-violet-100 text-violet-700 dark:bg-violet-900/40 dark:text-violet-300",
+};
+const CONF_LUCIDE: Record<PedidoConfirmacaoEstado, LucideIcon> = {
+  aguardando: Clock,
+  confirmado: CheckCheck,
+  excecao:    TriangleAlert,
+  diferenca:  MessageSquare,
+};
+const CONF_ESTADOS: PedidoConfirmacaoEstado[] = ["confirmado", "excecao", "diferenca", "aguardando"];
+
+// Pedido monitorável = foi (ou vai) por um GRUPO de WhatsApp onde o nosso número
+// está e recebe as respostas. Só esses dá pra acompanhar automático.
+const ehMonitoravel = (f?: Fornecedor): boolean => !!(f && f.whatsappGrupoWaId && f.formaPedidoTipo === "grupo");
+
 export function PedidosTab({ pedidos, podeConfig, insumos = [], recebimentos = [], fornecedores = [], onNovoPedido }: Props) {
   const [filtroStatus, setFiltroStatus] = useState<"abertos" | "todos" | PedidoStatus>("abertos");
   const [search, setSearch] = useState("");
@@ -62,6 +81,11 @@ export function PedidosTab({ pedidos, podeConfig, insumos = [], recebimentos = [
       return true;
     });
   }, [pedidos, filtroStatus, search]);
+
+  // Canal: monitorável (grupo WhatsApp) × outros. A separação que o usuário pediu.
+  const fornById = useMemo(() => new Map(fornecedores.map(f => [f.id, f])), [fornecedores]);
+  const monitoraveis = useMemo(() => filtered.filter(p => ehMonitoravel(fornById.get(p.fornecedorId))), [filtered, fornById]);
+  const outros = useMemo(() => filtered.filter(p => !ehMonitoravel(fornById.get(p.fornecedorId))), [filtered, fornById]);
 
   const NovoPedidoCard = onNovoPedido ? (
     <button type="button" onClick={onNovoPedido}
@@ -107,16 +131,41 @@ export function PedidosTab({ pedidos, podeConfig, insumos = [], recebimentos = [
 
       <div className="space-y-2">
         {NovoPedidoCard}
-        {filtered.map(p => (
-          <PedidoCard
-            key={p.id}
-            pedido={p}
-            podeConfig={podeConfig}
-            insumos={insumos}
-            fornecedor={fornecedores.find(f => f.id === p.fornecedorId)}
-            onVincularReceb={() => setRecebendo(p)}
-          />
-        ))}
+
+        {/* Monitoráveis — grupo de WhatsApp (a IA acompanha a resposta do fornecedor) */}
+        {monitoraveis.length > 0 && (
+          <div className="pt-1">
+            <div className="flex items-center gap-1.5 px-1 pb-1 text-[11px] font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
+              <Radio size={13} /> Monitoráveis — grupo de WhatsApp
+              <span className="font-normal normal-case text-gray-400">· a IA acompanha a resposta do fornecedor</span>
+            </div>
+            <div className="space-y-2">
+              {monitoraveis.map(p => (
+                <PedidoCard key={p.id} pedido={p} podeConfig={podeConfig} insumos={insumos}
+                  fornecedor={fornById.get(p.fornecedorId)} monitoravel onVincularReceb={() => setRecebendo(p)} />
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Outros canais — zap direto / telefone / app (sem acompanhamento automático) */}
+        {outros.length > 0 && (
+          <div className="pt-1">
+            {monitoraveis.length > 0 && (
+              <div className="flex items-center gap-1.5 px-1 pb-1 text-[11px] font-semibold uppercase tracking-wide text-gray-500">
+                <Store size={13} /> Outros canais
+                <span className="font-normal normal-case text-gray-400">· sem acompanhamento automático</span>
+              </div>
+            )}
+            <div className="space-y-2">
+              {outros.map(p => (
+                <PedidoCard key={p.id} pedido={p} podeConfig={podeConfig} insumos={insumos}
+                  fornecedor={fornById.get(p.fornecedorId)} monitoravel={false} onVincularReceb={() => setRecebendo(p)} />
+              ))}
+            </div>
+          </div>
+        )}
+
         {filtered.length === 0 && (
           <div className="text-center py-6 text-sm text-gray-400">
             {search || filtroStatus !== "abertos" ? "Nenhum pedido encontrado nesse filtro." : "Nenhum pedido aberto ainda — clique em Novo pedido acima."}
@@ -169,11 +218,12 @@ export function QtyStepper({ value, onChange, step = 1, disabled, tone = "neutro
   );
 }
 
-function PedidoCard({ pedido, podeConfig, insumos, fornecedor, onVincularReceb }: {
+function PedidoCard({ pedido, podeConfig, insumos, fornecedor, monitoravel, onVincularReceb }: {
   pedido: Pedido;
   podeConfig: boolean;
   insumos: Insumo[];
   fornecedor?: Fornecedor;
+  monitoravel: boolean;
   onVincularReceb: () => void;
 }) {
   const { pessoa: me } = useAuth();
@@ -183,6 +233,41 @@ function PedidoCard({ pedido, podeConfig, insumos, fornecedor, onVincularReceb }
   const [editarOpen, setEditarOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [statusMenuOpen, setStatusMenuOpen] = useState(false);
+  const [confMenuOpen, setConfMenuOpen] = useState(false);
+  const [confBusy, setConfBusy] = useState(false);
+
+  // Confirmação do fornecedor (só faz sentido em pedido de grupo já enviado).
+  const conf = pedido.confirmacao;
+  const estadoConf: PedidoConfirmacaoEstado = conf?.estado || "aguardando";
+  const mostraConf = monitoravel && pedido.status === "enviado";
+  const ConfIcon = CONF_LUCIDE[estadoConf];
+
+  // "Verificar agora" — chama a IA pro pedido na hora (o onSnapshot reidrata o card).
+  async function verificarConf() {
+    setConfBusy(true);
+    try {
+      const r = await fetch("/api/compras-confirmar", {
+        method: "POST", headers: { "Content-Type": "application/json", ...(await authHeader()) },
+        body: JSON.stringify({ pedidoId: pedido.id }),
+      });
+      if (!r.ok) { const j = await r.json().catch(() => ({})) as { error?: string }; alert(j?.error || "Falha ao verificar."); }
+    } catch (e) { alert(e instanceof Error ? e.message : "Erro"); }
+    finally { setConfBusy(false); setConfMenuOpen(false); }
+  }
+
+  // Correção manual da badge — vira porIA=false (a IA não sobrescreve depois).
+  async function marcarConf(estado: PedidoConfirmacaoEstado) {
+    if (!me) return;
+    setConfBusy(true);
+    try {
+      const now = new Date().toISOString();
+      await updateDoc(doc(db, "pedidos", pedido.id), sanitizeForFirestore({
+        confirmacao: { ...(conf || {}), estado, porIA: false, corrigidoPor: me.id, analisadoEm: now },
+        atualizadoEm: now,
+      }));
+    } catch (e) { alert(e instanceof Error ? e.message : "Erro"); }
+    finally { setConfBusy(false); setConfMenuOpen(false); }
+  }
 
   async function setStatus(status: PedidoStatus, extra?: Partial<Pedido>) {
     if (!me) return;
@@ -276,6 +361,46 @@ function PedidoCard({ pedido, podeConfig, insumos, fornecedor, onVincularReceb }
                 <BadgeIcon size={11} /> {badgeLabel}
               </span>
             )}
+
+            {/* Confirmação do fornecedor (grupo WhatsApp): a IA marca; dá pra corrigir. */}
+            {mostraConf && (
+              <span className="relative inline-flex" onClick={e => e.stopPropagation()}>
+                {podeConfig ? (
+                  <button type="button" disabled={confBusy} onClick={() => setConfMenuOpen(o => !o)}
+                    title={conf?.resumo || "Confirmação do fornecedor (lida do grupo pela IA)"}
+                    className={`inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded hover:ring-1 hover:ring-current/30 ${CONF_CLS[estadoConf]}`}>
+                    {confBusy ? <Loader2 size={11} className="animate-spin" /> : <ConfIcon size={11} />} {PEDIDO_CONFIRMACAO_LABEL[estadoConf]}
+                    {conf?.porIA === false && <span className="opacity-60 normal-case font-normal">· manual</span>}
+                    <ChevronDown size={10} className="opacity-60" />
+                  </button>
+                ) : (
+                  <span title={conf?.resumo || ""} className={`inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${CONF_CLS[estadoConf]}`}>
+                    <ConfIcon size={11} /> {PEDIDO_CONFIRMACAO_LABEL[estadoConf]}
+                  </span>
+                )}
+                {confMenuOpen && (
+                  <>
+                    <button type="button" aria-hidden className="fixed inset-0 z-10 cursor-default" onClick={() => setConfMenuOpen(false)} />
+                    <div className="absolute left-0 top-full mt-1 z-20 w-60 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 shadow-lg py-1">
+                      <button type="button" disabled={confBusy} onClick={() => void verificarConf()}
+                        className="w-full text-left px-3 py-1.5 text-sm inline-flex items-center gap-2 hover:bg-indigo-50 dark:hover:bg-indigo-900/20 text-indigo-700 dark:text-indigo-300">
+                        <RefreshCw size={14} className={confBusy ? "animate-spin" : ""} /> Verificar agora (IA lê o grupo)
+                      </button>
+                      <div className="px-3 pt-1 pb-0.5 mt-1 text-[10px] uppercase tracking-wider text-gray-400 border-t border-gray-100 dark:border-gray-800">Marcar à mão</div>
+                      {CONF_ESTADOS.map(es => {
+                        const Ic = CONF_LUCIDE[es];
+                        return (
+                          <button key={es} type="button" disabled={confBusy} onClick={() => void marcarConf(es)}
+                            className={`w-full text-left px-3 py-1.5 text-sm inline-flex items-center gap-2 hover:bg-gray-50 dark:hover:bg-gray-800 ${es === estadoConf ? "font-semibold" : "text-gray-700 dark:text-gray-200"}`}>
+                            <Ic size={14} /> {PEDIDO_CONFIRMACAO_LABEL[es]} {es === estadoConf && <Check size={12} className="ml-auto opacity-60" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </>
+                )}
+              </span>
+            )}
           </div>
           <div className="text-xs text-gray-600 dark:text-gray-400 mt-0.5 flex gap-3 flex-wrap items-center">
             <span className="inline-flex items-center gap-1"><CalendarDays size={12} /> {new Date(pedido.criadoEm).toLocaleDateString("pt-BR")}</span>
@@ -334,6 +459,17 @@ function PedidoCard({ pedido, podeConfig, insumos, fornecedor, onVincularReceb }
           })}
           {pedido.observacaoGeral && <div className="text-xs text-gray-700 dark:text-gray-300 italic mt-2">{pedido.observacaoGeral}</div>}
           {pedido.observacaoRecebimento && <div className="text-xs text-amber-700 dark:text-amber-400 italic mt-2 inline-flex items-center gap-1"><Package size={12} className="shrink-0" /> {pedido.observacaoRecebimento}</div>}
+          {mostraConf && conf?.resumo && (
+            <div className={`text-xs mt-2 rounded-lg px-2.5 py-1.5 flex items-start gap-1.5 ${CONF_CLS[estadoConf]}`}>
+              <ConfIcon size={13} className="shrink-0 mt-0.5" />
+              <span>
+                {conf.resumo}
+                {conf.itensAfetados && conf.itensAfetados.length > 0 && (
+                  <span className="block mt-0.5 font-medium">Itens: {conf.itensAfetados.join(", ")}</span>
+                )}
+              </span>
+            </div>
+          )}
         </div>
       )}
 

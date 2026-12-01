@@ -3198,6 +3198,41 @@ export type Pedido = {
   recebimentoNotaId?: string | null;  // NF que deu baixa neste pedido
   recebimentoVinculadoEm?: string | null;
   recebimentoVinculadoPor?: string | null;
+  // ─ Confirmação do fornecedor (IA lê a resposta no grupo de WhatsApp) ─
+  // Só faz sentido quando o pedido foi postado num GRUPO (canal monitorável):
+  // o número do Evolution está no grupo, recebe as respostas, e a IA classifica.
+  confirmacao?: PedidoConfirmacao;
+};
+
+// Estado da confirmação do fornecedor, lido do grupo de WhatsApp pela IA.
+//  aguardando  = enviado, fornecedor ainda não respondeu (ou resposta neutra)
+//  confirmado  = fornecedor confirmou o pedido ("ok", "anotado", "sai amanhã")
+//  excecao     = fornecedor avisou que FALTA item / não tem / não entrega
+//  diferenca   = fornecedor informou troca de preço, quantidade ou substituição
+export type PedidoConfirmacaoEstado = "aguardando" | "confirmado" | "excecao" | "diferenca";
+
+export type PedidoConfirmacao = {
+  estado: PedidoConfirmacaoEstado;
+  resumo?: string;                 // 1-2 frases do que a IA entendeu da conversa
+  itensAfetados?: string[];        // nomes de itens com falta / substituição / diff
+  analisadoEm?: string | null;     // quando a IA rodou pela última vez
+  analisadoAteTs?: string | null;  // timestamp da última msg considerada (não reanalisa o mesmo)
+  porIA?: boolean;                 // true = classificado pela IA; false = corrigido por humano
+  corrigidoPor?: string | null;    // id da pessoa que corrigiu à mão
+};
+
+export const PEDIDO_CONFIRMACAO_LABEL: Record<PedidoConfirmacaoEstado, string> = {
+  aguardando: "Aguardando confirmação",
+  confirmado: "Confirmado",
+  excecao:    "Com exceção",
+  diferenca:  "Diferença informada",
+};
+
+export const PEDIDO_CONFIRMACAO_ICON: Record<PedidoConfirmacaoEstado, string> = {
+  aguardando: "⏳",
+  confirmado: "✅",
+  excecao:    "⚠️",
+  diferenca:  "💬",
 };
 
 // ─── TEMPLATES DE PERMISSÃO (REMOVIDO — Rodada 5) ───
