@@ -156,12 +156,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   const body = (typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body) || {};
   const ehCron = !!req.headers["x-vercel-cron"];
-  const cronSecret = process.env.CRON_SECRET;
-  const autorizadoCron = ehCron || (!!cronSecret && req.headers.authorization === `Bearer ${cronSecret}`);
+  const expected = process.env.CRON_SECRET;
+  const bearerOk = !!expected && req.headers.authorization === `Bearer ${expected}`;
+  // Mesma semântica do /api/reservas-confirmacao (cron que já funciona):
+  // o cron roda se vier o header do Vercel, se o Bearer bater, OU se não há
+  // CRON_SECRET configurado. Só barra quando há secret e a chamada não é cron.
+  const chamadaAutomatica = ehCron || bearerOk;
 
   try {
-    // ── MANUAL: POST {pedidoId} com idToken do usuário logado ──
-    if (req.method === "POST" && body.pedidoId && !autorizadoCron) {
+    // ── MANUAL: POST {pedidoId} com idToken do usuário logado (não é cron) ──
+    if (req.method === "POST" && body.pedidoId && !chamadaAutomatica) {
       const idToken = String(body.idToken || req.headers.authorization?.replace(/^Bearer\s+/i, "") || "");
       const apiKey = process.env.FIREBASE_WEB_API_KEY || process.env.VITE_FIREBASE_API_KEY || "";
       if (!idToken || !apiKey) { res.status(401).json({ error: "não autorizado" }); return; }
@@ -176,7 +180,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     // ── CRON: varre os pedidos "enviado" ──
-    if (!autorizadoCron) { res.status(401).json({ error: "Unauthorized" }); return; }
+    if (expected && !chamadaAutomatica) { res.status(401).json({ error: "Unauthorized" }); return; }
     const enviados = await firestoreRunQuery({
       from: [{ collectionId: "pedidos" }],
       where: fEq("status", "enviado"),
