@@ -3029,7 +3029,8 @@ export type Insumo = {
   restaurantId: string;
   nome: string;
   categoria?: string;                 // ex: "Bebidas", "Carnes" (texto livre)
-  area?: string;                      // equipe que conta (ex: "Bar", "Salão", "Limpeza")
+  area?: string;                      // LEGADO/primária — mantida = areas[0] p/ retrocompat; leia via insumoAreas()
+  areas?: string[];                   // áreas (equipes) a que o produto pertence — pode ser mais de uma
   locais?: string[];                  // locais de contagem (ex: ["Bar","Estoque"]) — somam no total
   unidade: UnidadeMedida;
   unidadeOutroLabel?: string;         // se unidade === "outro"

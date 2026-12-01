@@ -9,7 +9,7 @@ import { writeBatch, doc, onSnapshot, setDoc } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
 import { sanitizeForFirestore } from "../../core/firebase/sanitize";
 import { semAcento } from "../../core/texto";
-import { BASE_AREAS } from "../compras/EspacosChips";
+import { BASE_AREAS, insumoAreas } from "../compras/EspacosChips";
 import type { Insumo } from "../../core/types";
 
 export function AreasManager({ rid, insumos, podeConfig }: { rid: string; insumos: Insumo[]; podeConfig: boolean }) {
@@ -34,22 +34,27 @@ export function AreasManager({ rid, insumos, podeConfig }: { rid: string; insumo
   }
 
   // Lista de áreas = base + criadas à mão + em uso nos produtos − ocultas. Com contagem.
+  // Produto pode estar em várias áreas (insumoAreas), então conta em cada uma.
   const areas = useMemo(() => {
     const emUso = new Map<string, number>();
-    for (const i of insumos) { const a = (i.area || "").trim(); if (a) emUso.set(a, (emUso.get(a) || 0) + 1); }
+    for (const i of insumos) for (const a of insumoAreas(i)) { const t = a.trim(); if (t) emUso.set(t, (emUso.get(t) || 0) + 1); }
     const nomes = new Set<string>([...BASE_AREAS, ...areasExtras, ...emUso.keys()]);
     for (const o of areasOcultas) nomes.delete(o);
     return [...nomes].map(nome => ({ nome, n: emUso.get(nome) || 0 })).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
   }, [insumos, areasExtras, areasOcultas]);
 
-  // Reescreve o campo area em todos os produtos de uma área (renomear/excluir).
+  // Reescreve o array `areas` dos produtos: troca `de` por `para` (="" remove a área).
+  // Mantém `area` = 1ª da lista pra retrocompat. Dedup.
   async function reatribuir(de: string, para: string) {
-    const alvo = insumos.filter(i => (i.area || "").trim() === de);
+    const alvo = insumos.filter(i => insumoAreas(i).includes(de));
     if (!alvo.length) return;
     const now = new Date().toISOString();
     for (let i = 0; i < alvo.length; i += 400) {
       const b = writeBatch(db);
-      for (const it of alvo.slice(i, i + 400)) b.update(doc(db, "insumos", it.id), sanitizeForFirestore({ area: para || "", atualizadoEm: now }));
+      for (const it of alvo.slice(i, i + 400)) {
+        const novas = [...new Set(insumoAreas(it).map(a => a === de ? para : a).filter(Boolean))];
+        b.update(doc(db, "insumos", it.id), sanitizeForFirestore({ areas: novas, area: novas[0] || "", atualizadoEm: now }));
+      }
       await b.commit();
     }
   }
@@ -83,16 +88,10 @@ export function AreasManager({ rid, insumos, podeConfig }: { rid: string; insumo
   }
 
   async function excluir(de: string, n: number) {
-    let destino = "";
-    if (n > 0) {
-      const para = window.prompt(`Excluir a área "${de}" movendo seus ${n} produto(s) pra qual área?\n(deixe em branco pra "sem área")`, "");
-      if (para === null) return;
-      destino = para.trim();
-      if (!confirm(`Mover ${n} produto(s) de "${de}" para "${destino || "(sem área)"}"? A área "${de}" deixa de existir.`)) return;
-    } else if (!confirm(`Excluir a área "${de}"?`)) return;
+    if (!confirm(`Excluir a área "${de}"?${n > 0 ? ` ${n} produto(s) deixam de ter essa área (as outras áreas deles continuam).` : ""}`)) return;
     setBusy(true);
     try {
-      if (n > 0) await reatribuir(de, destino);
+      if (n > 0) await reatribuir(de, "");   // remove a área do array dos produtos
       await persistConfig({
         areasExtras: areasExtras.filter(x => x !== de),
         areasOcultas: BASE_AREAS.some(b => semAcento(b) === semAcento(de)) ? [...new Set([...areasOcultas, de])] : areasOcultas,

@@ -17,6 +17,13 @@ import type { Insumo } from "../../core/types";
 const BASE_ESPACOS = ["Bar", "Adega", "Estoque seco", "Geladeiras de cerveja", "Congelador do bar", "Câmara fria", "Câmara congelada", "Estoque de bebidas", "Estoque de descartáveis", "Almoxarifado"];
 export const BASE_AREAS = ["Bar", "Vinhos", "Cervejas", "Cozinha", "Limpeza", "Salão"];
 
+// Áreas efetivas de um produto (retrocompat: `area` única vira lista de 1).
+// Produto pode estar em mais de uma área (como já acontece com `locais`).
+export function insumoAreas(i: { areas?: string[]; area?: string }): string[] {
+  if (Array.isArray(i.areas) && i.areas.length) return i.areas;
+  return i.area ? [i.area] : [];
+}
+
 export function EspacosChipsPanel({ rid }: { rid: string }) {
   const [aberto, setAberto] = useState(false);
   const [view, setView] = useState<"estoque" | "produto" | "categoria">("estoque");
@@ -37,7 +44,13 @@ export function EspacosChipsPanel({ rid }: { rid: string }) {
     for (const o of areasOcultas) set.delete(o);
     return [...set].sort((a, b) => a.localeCompare(b, "pt-BR"));
   }, [insumos, areasExtras, areasOcultas]);
-  async function setArea(i: Insumo, area: string) { try { await updateDoc(doc(db, "insumos", i.id), { area }); } catch { /* snapshot */ } }
+  // Liga/desliga uma ÁREA do produto (pode ter várias). Mantém `area` = 1ª da lista
+  // pra retrocompat das telas que ainda leem o campo único.
+  async function toggleArea(i: Insumo, area: string) {
+    const atuais = insumoAreas(i);
+    const novas = atuais.includes(area) ? atuais.filter(a => a !== area) : [...atuais, area];
+    try { await updateDoc(doc(db, "insumos", i.id), sanitizeForFirestore({ areas: novas, area: novas[0] || "" })); } catch { /* snapshot */ }
+  }
   async function excluir(i: Insumo) { if (!confirm(`Excluir "${i.nome}" do catálogo? Não dá pra desfazer.`)) return; try { await deleteDoc(doc(db, "insumos", i.id)); } catch { /* ignora */ } }
 
   useEffect(() => {
@@ -93,13 +106,14 @@ export function EspacosChipsPanel({ rid }: { rid: string }) {
 
   // ── Por categoria: quais locais cada categoria usa (vincular/desvincular em lote) ──
   const categoriasList = useMemo(() => {
-    const set = new Set<string>(BASE_AREAS);
+    const set = new Set<string>([...BASE_AREAS, ...areasExtras]);
+    for (const o of areasOcultas) set.delete(o);
     let temSem = false;
-    for (const i of insumos) { if (i.area) set.add(i.area); else temSem = true; }
+    for (const i of insumos) { const as = insumoAreas(i); if (as.length) as.forEach(a => set.add(a)); else temSem = true; }
     const arr = [...set].sort((a, b) => a.localeCompare(b, "pt-BR"));
     return temSem ? [...arr, "(sem categoria)"] : arr;
-  }, [insumos]);
-  const produtosDaCat = (cat: string) => insumos.filter(i => (i.area || "(sem categoria)") === cat);
+  }, [insumos, areasExtras, areasOcultas]);
+  const produtosDaCat = (cat: string) => insumos.filter(i => { const as = insumoAreas(i); return cat === "(sem categoria)" ? as.length === 0 : as.includes(cat); });
   const countCatLocal = (cat: string, l: string) => produtosDaCat(cat).filter(i => (i.locais || []).includes(l)).length;
 
   // Vincula (on=true) ou desvincula (on=false) um local de TODOS os produtos da categoria.
@@ -333,14 +347,23 @@ export function EspacosChipsPanel({ rid }: { rid: string }) {
                           {items.map(i => (
                             <div key={i.id} className="flex flex-col gap-1 border-b border-gray-50 dark:border-gray-800/40 pb-2">
                               <div className="flex items-center gap-2">
-                                <span className="flex-1 min-w-0 text-[13px] text-gray-800 dark:text-gray-100 truncate">{i.nome}{(!i.area || !(i.locais && i.locais.length)) && <span className="ml-1.5 text-[10px] text-amber-600 dark:text-amber-400">{!i.area ? "sem categoria" : "sem espaço"}</span>}</span>
-                                <select value={i.area || ""} onChange={e => void setArea(i, e.target.value)} className="h-7 text-[11px] px-1.5 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 shrink-0">
-                                  <option value="">categoria…</option>
-                                  {areaOpts.map(a => <option key={a} value={a}>{a}</option>)}
-                                </select>
+                                <span className="flex-1 min-w-0 text-[13px] text-gray-800 dark:text-gray-100 truncate">{i.nome}{(insumoAreas(i).length === 0 || !(i.locais && i.locais.length)) && <span className="ml-1.5 text-[10px] text-amber-600 dark:text-amber-400">{insumoAreas(i).length === 0 ? "sem área" : "sem espaço"}</span>}</span>
                                 <button type="button" onClick={() => void excluir(i)} title="Excluir produto (duplicado/solto)" className="text-gray-300 hover:text-rose-500 p-1 shrink-0"><Trash2 size={13} /></button>
                               </div>
-                              <div className="flex flex-wrap gap-1">
+                              <div className="flex flex-wrap gap-1 items-center">
+                                <span className="text-[10px] text-gray-400 mr-0.5 shrink-0">Áreas:</span>
+                                {areaOpts.map(a => {
+                                  const on = insumoAreas(i).includes(a);
+                                  return (
+                                    <button key={a} type="button" onClick={() => void toggleArea(i, a)}
+                                      className={`text-[11px] px-2 py-0.5 rounded-full border inline-flex items-center gap-1 ${on ? "bg-violet-100 text-violet-700 border-violet-300 dark:bg-violet-900/40 dark:text-violet-300 dark:border-violet-700" : "border-gray-300 dark:border-gray-700 text-gray-500 dark:text-gray-400 hover:border-violet-300"}`}>
+                                      {on && <Check size={10} />}{a}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                              <div className="flex flex-wrap gap-1 items-center">
+                                <span className="text-[10px] text-gray-400 mr-0.5 shrink-0">Espaços:</span>
                                 {espacos.map(esp => {
                                   const on = (i.locais || []).includes(esp);
                                   return (

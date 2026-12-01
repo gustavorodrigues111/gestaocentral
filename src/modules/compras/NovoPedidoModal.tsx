@@ -17,6 +17,7 @@ import { Button } from "../../core/ui/Button";
 import { Modal } from "../../core/ui/Modal";
 import { sanitizeForFirestore } from "../../core/firebase/sanitize";
 import { semAcento } from "../../core/texto";
+import { insumoAreas } from "./EspacosChips";
 import { UNIDADES_ABREV } from "../../core/types";
 import type { Contagem, Fornecedor, Insumo, Pedido, PedidoItem, CompraPadrao } from "../../core/types";
 import { montarSugestao, type LinhaSugestao, type GrupoFornecedor } from "./sugestao";
@@ -86,7 +87,7 @@ export function NovoPedidoModal({ rid, insumos, fornecedores, contagens, pedidos
   }, [contagens, sessoesConsumidas]);
 
   // "Categoria" no avulso = ÁREA do produto (Cozinha, Bar, Vinhos, Cervejas, Limpeza, Salão).
-  const categoriasExistentes = useMemo(() => [...new Set(insumos.filter(i => i.ativo).map(i => i.area || "(sem categoria)"))].sort((a, b) => a.localeCompare(b, "pt-BR")), [insumos]);
+  const categoriasExistentes = useMemo(() => [...new Set(insumos.filter(i => i.ativo).flatMap(i => { const as = insumoAreas(i); return as.length ? as : ["(sem categoria)"]; }))].sort((a, b) => a.localeCompare(b, "pt-BR")), [insumos]);
 
   // Mapa de contagem das sessões escolhidas (ou vazio no avulso). Juntando várias
   // contagens, vale a contagem MAIS RECENTE de cada item (registradoEm maior).
@@ -105,7 +106,7 @@ export function NovoPedidoModal({ rid, insumos, fornecedores, contagens, pedidos
   const grupos = useMemo(() => {
     let base = insumos;
     const filtra = selecionados.size > 0;   // nada marcado = todos
-    if (origem === "avulso" && modo === "categoria" && filtra) base = insumos.filter(i => selecionados.has(i.area || "(sem categoria)"));
+    if (origem === "avulso" && modo === "categoria" && filtra) base = insumos.filter(i => { const as = insumoAreas(i); return (as.length ? as : ["(sem categoria)"]).some(a => selecionados.has(a)); });
     let gs = montarSugestao(base, contagemMap, fornecedores).filter(g => g.fornecedorId !== null);
     if (origem === "avulso" && modo === "fornecedor" && filtra) gs = gs.filter(g => g.fornecedorId && selecionados.has(g.fornecedorId));
     return gs.filter(g => !criados.includes(g.fornecedorId!));
