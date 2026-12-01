@@ -13,6 +13,10 @@ import { useAbrirWhatsapp } from "../../core/whatsapp/roteios";
 import { normalizar, tituloCaso, levenshtein } from "../contagens/sugestoesRecebimento";
 import type { Fornecedor, Insumo } from "../../core/types";
 
+const CANAL_LABEL: Record<string, string> = {
+  grupo: "Grupo de WhatsApp", whatsapp: "WhatsApp", email: "E-mail", telefone: "Telefone", app: "App / site", outro: "Outro",
+};
+
 type Props = {
   fornecedores: Fornecedor[];
   insumos?: Insumo[];
@@ -372,13 +376,33 @@ export function FornecedoresTab({ fornecedores, insumos = [], restaurantId, pode
             <div className="divide-y divide-gray-100 dark:divide-gray-800">
               {viewing.cnpj && <ViewRow icon={<Building2 size={15} />} label="CNPJ" val={viewing.cnpj} />}
               {viewing.whatsapp && <ViewRow icon={<Smartphone size={15} />} label="WhatsApp" val={viewing.whatsapp} />}
+              {viewing.telefone && <ViewRow icon={<Smartphone size={15} />} label="Telefone" val={viewing.telefone} />}
               {viewing.email && <ViewRow icon={<Mail size={15} />} label="E-mail" val={viewing.email} />}
+              {viewing.formaPedidoTipo && (
+                <ViewRow icon={<MessageSquare size={15} />} label="Como pedir" val={
+                  <span className="inline-flex items-center gap-1.5">
+                    {CANAL_LABEL[viewing.formaPedidoTipo] || viewing.formaPedidoTipo}
+                    {viewing.formaPedidoTipo === "grupo" && (
+                      viewing.whatsappGrupoNumeroId
+                        ? <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300"><Radio size={10} /> Monitorado</span>
+                        : <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300"><TriangleAlert size={10} /> Sem monitoramento</span>
+                    )}
+                  </span>
+                } />
+              )}
+              {viewing.formaPedidoTipo === "grupo" && viewing.whatsappGrupoNome && <ViewRow icon={<Users size={15} />} label="Grupo" val={viewing.whatsappGrupoNome} />}
+              {viewing.appNome && <ViewRow icon={<FileText size={15} />} label="App / site" val={viewing.appLink ? <a href={viewing.appLink} target="_blank" rel="noreferrer" className="text-indigo-600 dark:text-indigo-400 hover:underline">{viewing.appNome}</a> : viewing.appNome} />}
+              {viewing.formaPedido && <ViewRow icon={<FileText size={15} />} label="Detalhe do pedido" val={viewing.formaPedido} />}
               {viewing.prazoEntrega && <ViewRow icon={<Clock size={15} />} label="Prazo de entrega" val={viewing.prazoEntrega} />}
-              {viewing.formaPedido && <ViewRow icon={<FileText size={15} />} label="Forma de pedido" val={viewing.formaPedido} />}
               {viewing.pedidoMinimo && <ViewRow icon={<Package size={15} />} label="Pedido mínimo" val={viewing.pedidoMinimo} />}
               {viewing.pedidoMinimoValor != null && <ViewRow icon={<Package size={15} />} label="Valor mínimo do pedido" val={`R$ ${viewing.pedidoMinimoValor.toFixed(2).replace(".", ",")}`} />}
             </div>
             {viewing.observacoes && <div className="text-sm text-gray-600 dark:text-gray-300 italic mt-3 pt-3 border-t border-gray-100 dark:border-gray-800">{viewing.observacoes}</div>}
+            {!viewing.cnpj && !viewing.whatsapp && !viewing.telefone && !viewing.email && !viewing.formaPedidoTipo && !viewing.appNome && !viewing.formaPedido && !viewing.prazoEntrega && !viewing.pedidoMinimo && viewing.pedidoMinimoValor == null && !viewing.observacoes && (
+              <div className="text-sm text-gray-400 py-6 text-center">
+                Sem detalhes cadastrados ainda.<br />Clique em <strong className="text-gray-500 dark:text-gray-300">Editar</strong> pra completar o fornecedor (canal, WhatsApp, prazo…).
+              </div>
+            )}
 
             <div className="flex items-center gap-2 pt-4 mt-3 border-t border-gray-100 dark:border-gray-800">
               <Button onClick={() => { const f = viewing; setViewing(null); setEditing(f); }}>
@@ -432,7 +456,7 @@ export function FornecedoresTab({ fornecedores, insumos = [], restaurantId, pode
   );
 }
 
-function ViewRow({ icon, label, val }: { icon: ReactNode; label: string; val: string }) {
+function ViewRow({ icon, label, val }: { icon: ReactNode; label: string; val: ReactNode }) {
   return (
     <div className="flex items-center justify-between gap-3 py-2.5">
       <span className="text-sm text-gray-500 dark:text-gray-400 inline-flex items-center gap-1.5 shrink-0">{icon} {label}</span>

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Building2, CalendarDays, Package, Banknote, Send, TriangleAlert, FolderOpen, FileText, Check, CheckCheck, X, Copy, Plus, Pencil, Trash2, Sparkles, Minus, Clock, Store, ChevronDown, MoreHorizontal, Mail, Phone, ExternalLink, Users, MessageSquare, RefreshCw, Loader2, Radio, LayoutGrid, List, GripVertical, Hand, type LucideIcon } from "lucide-react";
+import { Building2, CalendarDays, Package, Banknote, Send, TriangleAlert, FolderOpen, FileText, Check, CheckCheck, X, Copy, Plus, Pencil, Trash2, Sparkles, Minus, Clock, Store, ChevronDown, MoreHorizontal, Mail, Phone, ExternalLink, Users, MessageSquare, RefreshCw, Loader2, Radio, LayoutGrid, List, Hand, type LucideIcon } from "lucide-react";
 import { deleteDoc, doc, updateDoc } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
 import { useAuth } from "../../core/auth/AuthContext";
@@ -182,27 +182,16 @@ export function PedidosTab({ pedidos, podeConfig, insumos = [], recebimentos = [
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center gap-2">
-        <div className="flex-1 min-w-0">
-          <Input
-            placeholder="🔍 Buscar por fornecedor ou item..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </div>
-        <div className="inline-flex rounded-lg border border-gray-200 dark:border-gray-700 p-0.5 bg-gray-50 dark:bg-gray-800/50 shrink-0">
-          {([["kanban", LayoutGrid, "Kanban"], ["lista", List, "Lista"]] as const).map(([v, Ic, lbl]) => (
-            <button key={v} type="button" onClick={() => setView(v)}
-              className={`inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1.5 rounded-md ${view === v ? "bg-white dark:bg-gray-900 shadow-sm text-indigo-700 dark:text-indigo-300" : "text-gray-500 hover:text-gray-700 dark:hover:text-gray-300"}`}>
-              <Ic size={14} /> <span className="hidden sm:inline">{lbl}</span>
-            </button>
-          ))}
-        </div>
-      </div>
+      <Input
+        placeholder="🔍 Buscar por fornecedor ou item..."
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+      />
 
-      {view === "lista" && (
-      <div className="flex items-center gap-2 flex-wrap">
-        <span className="text-[10px] uppercase tracking-wider text-gray-500 font-semibold">Status:</span>
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex items-center gap-2 flex-wrap min-w-0">
+          {view === "lista" && (<>
+            <span className="text-[10px] uppercase tracking-wider text-gray-500 font-semibold">Status:</span>
         {(["abertos", "rascunho", "aprovado", "enviado", "recebido_ok", "recebido_div", "cancelado", "todos"] as const).map(f => (
           <button
             key={f}
@@ -222,8 +211,17 @@ export function PedidosTab({ pedidos, podeConfig, insumos = [], recebimentos = [
             })()}
           </button>
         ))}
+          </>)}
+        </div>
+        <div className="inline-flex rounded-lg border border-gray-200 dark:border-gray-700 p-0.5 bg-gray-50 dark:bg-gray-800/50 shrink-0">
+          {([["kanban", LayoutGrid, "Kanban"], ["lista", List, "Lista"]] as const).map(([v, Ic, lbl]) => (
+            <button key={v} type="button" onClick={() => setView(v)}
+              className={`inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1.5 rounded-md ${view === v ? "bg-white dark:bg-gray-900 shadow-sm text-indigo-700 dark:text-indigo-300" : "text-gray-500 hover:text-gray-700 dark:hover:text-gray-300"}`}>
+              <Ic size={14} /> <span className="hidden sm:inline">{lbl}</span>
+            </button>
+          ))}
+        </div>
       </div>
-      )}
 
       {NovoPedidoCard}
 
@@ -333,7 +331,7 @@ function PedidosKanban({ pedidos, fornById, podeConfig, insumos, onReceber, onMo
   }
 
   return (
-    <div className="flex gap-3 overflow-x-auto pb-2 -mx-1 px-1 snap-x">
+    <div className="flex gap-2 overflow-x-auto pb-2">
       {KANBAN_COLS.map(c => {
         const Ic = c.icon;
         const lista = porColuna[c.key];
@@ -342,7 +340,7 @@ function PedidosKanban({ pedidos, fornById, podeConfig, insumos, onReceber, onMo
             onDragOver={e => { e.preventDefault(); if (overCol !== c.key) setOverCol(c.key); }}
             onDragLeave={() => setOverCol(o => (o === c.key ? null : o))}
             onDrop={e => handleDrop(e, c.key)}
-            className={`shrink-0 w-[272px] sm:w-[292px] snap-start rounded-xl border p-2 transition-colors ${overCol === c.key ? "border-indigo-400 dark:border-indigo-600 bg-indigo-50/60 dark:bg-indigo-900/15" : "border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-900/30"}`}>
+            className={`flex-1 min-w-[160px] rounded-xl border p-1.5 transition-colors ${overCol === c.key ? "border-indigo-400 dark:border-indigo-600 bg-indigo-50/60 dark:bg-indigo-900/15" : "border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-900/30"}`}>
             <div className={`flex items-center justify-between gap-2 px-1 pb-2 text-[11px] font-bold uppercase tracking-wide ${c.accent}`}>
               <span className="inline-flex items-center gap-1.5"><Ic size={13} /> {c.label}</span>
               <span className="text-gray-400 font-semibold tabular-nums">{lista.length}</span>
@@ -351,18 +349,12 @@ function PedidosKanban({ pedidos, fornById, podeConfig, insumos, onReceber, onMo
               {lista.map(p => {
                 const monit = ehMonitoravel(fornById.get(p.fornecedorId));
                 return (
-                  <div key={p.id} className={dragId === p.id ? "opacity-40" : ""}>
-                    <div draggable={podeConfig}
-                      onDragStart={e => { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", p.id); setDragId(p.id); }}
-                      onDragEnd={() => { setDragId(null); setOverCol(null); }}
-                      className={`flex items-center justify-between gap-1 px-1 pb-0.5 ${podeConfig ? "cursor-grab active:cursor-grabbing" : ""}`}>
-                      <span className={`inline-flex items-center gap-1 text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded ${monit ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300" : "bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400"}`}>
-                        {monit ? <><Radio size={9} /> Auto</> : <><Hand size={9} /> Manual</>}
-                      </span>
-                      {podeConfig && <GripVertical size={14} className="text-gray-300 dark:text-gray-600" />}
-                    </div>
-                    <PedidoCard pedido={p} podeConfig={podeConfig} insumos={insumos}
-                      fornecedor={fornById.get(p.fornecedorId)} monitoravel={monit} onVincularReceb={() => onReceber(p)} />
+                  <div key={p.id} draggable={podeConfig}
+                    onDragStart={e => { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", p.id); setDragId(p.id); }}
+                    onDragEnd={() => { setDragId(null); setOverCol(null); }}
+                    className={`${podeConfig ? "cursor-grab active:cursor-grabbing" : ""} ${dragId === p.id ? "opacity-40" : ""}`}>
+                    <PedidoKanbanCard pedido={p} fornecedor={fornById.get(p.fornecedorId)} monitoravel={monit}
+                      podeConfig={podeConfig} insumos={insumos} onReceber={() => onReceber(p)} />
                   </div>
                 );
               })}
@@ -371,6 +363,184 @@ function PedidosKanban({ pedidos, fornById, podeConfig, insumos, onReceber, onMo
           </div>
         );
       })}
+    </div>
+  );
+}
+
+// ── PedidoKanbanCard — card COMPACTO do board (não é o card da lista) ─────────
+function PedidoKanbanCard({ pedido, fornecedor, monitoravel, podeConfig, insumos, onReceber }: {
+  pedido: Pedido; fornecedor?: Fornecedor; monitoravel: boolean; podeConfig: boolean; insumos: Insumo[]; onReceber: () => void;
+}) {
+  const { pessoa: me } = useAuth();
+  const [busy, setBusy] = useState(false);
+  const [confBusy, setConfBusy] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [confMenuOpen, setConfMenuOpen] = useState(false);
+  const [enviarOpen, setEnviarOpen] = useState(false);
+  const [editarOpen, setEditarOpen] = useState(false);
+  const [expand, setExpand] = useState(false);
+
+  const conf = pedido.confirmacao;
+  const estadoConf: PedidoConfirmacaoEstado = conf?.estado || "aguardando";
+  const mostraConf = monitoravel && pedido.status === "enviado";
+  const naoEnviado = pedido.status === "rascunho" || pedido.status === "aprovado";
+  const recebido = pedido.status === "recebido_ok" || pedido.status === "recebido_div";
+  const ConfIcon = CONF_LUCIDE[estadoConf];
+  const StatusIcon = PEDIDO_STATUS_LUCIDE[pedido.status];
+
+  // Faixa lateral de cor pela situação (ecoa o sombreamento da lista).
+  const accent = recebido ? "border-l-emerald-500"
+    : pedido.status === "cancelado" ? "border-l-rose-400"
+    : pedido.status === "enviado"
+      ? (!monitoravel ? "border-l-indigo-400"
+        : estadoConf === "confirmado" ? "border-l-emerald-500"
+        : estadoConf === "excecao" ? "border-l-red-500"
+        : estadoConf === "diferenca" ? "border-l-amber-500"
+        : "border-l-indigo-300")
+      : "border-l-gray-300 dark:border-l-gray-700";
+
+  async function setStatus(status: PedidoStatus, extra?: Partial<Pedido>) {
+    if (!me) return; setBusy(true);
+    try {
+      const now = new Date().toISOString();
+      const patch: Partial<Pedido> = { status, atualizadoEm: now, ...extra };
+      if (status === "enviado" && !pedido.enviadoEm) { patch.enviadoEm = now; patch.enviadoPor = me.id; }
+      await updateDoc(doc(db, "pedidos", pedido.id), sanitizeForFirestore(patch));
+    } catch (e) { alert(e instanceof Error ? e.message : "Erro"); } finally { setBusy(false); }
+  }
+  async function excluir() {
+    if (!confirm(`Excluir o pedido pra "${pedido.fornecedorNomeSnapshot}"? Não dá pra desfazer.`)) return;
+    setBusy(true); try { await deleteDoc(doc(db, "pedidos", pedido.id)); } finally { setBusy(false); }
+  }
+  async function verificarConf() {
+    setConfBusy(true);
+    try {
+      const r = await fetch("/api/compras-confirmar", { method: "POST", headers: { "Content-Type": "application/json", ...(await authHeader()) }, body: JSON.stringify({ pedidoId: pedido.id }) });
+      if (!r.ok) { const j = await r.json().catch(() => ({})) as { error?: string }; alert(j?.error || "Falha ao verificar."); }
+    } catch (e) { alert(e instanceof Error ? e.message : "Erro"); } finally { setConfBusy(false); setConfMenuOpen(false); }
+  }
+  async function marcarConf(estado: PedidoConfirmacaoEstado) {
+    if (!me) return; setConfBusy(true);
+    try {
+      const now = new Date().toISOString();
+      await updateDoc(doc(db, "pedidos", pedido.id), sanitizeForFirestore({ confirmacao: { ...(conf || {}), estado, porIA: false, corrigidoPor: me.id, analisadoEm: now }, atualizadoEm: now }));
+    } catch (e) { alert(e instanceof Error ? e.message : "Erro"); } finally { setConfBusy(false); setConfMenuOpen(false); }
+  }
+
+  type Acao = { label: string; icon: LucideIcon; onClick: () => void; danger?: boolean };
+  const acoes: Acao[] = [];
+  if (podeConfig) {
+    if (naoEnviado) {
+      acoes.push({ label: "Editar", icon: Pencil, onClick: () => setEditarOpen(true) });
+      acoes.push({ label: "Receber", icon: Package, onClick: onReceber });
+      acoes.push({ label: "Excluir", icon: Trash2, onClick: () => void excluir(), danger: true });
+    } else if (pedido.status === "enviado") {
+      acoes.push({ label: "Reenviar", icon: Send, onClick: () => setEnviarOpen(true) });
+      acoes.push({ label: "Receber", icon: Package, onClick: onReceber });
+      acoes.push({ label: "Cancelar", icon: X, onClick: () => { if (confirm("Cancelar este pedido?")) void setStatus("cancelado"); }, danger: true });
+    } else {
+      acoes.push({ label: "Excluir", icon: Trash2, onClick: () => void excluir(), danger: true });
+    }
+  }
+
+  return (
+    <div className={`rounded-lg border border-gray-200 dark:border-gray-800 border-l-[3px] ${accent} bg-white dark:bg-gray-900 shadow-sm`}>
+      <div className="flex items-center justify-between gap-1 px-2 pt-1.5">
+        <span className={`inline-flex items-center gap-1 text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded ${monitoravel ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300" : "bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400"}`}>
+          {monitoravel ? <><Radio size={9} /> Auto</> : <><Hand size={9} /> Manual</>}
+        </span>
+        {podeConfig && acoes.length > 0 && (
+          <div className="relative">
+            <button type="button" onClick={() => setMenuOpen(o => !o)} className="p-1 -mr-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"><MoreHorizontal size={15} /></button>
+            {menuOpen && (
+              <>
+                <button type="button" aria-hidden className="fixed inset-0 z-10 cursor-default" onClick={() => setMenuOpen(false)} />
+                <div className="absolute right-0 top-full mt-1 z-20 w-40 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 shadow-lg py-1">
+                  {acoes.map((a, i) => (
+                    <button key={i} type="button" disabled={busy} onClick={() => { setMenuOpen(false); a.onClick(); }}
+                      className={`w-full text-left px-3 py-1.5 text-[13px] inline-flex items-center gap-2 hover:bg-gray-50 dark:hover:bg-gray-800 ${a.danger ? "text-rose-600 dark:text-rose-400" : "text-gray-700 dark:text-gray-200"}`}>
+                      <a.icon size={13} /> {a.label}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+
+      <button type="button" onClick={() => setExpand(e => !e)} className="block w-full text-left px-2 pt-0.5">
+        <h4 className="font-semibold text-[13px] leading-snug text-gray-900 dark:text-gray-100 flex items-start gap-1">
+          <Building2 size={13} className="mt-0.5 shrink-0 text-gray-400" /> <span className="break-words min-w-0">{pedido.fornecedorNomeSnapshot}</span>
+        </h4>
+      </button>
+
+      <div className="flex items-center gap-1 flex-wrap px-2 pt-1">
+        <span className={`inline-flex items-center gap-1 text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded ${STATUS_CLS[pedido.status]}`}>
+          <StatusIcon size={9} /> {PEDIDO_STATUS_LABEL[pedido.status]}
+        </span>
+        {mostraConf && (
+          <span className="relative inline-flex">
+            {podeConfig ? (
+              <button type="button" disabled={confBusy} onClick={() => setConfMenuOpen(o => !o)} title={conf?.resumo || ""}
+                className={`inline-flex items-center gap-1 text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded ${CONF_CLS[estadoConf]}`}>
+                {confBusy ? <Loader2 size={9} className="animate-spin" /> : <ConfIcon size={9} />} {PEDIDO_CONFIRMACAO_LABEL[estadoConf]} <ChevronDown size={8} className="opacity-60" />
+              </button>
+            ) : (
+              <span className={`inline-flex items-center gap-1 text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded ${CONF_CLS[estadoConf]}`}><ConfIcon size={9} /> {PEDIDO_CONFIRMACAO_LABEL[estadoConf]}</span>
+            )}
+            {confMenuOpen && (
+              <>
+                <button type="button" aria-hidden className="fixed inset-0 z-10 cursor-default" onClick={() => setConfMenuOpen(false)} />
+                <div className="absolute left-0 top-full mt-1 z-20 w-52 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 shadow-lg py-1">
+                  <button type="button" disabled={confBusy} onClick={() => void verificarConf()} className="w-full text-left px-3 py-1.5 text-[13px] inline-flex items-center gap-2 hover:bg-indigo-50 dark:hover:bg-indigo-900/20 text-indigo-700 dark:text-indigo-300">
+                    <RefreshCw size={13} className={confBusy ? "animate-spin" : ""} /> Verificar agora
+                  </button>
+                  <div className="px-3 pt-1 pb-0.5 mt-1 text-[10px] uppercase tracking-wider text-gray-400 border-t border-gray-100 dark:border-gray-800">Marcar à mão</div>
+                  {CONF_ESTADOS.map(es => { const Ic = CONF_LUCIDE[es]; return (
+                    <button key={es} type="button" disabled={confBusy} onClick={() => void marcarConf(es)} className={`w-full text-left px-3 py-1.5 text-[13px] inline-flex items-center gap-2 hover:bg-gray-50 dark:hover:bg-gray-800 ${es === estadoConf ? "font-semibold" : "text-gray-700 dark:text-gray-200"}`}>
+                      <Ic size={13} /> {PEDIDO_CONFIRMACAO_LABEL[es]} {es === estadoConf && <Check size={11} className="ml-auto opacity-60" />}
+                    </button>
+                  ); })}
+                </div>
+              </>
+            )}
+          </span>
+        )}
+      </div>
+
+      <div className="flex items-center gap-x-2 gap-y-0.5 flex-wrap px-2 pt-1 text-[11px] text-gray-500 dark:text-gray-400">
+        <span className="inline-flex items-center gap-1"><CalendarDays size={11} /> {new Date(pedido.enviadoEm || pedido.criadoEm).toLocaleDateString("pt-BR")}</span>
+        <span className="inline-flex items-center gap-1"><Package size={11} /> {pedido.itens.length}</span>
+        {pedido.totalEstimado != null && pedido.totalEstimado > 0 && <span className="inline-flex items-center gap-1"><Banknote size={11} /> R$ {pedido.totalEstimado.toFixed(2)}</span>}
+      </div>
+
+      {mostraConf && conf?.resumo && (
+        <div className="mx-2 mt-1.5 text-[11px] text-gray-600 dark:text-gray-300 bg-gray-50 dark:bg-gray-800/50 rounded px-2 py-1 leading-snug">{conf.resumo}</div>
+      )}
+
+      {expand && (
+        <div className="mx-2 mt-1.5 border-t border-gray-100 dark:border-gray-800 pt-1 space-y-0.5">
+          {pedido.itens.map(it => (
+            <div key={it.insumoId} className="flex items-center justify-between gap-2 text-[11px]">
+              <span className="truncate text-gray-700 dark:text-gray-300">{it.insumoNomeSnapshot}</span>
+              <span className="tabular-nums text-gray-500 shrink-0">{it.qtdRecebida != null ? `${it.qtdRecebida}/${it.qtdPedida}` : it.qtdPedida} {undPed(it.unidadeSnapshot)}</span>
+            </div>
+          ))}
+          {pedido.observacaoGeral && <div className="text-[11px] italic text-gray-500 pt-0.5">{pedido.observacaoGeral}</div>}
+        </div>
+      )}
+
+      {podeConfig && (naoEnviado || pedido.status === "enviado") && (
+        <div className="px-2 pb-2 pt-1.5">
+          {naoEnviado
+            ? <button type="button" onClick={() => setEnviarOpen(true)} className="w-full inline-flex items-center justify-center gap-1.5 text-[12px] font-medium rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white py-1.5"><Send size={13} /> Enviar pedido</button>
+            : <button type="button" onClick={onReceber} className="w-full inline-flex items-center justify-center gap-1.5 text-[12px] font-medium rounded-lg border border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800 py-1.5"><Package size={13} /> Receber</button>}
+        </div>
+      )}
+
+      {enviarOpen && <EnviarPedidoModal pedido={pedido} fornecedor={fornecedor} jaEnviado={pedido.status === "enviado"} onEnviado={() => void setStatus("enviado")} onClose={() => setEnviarOpen(false)} />}
+      {editarOpen && <EditarPedidoModal pedido={pedido} insumos={insumos} onClose={() => setEditarOpen(false)} />}
     </div>
   );
 }
