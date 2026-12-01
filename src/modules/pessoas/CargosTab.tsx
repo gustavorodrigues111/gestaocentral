@@ -5,7 +5,7 @@ import { db } from "../../core/firebase/config";
 import { useAuth } from "../../core/auth/AuthContext";
 import { useRestaurant } from "../../core/restaurant/RestaurantContext";
 import { canConfigurar } from "../../core/auth/permissions";
-import { exportarCargosXLSX, exportarCargosPDF } from "./exportCargos";
+import { exportarCargosXLSX, exportarCargosPDF, exportarCargosCSV } from "./exportCargos";
 import { Button } from "../../core/ui/Button";
 import { Input } from "../../core/ui/Input";
 import { Modal } from "../../core/ui/Modal";
@@ -203,6 +203,7 @@ export function CargosTab({ restaurantId }: Props) {
           <ExportMenu
             onXlsx={() => exportarCargosXLSX(ordenados, ativosPorCargo, restauranteNome)}
             onPdf={() => exportarCargosPDF(ordenados, ativosPorCargo, restauranteNome)}
+            onCsv={() => exportarCargosCSV(ordenados, restauranteNome)}
           />
           {podeConfig && (
             <>
@@ -358,7 +359,7 @@ export function CargosTab({ restaurantId }: Props) {
 }
 
 // ─── Menu de exportação ─────────────────────────────────────────────────────
-function ExportMenu({ onXlsx, onPdf }: { onXlsx: () => void; onPdf: () => void }) {
+function ExportMenu({ onXlsx, onPdf, onCsv }: { onXlsx: () => void; onPdf: () => void; onCsv: () => void }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -377,6 +378,11 @@ function ExportMenu({ onXlsx, onPdf }: { onXlsx: () => void; onPdf: () => void }
         <div className="absolute right-0 top-full mt-1.5 z-30 w-44 rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 shadow-xl p-1.5">
           <button type="button" onClick={() => pick(onXlsx)} className="w-full text-left text-sm px-2.5 py-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-700 dark:text-gray-200">Planilha Excel (.xlsx)</button>
           <button type="button" onClick={() => pick(onPdf)} className="w-full text-left text-sm px-2.5 py-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-700 dark:text-gray-200">Documento PDF</button>
+          <div className="my-1 border-t border-gray-100 dark:border-gray-800" />
+          <button type="button" onClick={() => pick(onCsv)} className="w-full text-left text-sm px-2.5 py-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-700 dark:text-gray-200">
+            CSV p/ importar em outro restaurante
+            <span className="block text-[10px] text-gray-400">mesmo modelo do "Importar CSV"</span>
+          </button>
         </div>
       )}
     </div>

@@ -14,6 +14,33 @@ function linhas(cargos: Cargo[], nomesPorCargo: Record<string, string[]>): Linha
   return cargos.map((c) => ({ cargo: c, nomes: nomesPorCargo[c.id] || [] }));
 }
 
+// CSV no MESMO formato do IMPORT (migração entre restaurantes). Cabeçalho exato:
+//   nome,area,tipo_vinculo,pontos,sem_gorjeta,recebe_producao,ativo
+// Valores batem com o parser do ImportCargosModal (tipo cru, booleanos true/false).
+export function exportarCargosCSV(cargos: Cargo[], restaurante: string): void {
+  const esc = (v: string | number): string => {
+    const s = String(v);
+    return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const head = ["nome", "area", "tipo_vinculo", "pontos", "sem_gorjeta", "recebe_producao", "ativo"];
+  const rows = cargos.map((c) => [
+    esc(c.nome),
+    esc(c.area),
+    esc(String(c.tipoVinculo)),
+    esc(c.pontos ?? 0),
+    esc(c.semGorjeta ? "true" : "false"),
+    esc(c.recebeProducao ? "true" : "false"),
+    esc(c.ativo ? "true" : "false"),
+  ].join(","));
+  const conteudo = "﻿" + [head.join(","), ...rows].join("\r\n");
+  const blob = new Blob([conteudo], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = `cargos-${slug(restaurante)}-${hoje()}.csv`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export async function exportarCargosXLSX(cargos: Cargo[], nomesPorCargo: Record<string, string[]>, restaurante: string): Promise<void> {
   const XLSX = await import("xlsx");
   const head = ["Área", "Cargo", "Vínculo", "Pontos", "Recebe produção", "Cargo de confiança", "Sem gorjeta", "Salário base", "Empregados ativos", "Nomes", "Situação"];
