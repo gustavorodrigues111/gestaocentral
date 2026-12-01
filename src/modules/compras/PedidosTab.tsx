@@ -367,6 +367,90 @@ function PedidosKanban({ pedidos, fornById, podeConfig, insumos, onReceber, onMo
   );
 }
 
+// ── PedidoDetalheModal — detalhe do pedido (abre ao clicar no card) ──────────
+function PedidoDetalheModal({ pedido, monitoravel, podeConfig, confBusy, onEnviar, onEditar, onReceber, onVerificar, onMarcar, onClose }: {
+  pedido: Pedido; monitoravel: boolean; podeConfig: boolean; confBusy: boolean;
+  onEnviar: () => void; onEditar: () => void; onReceber: () => void; onVerificar: () => void; onMarcar: (e: PedidoConfirmacaoEstado) => void; onClose: () => void;
+}) {
+  const conf = pedido.confirmacao;
+  const estadoConf: PedidoConfirmacaoEstado = conf?.estado || "aguardando";
+  const mostraConf = monitoravel && pedido.status === "enviado";
+  const StatusIcon = PEDIDO_STATUS_LUCIDE[pedido.status];
+  const naoEnviado = pedido.status === "rascunho" || pedido.status === "aprovado";
+  const total = pedido.totalEstimado;
+  const fmt = (s?: string | null) => s ? new Date(s).toLocaleDateString("pt-BR") : "—";
+  return (
+    <Modal title={<span className="inline-flex items-center gap-2 min-w-0"><Building2 size={18} className="shrink-0" /> <span className="truncate">{pedido.fornecedorNomeSnapshot}</span></span>} onClose={onClose} maxWidth="max-w-lg">
+      <div className="space-y-3">
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <span className={`inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${STATUS_CLS[pedido.status]}`}><StatusIcon size={11} /> {PEDIDO_STATUS_LABEL[pedido.status]}</span>
+          <span className={`inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${monitoravel ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300" : "bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400"}`}>{monitoravel ? <><Radio size={10} /> Auto</> : <><Hand size={10} /> Manual</>}</span>
+          {mostraConf && <span className={`inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${CONF_CLS[estadoConf]}`}>{(() => { const I = CONF_LUCIDE[estadoConf]; return <I size={11} />; })()} {PEDIDO_CONFIRMACAO_LABEL[estadoConf]}</span>}
+        </div>
+
+        {mostraConf && conf?.resumo && (
+          <div className={`text-[12px] rounded-lg px-2.5 py-1.5 ${CONF_CLS[estadoConf]}`}>
+            {conf.resumo}
+            {conf.itensAfetados && conf.itensAfetados.length > 0 && <div className="mt-0.5 font-medium">Itens: {conf.itensAfetados.join(", ")}</div>}
+          </div>
+        )}
+
+        <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-[12px] text-gray-600 dark:text-gray-300">
+          <span>Criado em <strong>{fmt(pedido.criadoEm)}</strong></span>
+          {pedido.enviadoEm && <span>Enviado em <strong>{fmt(pedido.enviadoEm)}</strong></span>}
+          {pedido.recebidoEm && <span>Recebido em <strong>{fmt(pedido.recebidoEm)}</strong></span>}
+          {total != null && total > 0 && <span>Total estimado <strong>R$ {total.toFixed(2)}</strong></span>}
+        </div>
+
+        <div className="rounded-xl border border-gray-200 dark:border-gray-800 divide-y divide-gray-100 dark:divide-gray-800 max-h-[42vh] overflow-auto">
+          <div className="grid grid-cols-12 gap-2 px-3 py-1.5 bg-gray-50 dark:bg-gray-800/50 text-[10px] uppercase tracking-wider text-gray-500 font-semibold">
+            <div className="col-span-7">Item</div>
+            <div className="col-span-2 text-right">Pedido</div>
+            <div className="col-span-3 text-right">Recebido</div>
+          </div>
+          {pedido.itens.map(it => (
+            <div key={it.insumoId} className="grid grid-cols-12 gap-2 px-3 py-1.5 text-[13px] items-center">
+              <div className="col-span-7 truncate text-gray-800 dark:text-gray-200">{it.insumoNomeSnapshot}</div>
+              <div className="col-span-2 text-right tabular-nums text-gray-600 dark:text-gray-400">{it.qtdPedida} {undPed(it.unidadeSnapshot)}</div>
+              <div className="col-span-3 text-right tabular-nums text-[12px]">
+                {it.qtdRecebida != null
+                  ? <span className={it.qtdRecebida !== it.qtdPedida ? "text-amber-600 dark:text-amber-400 font-medium" : "text-emerald-600 dark:text-emerald-400"}>{it.qtdRecebida}{it.qtdRecebida !== it.qtdPedida ? ` (${it.qtdRecebida > it.qtdPedida ? "+" : ""}${+(it.qtdRecebida - it.qtdPedida).toFixed(3)})` : " ✓"}</span>
+                  : <span className="text-gray-400">—</span>}
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {pedido.observacaoGeral && <div className="text-[12px] text-gray-600 dark:text-gray-300 italic">{pedido.observacaoGeral}</div>}
+        {pedido.observacaoRecebimento && <div className="text-[12px] text-amber-700 dark:text-amber-400 italic inline-flex items-center gap-1"><Package size={12} className="shrink-0" /> {pedido.observacaoRecebimento}</div>}
+
+        {mostraConf && podeConfig && (
+          <div className="rounded-lg border border-gray-200 dark:border-gray-800 p-2.5">
+            <div className="flex items-center justify-between gap-2 mb-1.5">
+              <span className="text-[11px] uppercase tracking-wide text-gray-400 font-semibold">Confirmação do fornecedor</span>
+              <button type="button" disabled={confBusy} onClick={onVerificar} className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 inline-flex items-center gap-1 hover:underline disabled:opacity-60"><RefreshCw size={12} className={confBusy ? "animate-spin" : ""} /> Verificar agora</button>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {CONF_ESTADOS.map(es => { const I = CONF_LUCIDE[es]; const on = es === estadoConf; return (
+                <button key={es} type="button" disabled={confBusy} onClick={() => onMarcar(es)} className={`inline-flex items-center gap-1 text-[11px] font-medium px-2 py-1 rounded-lg border ${on ? CONF_CLS[es] + " border-transparent" : "border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800"}`}><I size={12} /> {PEDIDO_CONFIRMACAO_LABEL[es]}</button>
+              ); })}
+            </div>
+          </div>
+        )}
+
+        {podeConfig && (
+          <div className="flex flex-wrap gap-2 pt-1 border-t border-gray-100 dark:border-gray-800">
+            {naoEnviado && <Button onClick={onEnviar}><span className="inline-flex items-center gap-1.5"><Send size={14} /> Enviar pedido</span></Button>}
+            {naoEnviado && <Button variant="secondary" onClick={onEditar}><span className="inline-flex items-center gap-1.5"><Pencil size={14} /> Editar</span></Button>}
+            {pedido.status === "enviado" && <Button onClick={onReceber}><span className="inline-flex items-center gap-1.5"><Package size={14} /> Receber</span></Button>}
+            {pedido.status === "enviado" && <Button variant="secondary" onClick={onEnviar}><span className="inline-flex items-center gap-1.5"><Send size={14} /> Reenviar</span></Button>}
+          </div>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
 // ── PedidoKanbanCard — card COMPACTO do board (não é o card da lista) ─────────
 function PedidoKanbanCard({ pedido, fornecedor, monitoravel, podeConfig, insumos, onReceber }: {
   pedido: Pedido; fornecedor?: Fornecedor; monitoravel: boolean; podeConfig: boolean; insumos: Insumo[]; onReceber: () => void;
@@ -378,7 +462,7 @@ function PedidoKanbanCard({ pedido, fornecedor, monitoravel, podeConfig, insumos
   const [confMenuOpen, setConfMenuOpen] = useState(false);
   const [enviarOpen, setEnviarOpen] = useState(false);
   const [editarOpen, setEditarOpen] = useState(false);
-  const [expand, setExpand] = useState(false);
+  const [detalheOpen, setDetalheOpen] = useState(false);
 
   const conf = pedido.confirmacao;
   const estadoConf: PedidoConfirmacaoEstado = conf?.estado || "aguardando";
@@ -469,7 +553,7 @@ function PedidoKanbanCard({ pedido, fornecedor, monitoravel, podeConfig, insumos
         )}
       </div>
 
-      <button type="button" onClick={() => setExpand(e => !e)} className="block w-full text-left px-2 pt-0.5">
+      <button type="button" onClick={() => setDetalheOpen(true)} className="block w-full text-left px-2 pt-0.5">
         <h4 className="font-semibold text-[13px] leading-snug text-gray-900 dark:text-gray-100 flex items-start gap-1">
           <Building2 size={13} className="mt-0.5 shrink-0 text-gray-400" /> <span className="break-words min-w-0">{pedido.fornecedorNomeSnapshot}</span>
         </h4>
@@ -509,26 +593,14 @@ function PedidoKanbanCard({ pedido, fornecedor, monitoravel, podeConfig, insumos
         )}
       </div>
 
-      <div className="flex items-center gap-x-2 gap-y-0.5 flex-wrap px-2 pt-1 text-[11px] text-gray-500 dark:text-gray-400">
+      <button type="button" onClick={() => setDetalheOpen(true)} className="flex items-center gap-x-2 gap-y-0.5 flex-wrap w-full text-left px-2 pt-1 text-[11px] text-gray-500 dark:text-gray-400">
         <span className="inline-flex items-center gap-1"><CalendarDays size={11} /> {new Date(pedido.enviadoEm || pedido.criadoEm).toLocaleDateString("pt-BR")}</span>
         <span className="inline-flex items-center gap-1"><Package size={11} /> {pedido.itens.length}</span>
         {pedido.totalEstimado != null && pedido.totalEstimado > 0 && <span className="inline-flex items-center gap-1"><Banknote size={11} /> R$ {pedido.totalEstimado.toFixed(2)}</span>}
-      </div>
+      </button>
 
       {mostraConf && conf?.resumo && (
         <div className="mx-2 mt-1.5 text-[11px] text-gray-600 dark:text-gray-300 bg-gray-50 dark:bg-gray-800/50 rounded px-2 py-1 leading-snug">{conf.resumo}</div>
-      )}
-
-      {expand && (
-        <div className="mx-2 mt-1.5 border-t border-gray-100 dark:border-gray-800 pt-1 space-y-0.5">
-          {pedido.itens.map(it => (
-            <div key={it.insumoId} className="flex items-center justify-between gap-2 text-[11px]">
-              <span className="truncate text-gray-700 dark:text-gray-300">{it.insumoNomeSnapshot}</span>
-              <span className="tabular-nums text-gray-500 shrink-0">{it.qtdRecebida != null ? `${it.qtdRecebida}/${it.qtdPedida}` : it.qtdPedida} {undPed(it.unidadeSnapshot)}</span>
-            </div>
-          ))}
-          {pedido.observacaoGeral && <div className="text-[11px] italic text-gray-500 pt-0.5">{pedido.observacaoGeral}</div>}
-        </div>
       )}
 
       {podeConfig && (naoEnviado || pedido.status === "enviado") && (
@@ -541,6 +613,17 @@ function PedidoKanbanCard({ pedido, fornecedor, monitoravel, podeConfig, insumos
 
       {enviarOpen && <EnviarPedidoModal pedido={pedido} fornecedor={fornecedor} jaEnviado={pedido.status === "enviado"} onEnviado={() => void setStatus("enviado")} onClose={() => setEnviarOpen(false)} />}
       {editarOpen && <EditarPedidoModal pedido={pedido} insumos={insumos} onClose={() => setEditarOpen(false)} />}
+      {detalheOpen && (
+        <PedidoDetalheModal
+          pedido={pedido} monitoravel={monitoravel} podeConfig={podeConfig} confBusy={confBusy}
+          onEnviar={() => { setDetalheOpen(false); setEnviarOpen(true); }}
+          onEditar={() => { setDetalheOpen(false); setEditarOpen(true); }}
+          onReceber={() => { setDetalheOpen(false); onReceber(); }}
+          onVerificar={() => void verificarConf()}
+          onMarcar={(e) => void marcarConf(e)}
+          onClose={() => setDetalheOpen(false)}
+        />
+      )}
     </div>
   );
 }
