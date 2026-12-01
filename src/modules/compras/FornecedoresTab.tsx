@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Building2, Smartphone, Mail, MessageSquare, Ban, Check, GitMerge, Sparkles, ChevronRight, Pencil, Clock, Package, FileText, User, Search, Users } from "lucide-react";
+import { Building2, Smartphone, Mail, MessageSquare, Ban, Check, GitMerge, Sparkles, ChevronRight, Pencil, Clock, Package, FileText, User, Search, Users, Radio, TriangleAlert } from "lucide-react";
 import { authHeader } from "../../core/firebase/idToken";
-import { addDoc, collection, deleteDoc, doc, getDocs, onSnapshot, query, updateDoc, where, writeBatch } from "firebase/firestore";
+import { addDoc, collection, deleteDoc, doc, getDoc, getDocs, limit, onSnapshot, query, updateDoc, where, writeBatch } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
 import { useAuth } from "../../core/auth/AuthContext";
 import { Modal } from "../../core/ui/Modal";
@@ -500,6 +500,8 @@ function FornecedorModal({
   const [grupoNumeroId, setGrupoNumeroId] = useState(fornecedor?.whatsappGrupoNumeroId || "");
   const [grupos, setGrupos] = useState<{ waId: string; nome: string }[]>([]);
   const [gruposCarregando, setGruposCarregando] = useState(false);
+  const [papelFornLinha, setPapelFornLinha] = useState("");            // linha do papel "Fornecedores" (whatsappRoteios) = número de pedidos do escritório
+  const [grupoMonitorado, setGrupoMonitorado] = useState<boolean | null>(null); // true=alguma linha do escritório captura o grupo; false=ninguém; null=verificando
   const [pedidoMinimo, setPedidoMinimo] = useState(fornecedor?.pedidoMinimo || "");
   const [pedidoMinimoValor, setPedidoMinimoValor] = useState(fornecedor?.pedidoMinimoValor != null ? String(fornecedor.pedidoMinimoValor) : "");
   const [observacoes, setObservacoes] = useState(fornecedor?.observacoes || "");
@@ -549,19 +551,44 @@ function FornecedorModal({
     return () => unsub();
   }, [formaPedidoTipo]);
 
-  // Escolheu um grupo no seletor: guarda waId+nome e tenta descobrir a LINHA dona
-  // (instância Evolution) pelas mensagens já capturadas desse grupo.
-  async function escolherGrupo(waId: string) {
-    if (!waId) { setGrupoWaId(""); setGrupoNome(""); setGrupoNumeroId(""); setEnvioAutoGrupo(false); return; }
+  // Escolheu um grupo no seletor: guarda waId+nome. A LINHA dona (instância) e o
+  // status de monitoramento são resolvidos pelo efeito de detecção abaixo.
+  function escolherGrupo(waId: string) {
+    if (!waId) { setGrupoWaId(""); setGrupoNome(""); setGrupoNumeroId(""); setEnvioAutoGrupo(false); setGrupoMonitorado(null); return; }
     const g = grupos.find(x => x.waId === waId);
     setGrupoWaId(waId);
     setGrupoNome(g?.nome || "");
-    try {
-      const snap = await getDocs(query(collection(db, "whatsappMensagens"), where("waId", "==", waId)));
-      const num = (snap.docs.map(d => d.data() as Record<string, unknown>).find(x => x.numeroId)?.numeroId as string) || "";
-      setGrupoNumeroId(num);
-    } catch { /* sem msgs ainda — fica sem a linha, só copiar */ }
   }
+
+  // Linha do papel "Fornecedores" (número de pedidos do escritório) — default da
+  // linha dona do grupo quando ainda não dá pra detectar pela captura.
+  useEffect(() => {
+    if (!restaurantId) return;
+    let vivo = true;
+    getDoc(doc(db, "whatsappRoteios", restaurantId))
+      .then(s => { if (vivo) setPapelFornLinha(s.exists() ? String((s.data() as Record<string, unknown>).fornecedores || "") : ""); })
+      .catch(() => { /* sem roteio configurado */ });
+    return () => { vivo = false; };
+  }, [restaurantId]);
+
+  // Detecção de MONITORAMENTO: o grupo é monitorado se alguma linha do escritório
+  // já capturou mensagens dele (= está dentro do grupo). Resolve também a linha
+  // dona (numeroId) pela 1ª mensagem; se não houver captura, cai no número de
+  // pedidos do escritório (papel Fornecedores) como padrão.
+  useEffect(() => {
+    if (formaPedidoTipo !== "grupo" || !grupoWaId) { setGrupoMonitorado(null); return; }
+    let vivo = true;
+    setGrupoMonitorado(null);
+    getDocs(query(collection(db, "whatsappMensagens"), where("waId", "==", grupoWaId), limit(1)))
+      .then(snap => {
+        if (!vivo) return;
+        setGrupoMonitorado(!snap.empty);
+        const num = snap.empty ? "" : String((snap.docs[0].data() as Record<string, unknown>).numeroId || "");
+        setGrupoNumeroId(prev => num || papelFornLinha || prev);
+      })
+      .catch(() => { if (vivo) setGrupoMonitorado(null); });
+    return () => { vivo = false; };
+  }, [formaPedidoTipo, grupoWaId, papelFornLinha, restaurantId]);
 
   async function salvar() {
     if (!nome.trim()) { setErr("Nome obrigatório"); return; }
@@ -688,6 +715,24 @@ function FornecedorModal({
               {!gruposCarregando && grupos.length === 0 && (
                 <p className="text-[11px] text-amber-600 dark:text-amber-400">Nenhum grupo encontrado. A linha do WhatsApp precisa estar no grupo e ter recebido mensagem (aparece no Inbox) pra listar aqui.</p>
               )}
+
+              {/* Status do MONITORAMENTO: é o que garante que a IA acompanha as respostas. */}
+              {grupoWaId && grupoMonitorado === null && (
+                <p className="text-[11px] text-gray-500 inline-flex items-center gap-1"><Clock size={12} /> Verificando monitoramento…</p>
+              )}
+              {grupoWaId && grupoMonitorado === true && (
+                <div className="rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-900/20 px-2.5 py-1.5 text-[11px] text-emerald-800 dark:text-emerald-200">
+                  <p className="inline-flex items-center gap-1 font-medium"><Radio size={12} /> Monitorado automaticamente</p>
+                  <p className="text-emerald-700/80 dark:text-emerald-300/80">A IA acompanha a resposta do fornecedor neste grupo.{grupoNumeroId ? <> Linha: <strong>{grupoNumeroId}</strong>.</> : null}</p>
+                </div>
+              )}
+              {grupoWaId && grupoMonitorado === false && (
+                <div className="rounded-lg border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 px-2.5 py-1.5 text-[11px] text-amber-800 dark:text-amber-200">
+                  <p className="inline-flex items-start gap-1 font-medium"><TriangleAlert size={12} className="mt-0.5 shrink-0" /> Este grupo ainda não é monitorado</p>
+                  <p className="text-amber-700/90 dark:text-amber-300/90">O número de pedidos do escritório{papelFornLinha ? <> (linha <strong>{papelFornLinha}</strong>)</> : null} precisa estar <strong>dentro deste grupo</strong>. Adicione-o ao grupo e mande uma mensagem — aí o acompanhamento automático liga.{!papelFornLinha ? " (Defina a linha em WhatsApp › Configuração › papel “Fornecedores”.)" : null}</p>
+                </div>
+              )}
+
               {grupoWaId && (
                 <>
                   <label className="flex items-start gap-2 text-[12px] text-gray-700 dark:text-gray-300">

@@ -87,6 +87,29 @@ export function PedidosTab({ pedidos, podeConfig, insumos = [], recebimentos = [
   const monitoraveis = useMemo(() => filtered.filter(p => ehMonitoravel(fornById.get(p.fornecedorId))), [filtered, fornById]);
   const outros = useMemo(() => filtered.filter(p => !ehMonitoravel(fornById.get(p.fornecedorId))), [filtered, fornById]);
 
+  // "Verificar todos": re-checa de uma vez os pedidos de grupo enviados que ainda
+  // não estão confirmados (aguardando / exceção / diferença) — chama a IA de cada.
+  const [verificandoTodos, setVerificandoTodos] = useState(false);
+  const [progConf, setProgConf] = useState({ feito: 0, total: 0 });
+  const pendentesConf = useMemo(
+    () => monitoraveis.filter(p => p.status === "enviado" && (p.confirmacao?.estado || "aguardando") !== "confirmado"),
+    [monitoraveis],
+  );
+  async function verificarTodos() {
+    if (!pendentesConf.length || verificandoTodos) return;
+    setVerificandoTodos(true); setProgConf({ feito: 0, total: pendentesConf.length });
+    for (let i = 0; i < pendentesConf.length; i++) {
+      try {
+        await fetch("/api/compras-confirmar", {
+          method: "POST", headers: { "Content-Type": "application/json", ...(await authHeader()) },
+          body: JSON.stringify({ pedidoId: pendentesConf[i].id }),
+        });
+      } catch { /* segue pro próximo */ }
+      setProgConf({ feito: i + 1, total: pendentesConf.length });
+    }
+    setVerificandoTodos(false);
+  }
+
   const NovoPedidoCard = onNovoPedido ? (
     <button type="button" onClick={onNovoPedido}
       className="group w-full flex items-center gap-3 rounded-xl border-2 border-dashed border-indigo-300 dark:border-indigo-800 bg-indigo-50/40 dark:bg-indigo-900/10 hover:bg-indigo-50 dark:hover:bg-indigo-900/20 hover:border-indigo-400 px-4 py-3.5 text-left transition-all">
@@ -135,9 +158,19 @@ export function PedidosTab({ pedidos, podeConfig, insumos = [], recebimentos = [
         {/* Monitoráveis — grupo de WhatsApp (a IA acompanha a resposta do fornecedor) */}
         {monitoraveis.length > 0 && (
           <div className="pt-1">
-            <div className="flex items-center gap-1.5 px-1 pb-1 text-[11px] font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
-              <Radio size={13} /> Monitoráveis — grupo de WhatsApp
-              <span className="font-normal normal-case text-gray-400">· a IA acompanha a resposta do fornecedor</span>
+            <div className="flex items-center justify-between gap-2 px-1 pb-1">
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-300 min-w-0">
+                <Radio size={13} className="shrink-0" /> <span className="truncate">Monitoráveis — grupo de WhatsApp</span>
+                <span className="font-normal normal-case text-gray-400 hidden md:inline">· a IA acompanha a resposta do fornecedor</span>
+              </div>
+              {podeConfig && pendentesConf.length > 0 && (
+                <button type="button" onClick={() => void verificarTodos()} disabled={verificandoTodos}
+                  className="shrink-0 inline-flex items-center gap-1.5 text-[11px] font-semibold rounded-full border border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300 px-2.5 py-1 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 disabled:opacity-60">
+                  {verificandoTodos
+                    ? <><Loader2 size={12} className="animate-spin" /> Verificando {progConf.feito}/{progConf.total}…</>
+                    : <><RefreshCw size={12} /> Verificar todos ({pendentesConf.length})</>}
+                </button>
+              )}
             </div>
             <div className="space-y-2">
               {monitoraveis.map(p => (
@@ -296,7 +329,13 @@ function PedidoCard({ pedido, podeConfig, insumos, fornecedor, monitoravel, onVi
   let badgeCls = STATUS_CLS[pedido.status];
   let badgeLabel: string = PEDIDO_STATUS_LABEL[pedido.status];
   let BadgeIcon = PEDIDO_STATUS_LUCIDE[pedido.status];
-  if (pedido.status === "enviado") { tone = "green"; badgeCls = "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300"; }
+  if (pedido.status === "enviado") {
+    badgeCls = "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300";   // badge de status "Enviado"
+    // Sombreamento do card segue a CONFIRMAÇÃO do fornecedor (monitorável):
+    // confirmado = verde, exceção = vermelho, diferença = âmbar, aguardando = neutro.
+    const e: PedidoConfirmacaoEstado = pedido.confirmacao?.estado || "aguardando";
+    tone = !monitoravel ? "green" : e === "confirmado" ? "green" : e === "excecao" ? "red" : e === "diferenca" ? "amber" : "gray";
+  }
   else if (naoEnviado && dias >= 3) { tone = "red"; badgeCls = "bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300"; badgeLabel = "há mais de 3 dias sem envio"; BadgeIcon = Clock; }
   else if (naoEnviado && dias >= 2) { tone = "amber"; badgeCls = "bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300"; badgeLabel = "há mais de 2 dias sem envio"; BadgeIcon = Clock; }
   else if (naoEnviado && dias >= 1) { tone = "amber"; badgeCls = "bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300"; badgeLabel = "há mais de 1 dia sem envio"; BadgeIcon = Clock; }
