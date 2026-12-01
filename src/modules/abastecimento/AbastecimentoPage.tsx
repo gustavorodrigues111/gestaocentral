@@ -158,11 +158,6 @@ export function AbastecimentoPage() {
 
   return (
     <PageContainer>
-      <div className="flex items-center gap-2 mb-3">
-        <Boxes size={20} className="text-indigo-600 dark:text-indigo-400" />
-        <h1 className="text-lg font-bold text-gray-900 dark:text-gray-100">Abastecimento</h1>
-      </div>
-
       <div className="flex border-b border-gray-200 dark:border-gray-800 mb-4 overflow-x-auto">
         {abas.map(([id, label, Ico]) => (
           <button key={id} onClick={() => setTab(id)}

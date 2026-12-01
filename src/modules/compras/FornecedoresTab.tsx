@@ -342,6 +342,23 @@ export function FornecedoresTab({ fornecedores, insumos = [], restaurantId, pode
                     {!f.whatsapp && !f.nomeVendedor && !f.cnpj && f.email && <span className="inline-flex items-center gap-1 truncate"><Mail size={12} /> {f.email}</span>}
                   </div>
                 </div>
+                {!selMode && (
+                  <div className="hidden sm:flex items-center gap-1.5 shrink-0">
+                    {f.formaPedidoTipo === "grupo" ? (
+                      <>
+                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900/50"><Users size={11} /> Grupo</span>
+                        {f.whatsappGrupoNumeroId
+                          ? <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300"><Radio size={11} /> Monitorado</span>
+                          : <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300"><TriangleAlert size={11} /> Sem monitor.</span>}
+                      </>
+                    ) : f.formaPedidoTipo ? (
+                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300 border border-gray-200 dark:border-gray-700">
+                        {f.formaPedidoTipo === "email" ? <Mail size={11} /> : f.formaPedidoTipo === "app" ? <FileText size={11} /> : <Smartphone size={11} />} {CANAL_LABEL[f.formaPedidoTipo] || f.formaPedidoTipo}
+                      </span>
+                    ) : null}
+                    {f.prazoEntrega && <span className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400"><Clock size={11} /> {f.prazoEntrega}</span>}
+                  </div>
+                )}
                 {!selMode && <ChevronRight size={18} className="shrink-0 text-gray-300 dark:text-gray-600" />}
               </div>
             );

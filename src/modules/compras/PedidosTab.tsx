@@ -331,7 +331,18 @@ function PedidosKanban({ pedidos, fornById, podeConfig, insumos, onReceber, onMo
   }
 
   return (
-    <div className="flex gap-2 overflow-x-auto pb-2">
+    <div className="space-y-2">
+      <div className="flex items-center gap-x-4 gap-y-1 flex-wrap px-1 text-[11px] text-gray-500 dark:text-gray-400">
+        <span className="inline-flex items-center gap-1.5">
+          <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300"><Radio size={10} /> Auto</span>
+          IA acompanha a resposta no grupo
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300"><Hand size={10} /> Manual</span>
+          você atualiza
+        </span>
+      </div>
+      <div className="flex gap-2 overflow-x-auto pb-2">
       {KANBAN_COLS.map(c => {
         const Ic = c.icon;
         const lista = porColuna[c.key];
@@ -363,6 +374,7 @@ function PedidosKanban({ pedidos, fornById, podeConfig, insumos, onReceber, onMo
           </div>
         );
       })}
+      </div>
     </div>
   );
 }
@@ -384,7 +396,7 @@ function PedidoDetalheModal({ pedido, monitoravel, podeConfig, confBusy, onEnvia
       <div className="space-y-3">
         <div className="flex items-center gap-1.5 flex-wrap">
           <span className={`inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${STATUS_CLS[pedido.status]}`}><StatusIcon size={11} /> {PEDIDO_STATUS_LABEL[pedido.status]}</span>
-          <span className={`inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${monitoravel ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300" : "bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400"}`}>{monitoravel ? <><Radio size={10} /> Auto</> : <><Hand size={10} /> Manual</>}</span>
+          <span className={`inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${monitoravel ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300" : "bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300"}`}>{monitoravel ? <><Radio size={10} /> Auto</> : <><Hand size={10} /> Manual</>}</span>
           {mostraConf && <span className={`inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${CONF_CLS[estadoConf]}`}>{(() => { const I = CONF_LUCIDE[estadoConf]; return <I size={11} />; })()} {PEDIDO_CONFIRMACAO_LABEL[estadoConf]}</span>}
         </div>
 
@@ -530,8 +542,8 @@ function PedidoKanbanCard({ pedido, fornecedor, monitoravel, podeConfig, insumos
   return (
     <div className={`rounded-lg border border-gray-200 dark:border-gray-800 border-l-[3px] ${accent} bg-white dark:bg-gray-900 shadow-sm`}>
       <div className="flex items-center justify-between gap-1 px-2 pt-1.5">
-        <span className={`inline-flex items-center gap-1 text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded ${monitoravel ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300" : "bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400"}`}>
-          {monitoravel ? <><Radio size={9} /> Auto</> : <><Hand size={9} /> Manual</>}
+        <span className={`inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md ${monitoravel ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300" : "bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300"}`}>
+          {monitoravel ? <><Radio size={11} /> Auto</> : <><Hand size={11} /> Manual</>}
         </span>
         {podeConfig && acoes.length > 0 && (
           <div className="relative">
