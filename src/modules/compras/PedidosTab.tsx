@@ -278,14 +278,26 @@ export function PedidosTab({ pedidos, podeConfig, insumos = [], recebimentos = [
         )}
       </div>
       ) : (
-        <PedidosKanban
-          pedidos={kanbanPedidos}
-          fornById={fornById}
-          podeConfig={podeConfig}
-          insumos={insumos}
-          onReceber={(p) => setRecebendo(p)}
-          onMover={moverPara}
-        />
+        <div className="space-y-2">
+          {podeConfig && pendentesConf.length > 0 && (
+            <div className="flex justify-end">
+              <button type="button" onClick={() => void verificarTodos()} disabled={verificandoTodos}
+                className="inline-flex items-center gap-1.5 text-[11px] font-semibold rounded-full border border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300 px-2.5 py-1 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 disabled:opacity-60">
+                {verificandoTodos
+                  ? <><Loader2 size={12} className="animate-spin" /> Verificando {progConf.feito}/{progConf.total}…</>
+                  : <><RefreshCw size={12} /> Verificar todos ({pendentesConf.length})</>}
+              </button>
+            </div>
+          )}
+          <PedidosKanban
+            pedidos={kanbanPedidos}
+            fornById={fornById}
+            podeConfig={podeConfig}
+            insumos={insumos}
+            onReceber={(p) => setRecebendo(p)}
+            onMover={moverPara}
+          />
+        </div>
       )}
 
       {recebendo && (
