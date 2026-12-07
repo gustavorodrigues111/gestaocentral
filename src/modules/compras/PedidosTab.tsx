@@ -79,12 +79,13 @@ const ehPendenteVinculo = (p: Pedido) => ehRecebido(p) && !!p.recebimentoPendent
 const ehRecebidoCompleto = (p: Pedido) => ehRecebido(p) && !ehPendenteVinculo(p);
 
 // Em qual coluna o pedido está hoje. Cancelado e recebido-completo ficam fora do board.
-function colunaDe(p: Pedido, monit: boolean): ColKey | null {
+// Vale pra AUTO (a IA marca confirmacao.estado) e MANUAL (o usuário arrasta → grava
+// confirmacao.estado à mão). Sem confirmação = "aguardando" = coluna Enviado.
+function colunaDe(p: Pedido, _monit: boolean): ColKey | null {
   if (p.status === "rascunho" || p.status === "aprovado") return "a_enviar";
   if (ehRecebido(p)) return ehPendenteVinculo(p) ? "a_vincular" : null;
   if (p.status === "cancelado") return null;
   // enviado:
-  if (!monit) return "enviado";
   const e = p.confirmacao?.estado || "aguardando";
   return e === "confirmado" ? "confirmado" : (e === "excecao" || e === "diferenca") ? "ressalva" : "enviado";
 }
