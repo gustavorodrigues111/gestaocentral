@@ -42,7 +42,7 @@ export const AREAS_MODELO: AreaModelo[] = [
   {
     chave: "pessoas", nome: "Pessoas",
     subpastas: [
-      "Empregados", "Escalas", "Estágios", "Vagas", "Job Description",
+      "Empregados Ativos", "Empregados Demitidos", "Escalas", "Estágios", "Vagas", "Job Description",
       "Folha de Pagamento", "Gorjeta", "Freelas", "Relatório de Banco de Horas",
       "Relatórios Consolidados de RH", "Processos de RH", "Modelos de Documentos do DP",
       "Regulamento Interno", "Laudos de Segurança do Trabalho", "Uniformes e EPIs",

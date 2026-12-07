@@ -29,7 +29,8 @@ export const DESTINOS: Record<string, string[]> = {
   gorjetas:        ["Financeiro", "Valores de Gorjetas"],
   ddaMensal:       ["Financeiro", "Relatório de DDA Mensal"],
 
-  admissao:        ["Pessoas", "Empregados"],                  // + [nome do empregado]
+  admissao:        ["Pessoas", "Empregados Ativos"],           // + [nome do empregado]
+  admissaoDemitidos: ["Pessoas", "Empregados Demitidos"],      // ex-empregados (desligados)
   folhaPagamento:  ["Pessoas", "Folha de Pagamento"],
   laudosSeguranca: ["Pessoas", "Laudos de Segurança do Trabalho"],
   escalas:         ["Pessoas", "Escalas"],
