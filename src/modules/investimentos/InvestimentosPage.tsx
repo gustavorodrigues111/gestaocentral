@@ -9,6 +9,8 @@ import { auth } from "../../core/firebase/config";
 import { uploadFileToFolder } from "../../core/google/driveClient";
 import { pickDriveFolder } from "../../core/google/drivePicker";
 import { centralConfigured, centralEnsureFolder, centralUpload, parseDriveFolderId } from "../../core/google/driveCentral";
+import { useRestaurant } from "../../core/restaurant/RestaurantContext";
+import { ensureDestino } from "../arquivos/caminhos";
 import { fmtBR } from "../../core/utils/date";
 import { INVEST_FORMA_LABEL, investFormaLabel } from "../../core/types";
 import type { InvestProjeto, InvestCategoria, InvestLancamento, InvestParcela, InvestForma, InvestPagador, InvestConfig } from "../../core/types";
@@ -140,6 +142,7 @@ function Combo(props: {
 export function InvestimentosPage() {
   const { pessoa: me } = useAuth();
   const { rid } = useParams<{ rid: string }>();
+  const { activeRestaurant } = useRestaurant();
   const { can } = useCanAcao(rid || "");
   const master = !!me?.isMaster;
   const podeLancar = master || can("investimentos", "lancar");
@@ -701,7 +704,7 @@ export function InvestimentosPage() {
         </>
       )}
 
-      {projModal && <ProjetoModal mode={projModal.mode} proj={projModal.proj} rid={rid} me={me} central={central} driveRootId={cfg?.driveRootId} driveRootNome={cfg?.driveRootNome} onSaveRoot={salvarRoot} onClose={() => setProjModal(null)} onSay={say} onSaved={(id) => setProjId(id)}
+      {projModal && <ProjetoModal mode={projModal.mode} proj={projModal.proj} rid={rid} me={me} central={central} driveRootId={cfg?.driveRootId} driveRootNome={cfg?.driveRootNome} empresaRoot={activeRestaurant?.driveRootFolderId} empresaNome={activeRestaurant?.nome} onSaveRoot={salvarRoot} onClose={() => setProjModal(null)} onSay={say} onSaved={(id) => setProjId(id)}
         categorias={categorias} formas={formas} podeGerirProjetos={podeGerirProjetos} podeGerirCategorias={podeGerirCategorias} onConfirmarCat={confirmarCategoria} />}
       {lancModal && proj && <LancamentoModal registro={lancModal === "new" ? null : lancModal} proj={proj} rid={rid!} me={me} categorias={categorias} formas={formas} pagadores={pagadores} lancamentos={lancamentos} onClose={() => setLancModal(null)} onSay={say} />}
 
@@ -744,10 +747,11 @@ function SociosEditor({ proj, nomesAuto, onSave }: { proj: InvestProjeto | null;
 function ProjetoModal(props: {
   mode: "new" | "edit"; proj?: InvestProjeto; rid: string; me: ReturnType<typeof useAuth>["pessoa"];
   central: boolean | null; driveRootId?: string; driveRootNome?: string; onSaveRoot: (id: string, nome?: string) => Promise<void>;
+  empresaRoot?: string; empresaNome?: string;   // raiz/ nome da empresa (fonte única Arquivos)
   onClose: () => void; onSay: (m: string) => void; onSaved: (id: string) => void;
   categorias: InvestCategoria[]; formas: InvestForma[]; podeGerirProjetos: boolean; podeGerirCategorias: boolean; onConfirmarCat: (c: InvestCategoria) => void;
 }) {
-  const { mode, proj, rid, me, central, driveRootId, onSaveRoot, onClose, onSay, onSaved, categorias, formas, podeGerirProjetos, podeGerirCategorias, onConfirmarCat } = props;
+  const { mode, proj, rid, me, central, driveRootId, empresaRoot, empresaNome, onSaveRoot, onClose, onSay, onSaved, categorias, formas, podeGerirProjetos, podeGerirCategorias, onConfirmarCat } = props;
   const [nome, setNome] = useState(proj?.nome || "");
   const [descricao, setDescricao] = useState(proj?.descricao || "");
   const [pastaId, setPastaId] = useState(proj?.pastaDriveId || "");     // fluxo navegador (legado)
@@ -756,7 +760,8 @@ function ProjetoModal(props: {
   const [editRoot, setEditRoot] = useState(false);
   const [erro, setErro] = useState("");
   const [salvando, setSalvando] = useState(false);
-  const precisaRoot = central === true && (!driveRootId || editRoot);
+  // Com a raiz da empresa (fonte única Arquivos) não precisa colar raiz própria.
+  const precisaRoot = central === true && !empresaRoot && (!driveRootId || editRoot);
   // Categorias & formas (gerenciadas aqui dentro da engrenagem).
   const [novaCat, setNovaCat] = useState("");
   const [novaForma, setNovaForma] = useState("");
@@ -788,15 +793,20 @@ function ProjetoModal(props: {
       let dId = proj?.pastaDriveId, dNome = proj?.pastaDriveNome, dCentral = proj?.pastaDriveCentral;
 
       if (central === true) {
-        // Descobre/garante a pasta-raiz da conta central.
-        let rootId = driveRootId;
-        if (!rootId || editRoot) {
-          const parsed = parseDriveFolderId(rootInput);
-          if (!parsed) { setErro("Cole o link ou o ID da pasta-raiz no Drive central."); setSalvando(false); return; }
-          await onSaveRoot(parsed); rootId = parsed;
+        let subId: string;
+        if (empresaRoot) {
+          // Fonte única (Arquivos): {raiz empresa}/Administrativo | X/Comprovantes de Investimento/<projeto>.
+          subId = await ensureDestino(empresaRoot, empresaNome || "", "investimentos", [nome.trim()]);
+        } else {
+          // Legado: raiz própria colada na config do módulo.
+          let rootId = driveRootId;
+          if (!rootId || editRoot) {
+            const parsed = parseDriveFolderId(rootInput);
+            if (!parsed) { setErro("Cole o link ou o ID da pasta-raiz no Drive central."); setSalvando(false); return; }
+            await onSaveRoot(parsed); rootId = parsed;
+          }
+          subId = await centralEnsureFolder(rootId, nome.trim());
         }
-        // Cria/reaproveita a subpasta deste projeto dentro do root.
-        const subId = await centralEnsureFolder(rootId, nome.trim());
         dId = subId; dNome = nome.trim(); dCentral = true;
       } else {
         // Fluxo navegador (central não configurada).
