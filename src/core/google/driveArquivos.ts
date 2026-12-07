@@ -56,6 +56,10 @@ export async function arqList(folderId: string): Promise<DriveNode[]> {
 export async function arqNode(fileId: string): Promise<DriveNode> {
   return (await post<{ node: DriveNode }>("node", { fileId })).node;
 }
+export type DriveHit = DriveNode & { path: string };
+export async function arqSearch(rootId: string, term: string): Promise<DriveHit[]> {
+  return (await post<{ results: DriveHit[] }>("search", { folderId: rootId, term })).results || [];
+}
 export async function arqEnsureFolder(parentId: string, name: string): Promise<string> {
   return (await post<{ folderId: string }>("ensureFolder", { parentId, name })).folderId;
 }

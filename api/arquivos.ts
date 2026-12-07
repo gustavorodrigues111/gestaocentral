@@ -20,7 +20,7 @@ import { requireUser, AuthError } from "./_auth.js";
 import {
   isCentralConfigured, getCentralAccessToken,
   listRich, getNode, ensureSubfolder, renameItem, moveFolder, setTrashed,
-  uploadMultipart, getAbout,
+  uploadMultipart, getAbout, searchInTree,
 } from "./_googleDrive.js";
 
 type VercelReq = { method?: string; headers?: Record<string, string | string[] | undefined>; body?: unknown };
@@ -37,7 +37,7 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
 
   const b = (req.body || {}) as {
     action?: string; folderId?: string; parentId?: string; name?: string; newName?: string;
-    fileId?: string; newParentId?: string; mimeType?: string; data?: string;
+    fileId?: string; newParentId?: string; mimeType?: string; data?: string; term?: string;
   };
   const action = String(b.action || "");
 
@@ -60,6 +60,14 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
       if (!b.fileId) { res.status(400).json({ error: "Falta fileId." }); return; }
       const node = await getNode(String(b.fileId), token);
       res.status(200).json({ node });
+      return;
+    }
+    if (action === "search") {
+      const term = String(b.term || "").trim();
+      if (!b.folderId) { res.status(400).json({ error: "Falta folderId (raiz da empresa)." }); return; }
+      if (term.length < 2) { res.status(200).json({ results: [] }); return; }
+      const results = await searchInTree(String(b.folderId), term, token);
+      res.status(200).json({ results });
       return;
     }
     if (action === "ensureFolder") {

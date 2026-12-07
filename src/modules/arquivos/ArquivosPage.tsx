@@ -14,8 +14,8 @@ import { PageContainer } from "../../core/ui/PageContainer";
 import { centralUpload, parseDriveFolderId } from "../../core/google/driveCentral";
 import {
   arquivosConfigured, arqList, arqEnsureFolder, arqRename, arqTrash, arqUntrash,
-  arqMove, arqNode,
-  type DriveNode,
+  arqMove, arqNode, arqSearch,
+  type DriveNode, type DriveHit,
 } from "../../core/google/driveArquivos";
 import {
   AREAS_MODELO, areaDaPasta, nomeAreaEmpresa, normNome, baseAreaNorm,
@@ -259,6 +259,61 @@ export function ArquivosPage() {
     } finally { setEnviando(false); }
   };
 
+  // ── Ações na PASTA ATUAL (pedido da equipe: subir/criar onde eu estou navegando) ─
+  // Resolve a limitação de só escolher 1 subpasta: navega até a pasta exata (ex.:
+  // Folha de Pagamento › 2026 › 11 – Novembro › Pagamento) e sobe/cria ali direto.
+  const aquiRef = useRef<HTMLInputElement>(null);
+  const [aquiBusy, setAquiBusy] = useState(false);
+  const caminhoAtual = [empresaNome, ...pilha.map((p) => p.name)].join(" › ");
+
+  const enviarNaPastaAtual = async (f: File | null) => {
+    if (!f || !pastaAtual) return;
+    setAquiBusy(true); setMsg("");
+    try {
+      // Destino escolhido na mão → mantém o nome do arquivo como está (sem padronizar).
+      const r = await centralUpload(pastaAtual, f);
+      await registrar({ restaurantId: rid, acao: "upload", itemId: r.id, itemNome: r.name, para: caminhoAtual, porUid: pessoa?.id || "?", porNome: pessoa?.nome || "?" });
+      setMsg(`✓ "${r.name}" salvo em ${caminhoAtual}.`);
+      carregar(pastaAtual, pilha.length === 0); analisar();
+    } catch (e) { setMsg(e instanceof Error ? e.message : "Falha ao enviar."); }
+    finally { setAquiBusy(false); if (aquiRef.current) aquiRef.current.value = ""; }
+  };
+
+  const criarPastaAqui = async () => {
+    if (!pastaAtual) return;
+    const ondeNome = pilha.length ? pilha[pilha.length - 1].name : empresaNome;
+    const nome = prompt(`Nova pasta dentro de "${ondeNome}":`)?.trim();
+    if (!nome) return;
+    setAquiBusy(true); setMsg("");
+    try {
+      await arqEnsureFolder(pastaAtual, nome);
+      await registrar({ restaurantId: rid, acao: "criarPasta", itemNome: nome, para: caminhoAtual, porUid: pessoa?.id || "?", porNome: pessoa?.nome || "?" });
+      setMsg(`✓ Pasta "${nome}" criada em ${caminhoAtual}.`);
+      carregar(pastaAtual, pilha.length === 0); analisar();
+    } catch (e) { setMsg(e instanceof Error ? e.message : "Falha ao criar pasta."); }
+    finally { setAquiBusy(false); }
+  };
+
+  // ── Busca de documentos (escopada à árvore da empresa) ───────────────────────
+  const [busca, setBusca] = useState("");
+  const [hits, setHits] = useState<DriveHit[] | null>(null);
+  const [buscando, setBuscando] = useState(false);
+  const buscaTk = useRef(0);
+  useEffect(() => {
+    const term = busca.trim();
+    if (term.length < 2 || !rootId) { setHits(null); setBuscando(false); return; }
+    const tk = ++buscaTk.current;
+    setBuscando(true);
+    const h = setTimeout(async () => {
+      try {
+        const r = await arqSearch(rootId, term);
+        if (tk === buscaTk.current) setHits(r.filter((x) => podeVerPasta((x.path.split(" › ")[0]) || x.name)));
+      } catch { if (tk === buscaTk.current) setHits([]); }
+      finally { if (tk === buscaTk.current) setBuscando(false); }
+    }, 450);
+    return () => clearTimeout(h);
+  }, [busca, rootId, podeVerPasta]);
+
   // ── Sem conta central / sem vínculo ──────────────────────────────────────────
   if (central === false) {
     return <PageContainer><Aviso icon={<Link2 />} titulo="Conta central do Drive não configurada"
@@ -296,6 +351,18 @@ export function ArquivosPage() {
           texto="Vincule a pasta do Drive desta empresa em Config › Vínculos & conexão pra navegar e organizar os arquivos aqui." />
       ) : tab === "mapa" ? (
         <div className="space-y-4">
+          {/* Busca de documentos (em toda a árvore da empresa) */}
+          <div className="relative">
+            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+            <input
+              value={busca}
+              onChange={(e) => setBusca(e.target.value)}
+              placeholder="Buscar documento ou pasta nesta empresa…"
+              className="w-full pl-9 pr-9 py-2 rounded-lg border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 text-sm focus:outline-none focus:border-gray-400 dark:focus:border-gray-600"
+            />
+            {busca && <button onClick={() => setBusca("")} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"><X size={15} /></button>}
+          </div>
+
           {/* Barra de salvar com IA */}
           {podeEditar && (
             <div className={`${CARD} p-3`}>
@@ -337,6 +404,52 @@ export function ArquivosPage() {
                 </div>
               )}
               {msg && <p className={`mt-2 text-sm ${msg.startsWith("✓") ? "text-emerald-600" : "text-rose-600"}`}>{msg}</p>}
+            </div>
+          )}
+
+          {hits !== null ? (
+            /* RESULTADOS DA BUSCA (no lugar do mapa) */
+            <div className="space-y-2">
+              {buscando ? (
+                <div className={`${CARD} p-6 text-center text-gray-400 text-sm`}><Loader2 className="inline animate-spin" size={16} /> Buscando…</div>
+              ) : hits.length === 0 ? (
+                <div className={`${CARD} p-6 text-center text-gray-400 text-sm`}>Nada encontrado pra "{busca.trim()}".</div>
+              ) : (
+                <>
+                  <div className="text-xs text-gray-500">{hits.length} resultado(s) pra "<b>{busca.trim()}</b>"</div>
+                  <div className={CARD}>
+                    <ul className="divide-y divide-gray-100 dark:divide-gray-800">
+                      {hits.map((h) => (
+                        <li key={h.id} className="flex items-center gap-3 px-3 py-2 hover:bg-gray-50 dark:hover:bg-gray-800/50">
+                          {h.isFolder ? (
+                            <button className="flex items-center gap-3 flex-1 text-left min-w-0" onClick={() => { setBusca(""); setPilha([{ id: h.id, name: h.name }]); }}>
+                              <Folder size={18} className="shrink-0" style={{ color: accent }} />
+                              <span className="min-w-0"><span className="font-medium truncate block">{h.name}</span><span className="text-[11px] text-gray-400 truncate block">{empresaNome}{h.path ? " › " + h.path : ""}</span></span>
+                            </button>
+                          ) : (
+                            <a className="flex items-center gap-3 flex-1 text-left min-w-0" href={h.webViewLink} target="_blank" rel="noreferrer">
+                              <FileText size={18} className="text-gray-400 shrink-0" />
+                              <span className="min-w-0"><span className="truncate block">{h.name}</span><span className="text-[11px] text-gray-400 truncate block">{empresaNome}{h.path ? " › " + h.path : ""}</span></span>
+                              <ExternalLink size={13} className="text-gray-300 shrink-0" />
+                            </a>
+                          )}
+                          {ehExterno(h.ownerEmail) && <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300 shrink-0">externo</span>}
+                          <span className="text-xs text-gray-400 shrink-0 hidden sm:inline">{fmtBytes(h.size)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </>
+              )}
+            </div>
+          ) : (<>
+          {/* Nesta pasta: enviar/criar onde estou (pedido da equipe) */}
+          {podeEditar && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs text-gray-500">Nesta pasta (<b>{pilha.length ? pilha[pilha.length - 1].name : empresaNome}</b>):</span>
+              <input ref={aquiRef} type="file" className="hidden" onChange={(e) => enviarNaPastaAtual(e.target.files?.[0] || null)} />
+              <button className={BTN_SEC} disabled={aquiBusy} onClick={() => aquiRef.current?.click()}>{aquiBusy ? <Loader2 size={15} className="animate-spin" /> : <Upload size={15} />}Enviar arquivo aqui</button>
+              <button className={BTN_SEC} disabled={aquiBusy} onClick={criarPastaAqui}><FolderPlus size={15} />Nova pasta</button>
             </div>
           )}
 
@@ -432,6 +545,7 @@ export function ArquivosPage() {
               </ul>
             </div>
           )}
+          </>)}
         </div>
       ) : (
         <ConfigTab rid={rid} empresa={empresa} empresaNome={empresaNome}

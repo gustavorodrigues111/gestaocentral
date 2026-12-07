@@ -240,6 +240,56 @@ export async function listRich(folderId: string, token: string): Promise<DriveNo
   return out;
 }
 
+// Busca por nome (arquivos + pastas) ESCOPADA à árvore de uma empresa (rootId).
+// O Drive não filtra subárvore nativamente: faz `name contains` amplo (tudo que a
+// conta central vê) e, pra cada acerto, sobe a cadeia de pais até achar rootId —
+// descarta o que não é dessa empresa (privacidade entre empresas) e monta o caminho.
+export async function searchInTree(
+  rootId: string, term: string, token: string, max = 40,
+): Promise<Array<DriveNode & { path: string }>> {
+  const safe = term.replace(/[\\']/g, "\\$&");
+  const fields = "nextPageToken,files(id,name,mimeType,size,modifiedTime,createdTime,webViewLink,md5Checksum,iconLink,owners(emailAddress,displayName),parents)";
+  const q = encodeURIComponent(`name contains '${safe}' and trashed = false`);
+  const hits: Array<RawFile & { parents?: string[] }> = [];
+  let pageToken: string | undefined;
+  do {
+    const url = `${DRIVE_API}/files?q=${q}&fields=${encodeURIComponent(fields)}&orderBy=folder,name&pageSize=100&includeItemsFromAllDrives=true&${ALL_DRIVES}`
+      + (pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : "");
+    const res = await driveFetch(url, { method: "GET" }, token);
+    const data = (await res.json()) as { files?: Array<RawFile & { parents?: string[] }>; nextPageToken?: string };
+    (data.files || []).forEach((f) => hits.push(f));
+    pageToken = data.nextPageToken;
+  } while (pageToken && hits.length < 500);
+
+  // Cache de pai → {name, parents} (muitos acertos compartilham a mesma área/subpasta).
+  const cache = new Map<string, { name: string; parents?: string[] }>();
+  async function meta(id: string): Promise<{ name: string; parents?: string[] }> {
+    const c = cache.get(id); if (c) return c;
+    const r = await driveFetch(`${DRIVE_API}/files/${encodeURIComponent(id)}?fields=id,name,parents&${ALL_DRIVES}`, { method: "GET" }, token);
+    const j = (await r.json()) as { name?: string; parents?: string[] };
+    const m = { name: j.name || "?", parents: j.parents };
+    cache.set(id, m);
+    return m;
+  }
+
+  const out: Array<DriveNode & { path: string }> = [];
+  for (const f of hits) {
+    if (out.length >= max) break;
+    const chain: string[] = [];
+    let cur: string | undefined = (f.parents || [])[0];
+    let achou = false, guard = 0;
+    while (cur && guard++ < 25) {
+      if (cur === rootId) { achou = true; break; }
+      const m = await meta(cur);
+      chain.unshift(m.name);
+      cur = (m.parents || [])[0];
+    }
+    if (!achou) continue;                                   // não é dessa empresa
+    out.push({ ...toNode(f), path: chain.join(" › ") });
+  }
+  return out;
+}
+
 // Metadados de um item só (pra conferir pasta/dono antes de agir).
 export async function getNode(fileId: string, token: string): Promise<DriveNode> {
   const fields = "id,name,mimeType,size,modifiedTime,createdTime,webViewLink,md5Checksum,iconLink,owners(emailAddress,displayName)";
