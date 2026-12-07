@@ -3080,7 +3080,7 @@ export type CompraPadrao = {
 // pedido edita). cancelada = abortada (guardada pra retomar). A sessão ao vivo tem
 // id determinístico {rid}_{data}_{turno}; ao finalizar/abortar vira um registro de
 // histórico (id automático) e a viva é apagada.
-export type ContagemSessaoStatus = "em_andamento" | "realizada" | "editada" | "pedido" | "cancelada";
+export type ContagemSessaoStatus = "em_andamento" | "realizada" | "editada" | "pedido" | "cancelada" | "descartada";
 export type ContagemSessao = {
   id: string;
   restaurantId: string;
@@ -3101,6 +3101,8 @@ export type ContagemSessao = {
   editadaPorNome?: string;
   canceladaEm?: string;
   canceladaPorNome?: string;
+  descartadaEm?: string;            // descartada no Histórico (contagem incompleta/duplicada)
+  descartadaPorNome?: string;
   pedidoId?: string;                // pedido gerado a partir dela (trava a edição)
   totalItens?: number;              // snapshot do nº de itens (histórico)
 };

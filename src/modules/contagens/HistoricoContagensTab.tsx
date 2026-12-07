@@ -3,7 +3,7 @@
 // canetinha pra editar (só com permissão e se não travada por pedido). Cancelada
 // → retomar. Editar re-materializa as contagens daquela sessão.
 import { useMemo, useState } from "react";
-import { Radio, CheckCircle2, PencilLine, ShoppingCart, Ban, Pencil, RotateCcw, Lock } from "lucide-react";
+import { Radio, CheckCircle2, PencilLine, ShoppingCart, Ban, Pencil, RotateCcw, Lock, Trash2, ChevronRight } from "lucide-react";
 import { addDoc, collection, deleteDoc, doc, getDocs, query, setDoc, updateDoc, where } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
 import { useAuth } from "../../core/auth/AuthContext";
@@ -19,6 +19,7 @@ const STATUS_INFO: Record<ContagemSessaoStatus, { label: string; cls: string; Ic
   editada:      { label: "Editada", cls: "bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300", Icon: PencilLine },
   pedido:       { label: "Pedido feito", cls: "bg-violet-100 text-violet-700 dark:bg-violet-900/40 dark:text-violet-300", Icon: ShoppingCart },
   cancelada:    { label: "Cancelada", cls: "bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400", Icon: Ban },
+  descartada:   { label: "Descartada", cls: "bg-rose-100 text-rose-600 dark:bg-rose-900/40 dark:text-rose-300", Icon: Trash2 },
 };
 const statusDe = (s: ContagemSessao): ContagemSessaoStatus => s.status || "em_andamento";
 const und = (i?: Insumo) => i ? (i.unidade === "outro" ? (i.unidadeOutroLabel || "un") : (UNIDADES_ABREV[i.unidade] || i.unidade)) : "";
@@ -29,9 +30,14 @@ export function HistoricoContagensTab({ sessoes, insumos, rid, podeEditar, onCon
   sessoes: ContagemSessao[]; insumos: Insumo[]; rid: string; podeEditar: boolean; onContinuar: () => void;
 }) {
   const [aberta, setAberta] = useState<ContagemSessao | null>(null);
+  const [verDescartadas, setVerDescartadas] = useState(false);
   const vivas = useMemo(() => sessoes.filter(s => statusDe(s) === "em_andamento"), [sessoes]);
-  const historico = useMemo(() => sessoes.filter(s => statusDe(s) !== "em_andamento")
+  const historicoTodo = useMemo(() => sessoes.filter(s => statusDe(s) !== "em_andamento")
     .sort((a, b) => (b.atualizadoEm || b.finalizadaEm || "").localeCompare(a.atualizadoEm || a.finalizadaEm || "")), [sessoes]);
+  // Descartadas ficam fora da lista principal (viram pedido não, poluem não): tão
+  // num grupo recolhível embaixo, com o total somado na badge — dá pra Retomar.
+  const historico = useMemo(() => historicoTodo.filter(s => statusDe(s) !== "descartada"), [historicoTodo]);
+  const descartadas = useMemo(() => historicoTodo.filter(s => statusDe(s) === "descartada"), [historicoTodo]);
 
   return (
     <div className="space-y-3">
@@ -52,7 +58,7 @@ export function HistoricoContagensTab({ sessoes, insumos, rid, podeEditar, onCon
         </div>
       )}
 
-      {historico.length === 0 ? (
+      {historicoTodo.length === 0 ? (
         <div className="text-sm text-gray-400 py-10 text-center">Nenhuma contagem finalizada ainda.</div>
       ) : (
         <div className="space-y-1.5">
@@ -65,12 +71,42 @@ export function HistoricoContagensTab({ sessoes, insumos, rid, podeEditar, onCon
                   {s.nome ? <strong className="text-gray-900 dark:text-gray-100">{s.nome}</strong> : <strong className="text-gray-900 dark:text-gray-100">{fmtDia(s.data)}</strong>}
                   {s.nome && <span className="ml-1.5 text-[11px] text-gray-500">{fmtDia(s.data)}</span>}
                   <span className={`ml-2 inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded ${info.cls}`}><info.Icon size={10} /> {info.label}</span>
-                  <div className="text-[11px] text-gray-500 mt-0.5">{s.totalItens ?? Object.keys(s.valores || {}).length} itens · {s.finalizadaPorNome || s.canceladaPorNome || s.iniciadoPorNome} · {fmtHora(s.atualizadoEm || s.finalizadaEm)}</div>
+                  <div className="text-[11px] text-gray-500 mt-0.5">{s.totalItens ?? Object.keys(s.valores || {}).length} itens · {s.finalizadaPorNome || s.descartadaPorNome || s.canceladaPorNome || s.iniciadoPorNome} · {fmtHora(s.atualizadoEm || s.finalizadaEm)}</div>
                 </div>
                 <span className="shrink-0 text-gray-300">›</span>
               </button>
             );
           })}
+        </div>
+      )}
+
+      {descartadas.length > 0 && (
+        <div className="pt-1">
+          <button type="button" onClick={() => setVerDescartadas(v => !v)}
+            className="w-full flex items-center justify-between gap-2 rounded-xl border border-dashed border-rose-200 dark:border-rose-900/50 bg-rose-50/40 dark:bg-rose-900/10 px-3 py-2 text-sm hover:bg-rose-50 dark:hover:bg-rose-900/20">
+            <span className="inline-flex items-center gap-2 text-rose-600 dark:text-rose-300">
+              <Trash2 size={14} />
+              <span className="font-semibold">Descartadas</span>
+              <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-rose-100 dark:bg-rose-900/40 text-rose-700 dark:text-rose-200 text-[11px] font-bold tabular-nums">{descartadas.length}</span>
+            </span>
+            <ChevronRight size={16} className={`text-rose-400 transition-transform ${verDescartadas ? "rotate-90" : ""}`} />
+          </button>
+          {verDescartadas && (
+            <div className="space-y-1.5 mt-1.5">
+              {descartadas.map(s => (
+                <button key={s.id} type="button" onClick={() => setAberta(s)}
+                  className="w-full text-left rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 px-3 py-2.5 hover:border-rose-300 flex items-center justify-between gap-3 opacity-80">
+                  <div className="min-w-0 text-sm">
+                    {s.nome ? <strong className="text-gray-900 dark:text-gray-100">{s.nome}</strong> : <strong className="text-gray-900 dark:text-gray-100">{fmtDia(s.data)}</strong>}
+                    {s.nome && <span className="ml-1.5 text-[11px] text-gray-500">{fmtDia(s.data)}</span>}
+                    <span className="ml-2 inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-rose-100 text-rose-600 dark:bg-rose-900/40 dark:text-rose-300"><Trash2 size={10} /> Descartada</span>
+                    <div className="text-[11px] text-gray-500 mt-0.5">{s.totalItens ?? Object.keys(s.valores || {}).length} itens · {s.descartadaPorNome || s.iniciadoPorNome} · {fmtHora(s.atualizadoEm || s.descartadaEm)}</div>
+                  </div>
+                  <span className="shrink-0 text-gray-300">›</span>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -150,7 +186,7 @@ function DetalheModal({ sessao, insumos, rid, podeEditar, onContinuar, onClose }
 
   async function retomar() {
     if (!me) return;
-    if (!confirm("Retomar esta contagem cancelada? Ela volta a ficar em andamento (ao vivo) nesta data/turno.")) return;
+    if (!confirm("Retomar esta contagem? Ela volta a ficar em andamento (ao vivo) nesta data/turno.")) return;
     setSalvando(true); setErr("");
     try {
       const now = new Date().toISOString();
@@ -193,18 +229,18 @@ function DetalheModal({ sessao, insumos, rid, podeEditar, onContinuar, onClose }
   }
 
   // Descartar uma contagem finalizada (ex.: incompleta/duplicada de Wi-Fi ruim):
-  // vira "cancelada" (reversível via Retomar) e apaga as linhas em `contagens` dela
+  // vira "descartada" (reversível via Retomar) e apaga as linhas em `contagens` dela
   // pra sair da escolha do Novo pedido e não poluir estoque/sugestões.
   async function descartar() {
     if (!me || travada) return;
-    if (!confirm("Descartar esta contagem?\n\nEla sai da lista do Novo pedido e vira \"Cancelada\" (dá pra Retomar depois se precisar). Use pra limpar contagens incompletas ou duplicadas.")) return;
+    if (!confirm("Descartar esta contagem?\n\nEla sai da lista do Novo pedido e vai pro grupo \"Descartadas\" (dá pra Retomar depois se precisar). Use pra limpar contagens incompletas ou duplicadas.")) return;
     setSalvando(true); setErr("");
     try {
       const now = new Date().toISOString();
       const snap = await getDocs(query(collection(db, "contagens"), where("sessaoId", "==", sessao.id)));
       for (const d of snap.docs) await deleteDoc(d.ref);
       await updateDoc(doc(db, "contagemSessoes", sessao.id), sanitizeForFirestore({
-        status: "cancelada", canceladaEm: now, canceladaPorNome: me.nome, atualizadoEm: now, atualizadoPorNome: me.nome,
+        status: "descartada", descartadaEm: now, descartadaPorNome: me.nome, atualizadoEm: now, atualizadoPorNome: me.nome,
       }));
       onClose();
     } catch (e) { setErr(e instanceof Error ? e.message : "Erro ao descartar"); }
@@ -216,11 +252,11 @@ function DetalheModal({ sessao, insumos, rid, podeEditar, onContinuar, onClose }
   const podeDescartar = podeEditar && !travada && (st === "realizada" || st === "editada");
   return (
     <Modal title={<span className="inline-flex items-center gap-2">Contagem · {fmtDia(sessao.data)}{sessao.turno ? ` · ${sessao.turno}` : ""}</span>} onClose={onClose} maxWidth="max-w-lg"
-      headerAction={podeEditar && !travada && st !== "cancelada" && !editando ? <button type="button" onClick={() => setEditando(true)} title="Editar contagem" className="text-gray-400 hover:text-indigo-600 dark:hover:text-indigo-400 p-1"><Pencil size={16} /></button> : undefined}>
+      headerAction={podeEditar && !travada && st !== "cancelada" && st !== "descartada" && !editando ? <button type="button" onClick={() => setEditando(true)} title="Editar contagem" className="text-gray-400 hover:text-indigo-600 dark:hover:text-indigo-400 p-1"><Pencil size={16} /></button> : undefined}>
       <div className="space-y-3">
         <div className="flex items-center gap-2 text-[12px] text-gray-500">
           <span className={`inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded ${info.cls}`}><info.Icon size={10} /> {info.label}</span>
-          <span>{sessao.finalizadaPorNome || sessao.canceladaPorNome || sessao.iniciadoPorNome} · {fmtHora(sessao.atualizadoEm || sessao.finalizadaEm)}</span>
+          <span>{sessao.finalizadaPorNome || sessao.descartadaPorNome || sessao.canceladaPorNome || sessao.iniciadoPorNome} · {fmtHora(sessao.atualizadoEm || sessao.finalizadaEm)}</span>
         </div>
 
         {travada && <div className="text-[12px] inline-flex items-center gap-1.5 text-violet-700 dark:text-violet-300 bg-violet-50 dark:bg-violet-900/15 border border-violet-200 dark:border-violet-800 rounded-lg px-2.5 py-1.5"><Lock size={13} /> Um pedido foi gerado a partir desta contagem — ela ficou travada. Edite o pedido no módulo Compras.</div>}
@@ -257,7 +293,7 @@ function DetalheModal({ sessao, insumos, rid, podeEditar, onContinuar, onClose }
         {err && <div className="text-sm text-rose-600">{err}</div>}
 
         <div className="flex justify-end gap-2 pt-2 border-t border-gray-200 dark:border-gray-800">
-          {st === "cancelada" && <Button variant="secondary" onClick={() => void retomar()} disabled={salvando}><span className="inline-flex items-center gap-1.5"><RotateCcw size={14} /> Retomar</span></Button>}
+          {(st === "cancelada" || st === "descartada") && <Button variant="secondary" onClick={() => void retomar()} disabled={salvando}><span className="inline-flex items-center gap-1.5"><RotateCcw size={14} /> Retomar</span></Button>}
           {!editando && podeDescartar && <Button variant="secondary" onClick={() => void descartar()} disabled={salvando}><span className="inline-flex items-center gap-1.5 text-rose-600 dark:text-rose-400"><Ban size={14} /> Descartar</span></Button>}
           {!editando && podeReabrir && <Button variant="secondary" onClick={() => void reabrir()} disabled={salvando}><span className="inline-flex items-center gap-1.5"><RotateCcw size={14} /> Reabrir p/ incluir itens</span></Button>}
           {editando ? (
