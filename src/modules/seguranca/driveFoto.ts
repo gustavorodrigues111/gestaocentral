@@ -3,12 +3,10 @@
 // A pasta-raiz é única por restaurante (configurada em Configurações). Exibição
 // in-app: baixamos os bytes (base64) e mostramos como data URL, sem sair do app.
 import { findOrCreateSubfolder, uploadFileToFolder, downloadDriveFileBase64 } from "../../core/google/driveClient";
-import { ensureModuloFolder } from "../../core/google/driveModulo";
+import { ensureDestino } from "../arquivos/caminhos";
 import { ref as storageRef, uploadBytes, getDownloadURL, deleteObject } from "firebase/storage";
 import { storage } from "../../core/firebase/config";
 import type { SegurancaFoto } from "../../core/types";
-
-const MODULO = "Segurança Sanitária";
 
 // ── Firebase Storage (padrão novo — sem login/pop-up do Drive) ──────────────
 // Path: seguranca/{rid}/{pasta}/{timestamp}_{arquivo}. Usa a sessão Firebase já
@@ -32,7 +30,7 @@ export async function removerFotoSegurancaStorage(foto: SegurancaFoto): Promise<
 // pastaLabel = nome da pasta da avaliação (ex.: "20-07-2026 08h25"). Estável por
 // avaliação (derivada do iniciadoEm), então findOrCreateSubfolder reaproveita.
 export async function subirFotoSeguranca(rootFolderId: string, pastaLabel: string, file: File): Promise<SegurancaFoto> {
-  const moduloId = await ensureModuloFolder(rootFolderId, MODULO);
+  const moduloId = await ensureDestino(rootFolderId, "", "segurancaSanitaria");
   const formId = await findOrCreateSubfolder(moduloId, pastaLabel || "sem-data");
   const f = await uploadFileToFolder(formId, file);
   return { driveId: f.id, nome: f.name, ...(f.webViewLink ? { webViewLink: f.webViewLink } : {}) };
