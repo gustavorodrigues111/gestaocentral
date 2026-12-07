@@ -37,6 +37,28 @@ const fmtBytes = (n?: number) => {
 const fmtData = (iso?: string) => iso ? new Date(iso).toLocaleDateString("pt-BR") : "";
 const ehExterno = (email?: string) => !!email && !email.toLowerCase().endsWith(DOMINIO_INTERNO);
 
+// Accent por empresa (mesmas cores do mockup). Fallback = teal.
+const ACCENTS: { re: RegExp; cor: string }[] = [
+  { re: /paraty/, cor: "#1E6091" },
+  { re: /peixaria/, cor: "#0e7490" },
+  { re: /sororoca/, cor: "#0f766e" },
+  { re: /lobo[zs]/, cor: "#B45309" },
+  { re: /quibebe/, cor: "#3b5ba5" },
+  { re: /s[aã]o paulo|\bsp\b/, cor: "#4d7c0f" },
+  { re: /puba|bel[eé]m/, cor: "#15803d" },
+];
+function accentDaEmpresa(nome: string): string {
+  const n = (nome || "").toLowerCase();
+  for (const a of ACCENTS) if (a.re.test(n)) return a.cor;
+  return "#0f766e";
+}
+// hex (#rrggbb) → rgba com alpha, pra tints do accent.
+function hexA(hex: string, alpha: number): string {
+  const h = hex.replace("#", "");
+  const r = parseInt(h.slice(0, 2), 16), g = parseInt(h.slice(2, 4), 16), b = parseInt(h.slice(4, 6), 16);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
 const BTN = "inline-flex items-center gap-1.5 h-9 px-3 rounded-lg text-sm font-semibold transition-colors disabled:opacity-50";
 const BTN_PRI = `${BTN} bg-violet-600 text-white hover:bg-violet-700`;
 const BTN_SEC = `${BTN} border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800`;
@@ -63,6 +85,8 @@ export function ArquivosPage() {
   const empresa = activeRestaurant;
   const rootId = empresa?.driveRootFolderId || "";
   const empresaNome = empresa?.nome || "";
+  const accent = accentDaEmpresa(empresaNome);
+  const accentWeak = hexA(accent, 0.12);
 
   const [central, setCentral] = useState<boolean | null>(null);
   const [tab, setTab] = useState<"mapa" | "config">("mapa");
@@ -73,21 +97,32 @@ export function ArquivosPage() {
   // ── Navegação do mapa ──────────────────────────────────────────────────────
   const [pilha, setPilha] = useState<Cripto[]>([]);   // breadcrumb (sem a raiz)
   const [nodes, setNodes] = useState<DriveNode[]>([]);
+  const [areaSubs, setAreaSubs] = useState<Record<string, DriveNode[]>>({}); // folderId da área → subpastas
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState("");
   const pastaAtual = pilha.length ? pilha[pilha.length - 1].id : rootId;
 
-  const carregar = useCallback(async (folderId: string) => {
+  const carregar = useCallback(async (folderId: string, ehRaiz: boolean) => {
     if (!folderId) { setNodes([]); return; }
     setCarregando(true); setErro("");
-    try { setNodes(await arqList(folderId)); }
-    catch (e) { setErro(e instanceof Error ? e.message : "Falha ao listar."); setNodes([]); }
+    try {
+      const lista = await arqList(folderId);
+      setNodes(lista);
+      // No topo: busca as subpastas de cada área pra montar os cards.
+      if (ehRaiz) {
+        const subs: Record<string, DriveNode[]> = {};
+        await Promise.all(lista.filter((n) => n.isFolder).map(async (a) => {
+          try { subs[a.id] = (await arqList(a.id)); } catch { subs[a.id] = []; }
+        }));
+        setAreaSubs(subs);
+      }
+    } catch (e) { setErro(e instanceof Error ? e.message : "Falha ao listar."); setNodes([]); }
     finally { setCarregando(false); }
   }, []);
 
   // Reseta ao trocar de empresa.
   useEffect(() => { setPilha([]); }, [rootId]);
-  useEffect(() => { if (tab === "mapa") carregar(pastaAtual); }, [tab, pastaAtual, carregar]);
+  useEffect(() => { if (tab === "mapa") carregar(pastaAtual, pilha.length === 0); }, [tab, pastaAtual, pilha.length, carregar]);
 
   const abrirPasta = (n: DriveNode) => { if (n.isFolder) setPilha((p) => [...p, { id: n.id, name: n.name }]); };
   const irPara = (idx: number) => setPilha((p) => p.slice(0, idx));   // breadcrumb
@@ -199,7 +234,7 @@ export function ArquivosPage() {
       });
       setMsg(`✓ "${r.name}" salvo em ${areaEscolhida}${subEscolhida ? " › " + subEscolhida : ""}.`);
       setArqSel(null); setSug(null); if (fileRef.current) fileRef.current.value = "";
-      carregar(pastaAtual); analisar();
+      carregar(pastaAtual, pilha.length === 0); analisar();
     } catch (e) {
       setMsg(e instanceof Error ? e.message : "Falha ao enviar.");
     } finally { setEnviando(false); }
@@ -216,7 +251,7 @@ export function ArquivosPage() {
       {/* Cabeçalho */}
       <div className="flex flex-wrap items-center gap-3 mb-4">
         <div className="flex items-center gap-2">
-          <div className="w-9 h-9 rounded-lg bg-violet-100 dark:bg-violet-900/40 grid place-items-center text-violet-600 dark:text-violet-300"><FolderOpen size={18} /></div>
+          <div className="w-9 h-9 rounded-lg grid place-items-center" style={{ backgroundColor: accentWeak, color: accent }}><FolderOpen size={18} /></div>
           <div>
             <h1 className="text-lg font-bold leading-tight">Arquivos</h1>
             <p className="text-xs text-gray-500">{empresaNome || "—"}</p>
@@ -233,8 +268,8 @@ export function ArquivosPage() {
 
       {/* Tabs */}
       <div className="flex items-center gap-1 border-b border-gray-200 dark:border-gray-800 mb-4">
-        <TabBtn active={tab === "mapa"} onClick={() => setTab("mapa")} icon={<MapIcon size={15} />}>Mapa</TabBtn>
-        <TabBtn active={tab === "config"} onClick={() => setTab("config")} icon={<Settings size={15} />}>Config</TabBtn>
+        <TabBtn active={tab === "mapa"} onClick={() => setTab("mapa")} icon={<MapIcon size={15} />} accent={accent}>Mapa</TabBtn>
+        <TabBtn active={tab === "config"} onClick={() => setTab("config")} icon={<Settings size={15} />} accent={accent}>Config</TabBtn>
       </div>
 
       {!rootId ? (
@@ -246,15 +281,15 @@ export function ArquivosPage() {
           {podeEditar && (
             <div className={`${CARD} p-3`}>
               <div className="flex flex-wrap items-center gap-2">
-                <Sparkles size={16} className="text-violet-500 shrink-0" />
+                <Sparkles size={16} className="shrink-0" style={{ color: accent }} />
                 <span className="text-sm font-semibold">O que você quer salvar?</span>
                 <input ref={fileRef} type="file" className="hidden" onChange={(e) => onFile(e.target.files?.[0] || null)} />
                 <button className={BTN_SEC} onClick={() => fileRef.current?.click()}><Upload size={15} />Escolher arquivo</button>
                 {arqSel && <span className="text-sm text-gray-500 truncate max-w-[220px]">{arqSel.name}</span>}
               </div>
               {sug && arqSel && (
-                <div className="mt-3 rounded-lg bg-violet-50 dark:bg-violet-900/20 border border-violet-200 dark:border-violet-800 p-3 space-y-3">
-                  <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-violet-700 dark:text-violet-300">
+                <div className="mt-3 rounded-lg border p-3 space-y-3" style={{ backgroundColor: accentWeak, borderColor: hexA(accent, 0.3) }}>
+                  <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide" style={{ color: accent }}>
                     <Sparkles size={13} /> Sugestão {sug.confianca === "alta" ? "(alta confiança)" : sug.confianca === "media" ? "(confirme a subpasta)" : "(confirme — não tenho certeza)"}
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -274,7 +309,7 @@ export function ArquivosPage() {
                     </Campo>
                   </div>
                   <div className="flex items-center gap-2">
-                    <button className={BTN_PRI} disabled={enviando} onClick={confirmarEnvio}>
+                    <button className={`${BTN} text-white`} style={{ backgroundColor: accent }} disabled={enviando} onClick={confirmarEnvio}>
                       {enviando ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />}
                       Salvar aqui
                     </button>
@@ -288,33 +323,75 @@ export function ArquivosPage() {
 
           {/* Breadcrumb */}
           <div className="flex items-center gap-1 text-sm flex-wrap">
-            <button className="inline-flex items-center gap-1 hover:text-violet-600" onClick={() => setPilha([])}><Home size={14} />{empresaNome}</button>
+            <button className="inline-flex items-center gap-1 font-semibold" style={{ color: pilha.length ? accent : undefined }} onClick={() => setPilha([])}><Home size={14} />{empresaNome}</button>
             {pilha.map((p, i) => (
               <span key={p.id} className="inline-flex items-center gap-1">
                 <ChevronRight size={14} className="text-gray-400" />
-                <button className="hover:text-violet-600" onClick={() => irPara(i + 1)}>{p.name}</button>
+                {i === pilha.length - 1
+                  ? <b className="truncate max-w-[200px]">{p.name}</b>
+                  : <button className="font-semibold" style={{ color: accent }} onClick={() => irPara(i + 1)}>{p.name}</button>}
               </span>
             ))}
           </div>
 
-          {/* Lista de pastas/arquivos */}
-          <div className={CARD}>
-            {carregando ? (
-              <div className="p-8 text-center text-gray-400"><Loader2 className="inline animate-spin" size={18} /> Carregando…</div>
-            ) : erro ? (
-              <div className="p-6 text-center text-rose-600 text-sm">{erro}</div>
-            ) : nodes.length === 0 ? (
-              <div className="p-8 text-center text-gray-400 text-sm">Pasta vazia.</div>
+          {carregando ? (
+            <div className={`${CARD} p-8 text-center text-gray-400`}><Loader2 className="inline animate-spin" size={18} /> Carregando…</div>
+          ) : erro ? (
+            <div className={`${CARD} p-6 text-center text-rose-600 text-sm`}>{erro}</div>
+          ) : pilha.length === 0 ? (
+            /* TOPO: grade de cards por área (igual ao mockup) */
+            nodes.filter((n) => n.isFolder).length === 0 ? (
+              <div className={`${CARD} p-8 text-center text-gray-400 text-sm`}>Nenhuma área ainda. Use <b>Config › Modelo</b> → "Aplicar modelo" pra criar a estrutura-padrão.</div>
             ) : (
+              <div>
+                <h2 className="text-xs font-bold uppercase tracking-wide text-gray-500 mb-2">Áreas <span className="font-medium normal-case text-gray-400">· toque numa subpasta pra abrir</span></h2>
+                <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(270px, 1fr))" }}>
+                  {nodes.filter((n) => n.isFolder).map((area) => {
+                    const filhos = areaSubs[area.id] || [];
+                    const subs = filhos.filter((s) => s.isFolder);
+                    const arqs = filhos.filter((s) => !s.isFolder);
+                    return (
+                      <div key={area.id} className={`${CARD} p-4`}>
+                        <div className="flex items-center gap-2 mb-3">
+                          <div className="w-7 h-7 rounded-lg grid place-items-center shrink-0" style={{ backgroundColor: accentWeak, color: accent }}><Folder size={15} /></div>
+                          <button className="font-semibold text-sm text-left truncate flex-1 hover:underline" onClick={() => abrirPasta(area)}>{area.name}</button>
+                          <span className="text-[11px] text-gray-400 tabular-nums">{filhos.length}</span>
+                        </div>
+                        <div className="space-y-0.5 max-h-72 overflow-auto">
+                          {subs.map((s) => (
+                            <button key={s.id} onClick={() => abrirPasta(s)} className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-[13px] text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 text-left">
+                              <Folder size={14} className="text-gray-400 shrink-0" />
+                              <span className="flex-1 truncate">{s.name}</span>
+                              {ehExterno(s.ownerEmail) && <span className="text-[9px] px-1 rounded bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">ext</span>}
+                            </button>
+                          ))}
+                          {arqs.map((f) => (
+                            <a key={f.id} href={f.webViewLink} target="_blank" rel="noreferrer" className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-[13px] text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-800">
+                              <FileText size={14} className="text-gray-300 shrink-0" /><span className="flex-1 truncate">{f.name}</span>
+                            </a>
+                          ))}
+                          {!filhos.length && <p className="text-xs text-gray-400 px-2 py-1">vazia</p>}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )
+          ) : nodes.length === 0 ? (
+            <div className={`${CARD} p-8 text-center text-gray-400 text-sm`}>Pasta vazia.</div>
+          ) : (
+            /* DENTRO de uma pasta: lista */
+            <div className={CARD}>
               <ul className="divide-y divide-gray-100 dark:divide-gray-800">
                 {nodes.map((n) => (
                   <li key={n.id} className="flex items-center gap-3 px-3 py-2 hover:bg-gray-50 dark:hover:bg-gray-800/50">
                     {n.isFolder
-                      ? <button className="flex items-center gap-3 flex-1 text-left" onClick={() => abrirPasta(n)}>
-                          <Folder size={18} className="text-violet-500 shrink-0" />
+                      ? <button className="flex items-center gap-3 flex-1 text-left min-w-0" onClick={() => abrirPasta(n)}>
+                          <Folder size={18} className="shrink-0" style={{ color: accent }} />
                           <span className="font-medium truncate">{n.name}</span>
                         </button>
-                      : <a className="flex items-center gap-3 flex-1 text-left" href={n.webViewLink} target="_blank" rel="noreferrer">
+                      : <a className="flex items-center gap-3 flex-1 text-left min-w-0" href={n.webViewLink} target="_blank" rel="noreferrer">
                           <FileText size={18} className="text-gray-400 shrink-0" />
                           <span className="truncate">{n.name}</span>
                           <ExternalLink size={13} className="text-gray-300 shrink-0" />
@@ -328,14 +405,14 @@ export function ArquivosPage() {
                           if (!confirm(`Mover "${n.name}" pra lixeira? (reversível)`)) return;
                           await arqTrash(n.id);
                           await registrar({ restaurantId: rid, acao: "trash", itemId: n.id, itemNome: n.name, de: pilha.map((p) => p.name).join(" › "), porUid: pessoa?.id || "?", porNome: pessoa?.nome || "?" });
-                          carregar(pastaAtual);
+                          carregar(pastaAtual, pilha.length === 0);
                         }}><Trash2 size={15} /></button>
                     )}
                   </li>
                 ))}
               </ul>
-            )}
-          </div>
+            </div>
+          )}
         </div>
       ) : (
         <ConfigTab rid={rid} empresa={empresa} restaurants={restaurants} empresaNome={empresaNome}
@@ -553,8 +630,9 @@ function Auditoria({ rid, modo }: { rid: string; modo: "tudo" | "lixeira" }) {
 // ════════════════════════════════════════════════════════════════════════════
 //  Pequenos componentes
 // ════════════════════════════════════════════════════════════════════════════
-function TabBtn({ active, onClick, icon, children }: { active: boolean; onClick: () => void; icon: ReactNode; children: ReactNode }) {
-  return <button onClick={onClick} className={`inline-flex items-center gap-1.5 px-3 py-2 text-sm font-semibold border-b-2 -mb-px ${active ? "border-violet-600 text-violet-600" : "border-transparent text-gray-500 hover:text-gray-800 dark:hover:text-gray-200"}`}>{icon}{children}</button>;
+function TabBtn({ active, onClick, icon, children, accent }: { active: boolean; onClick: () => void; icon: ReactNode; children: ReactNode; accent: string }) {
+  return <button onClick={onClick} className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-semibold border-b-2 -mb-px"
+    style={active ? { borderColor: accent, color: accent } : { borderColor: "transparent" }}>{icon}{children}</button>;
 }
 function Badge({ icon, label, n, loading, onClick, tone }: { icon: ReactNode; label: string; n?: number; loading?: boolean; onClick: () => void; tone: "amber" | "rose" | "violet" }) {
   const tones: Record<string, string> = {
