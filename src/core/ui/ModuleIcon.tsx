@@ -18,7 +18,7 @@ import {
   Stethoscope, Shirt, Sparkles,
   // Administrativo
   ListTodo, AlarmClock, Calculator, ShoppingCart, BookMarked, Repeat, KeyRound,
-  Receipt, ChartLine, CreditCard, Bot, GitFork, TrendingUp,
+  Receipt, ChartLine, CreditCard, Bot, GitFork, TrendingUp, FolderOpen,
   // Configurações
   Building2, LayoutGrid, UserRoundCog, Plug,
   // Master
@@ -55,6 +55,7 @@ const REGISTRY: Record<string, LucideIcon> = {
   "shopping-cart": ShoppingCart, "book-marked": BookMarked, "repeat": Repeat,
   "key-round": KeyRound, "receipt": Receipt, "chart-line": ChartLine,
   "credit-card": CreditCard, "bot": Bot, "git-fork": GitFork, "trending-up": TrendingUp,
+  "folder-open": FolderOpen,
   // Configurações
   "building-2": Building2, "layout-grid": LayoutGrid,
   "user-round-cog": UserRoundCog, "plug": Plug,
