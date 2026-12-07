@@ -14,12 +14,14 @@ import { PageContainer } from "../../core/ui/PageContainer";
 import { centralUpload, parseDriveFolderId } from "../../core/google/driveCentral";
 import {
   arquivosConfigured, arqList, arqEnsureFolder, arqRename, arqTrash, arqUntrash,
+  arqMove, arqNode,
   type DriveNode,
 } from "../../core/google/driveArquivos";
 import {
   AREAS_MODELO, areaDaPasta, nomeAreaEmpresa, normNome,
   sugerirDestino, nomePadronizado, type Sugestao,
 } from "./model";
+import { ensureCaminho } from "./caminhos";
 import {
   ouvirAuditoria, registrar, ouvirConfig, salvarConfig,
   type ArqAuditoria,
@@ -478,17 +480,18 @@ type ConfigProps = {
 };
 
 function ConfigTab({ rid, empresa, empresaNome, podeConfig, pessoa, onAplicou }: ConfigProps) {
-  const [sub, setSub] = useState<"vinculos" | "modelo" | "permissoes" | "auditoria" | "lixeira">("vinculos");
+  const [sub, setSub] = useState<"vinculos" | "modelo" | "mover" | "permissoes" | "auditoria" | "lixeira">("vinculos");
   if (!podeConfig) return <Aviso icon={<ShieldCheck />} titulo="Sem permissão" texto="Você não tem permissão pra configurar o módulo Arquivos nesta empresa." />;
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-1">
-        {([["vinculos", "Vínculos & conexão"], ["modelo", "Modelo & padronização"], ["permissoes", "Permissões"], ["auditoria", "Auditoria"], ["lixeira", "Lixeira"]] as const).map(([k, l]) => (
+        {([["vinculos", "Vínculos & conexão"], ["modelo", "Modelo & padronização"], ["mover", "Mover pro modelo"], ["permissoes", "Permissões"], ["auditoria", "Auditoria"], ["lixeira", "Lixeira"]] as const).map(([k, l]) => (
           <button key={k} onClick={() => setSub(k)} className={`h-8 px-3 rounded-lg text-xs font-semibold ${sub === k ? "bg-violet-600 text-white" : "border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800"}`}>{l}</button>
         ))}
       </div>
       {sub === "vinculos" && <Vinculos empresa={empresa} />}
       {sub === "modelo" && <Modelo rid={rid} empresa={empresa} empresaNome={empresaNome} pessoa={pessoa} onAplicou={onAplicou} />}
+      {sub === "mover" && <Mover rid={rid} empresa={empresa} empresaNome={empresaNome} pessoa={pessoa} />}
       {sub === "permissoes" && <p className="text-sm text-gray-500">Permissões granulares por usuário e por pasta restrita entram aqui — a base já está no módulo (coleção arquivosPermissoes). Próxima iteração liga a matriz dos 4 usuários + leitor externo.</p>}
       {sub === "auditoria" && <Auditoria rid={rid} modo="tudo" />}
       {sub === "lixeira" && <Auditoria rid={rid} modo="lixeira" />}
@@ -583,6 +586,84 @@ function Modelo({ rid, empresa, empresaNome, pessoa, onAplicou }: { rid: string;
             </div>
           ))}
         </div>
+      </div>
+    </div>
+  );
+}
+
+// ── Tier 2: mover uma pasta pro lugar certo do modelo (conta central) ────────
+// O id da pasta NÃO muda ao mover, então arquivos e links de dentro continuam.
+function Mover({ rid, empresa, empresaNome, pessoa }: { rid: string; empresa: ConfigProps["empresa"]; empresaNome: string; pessoa: ConfigProps["pessoa"] }) {
+  const rootId = empresa?.driveRootFolderId || "";
+  const [src, setSrc] = useState("");
+  const [node, setNode] = useState<DriveNode | null>(null);
+  const [resolvendo, setResolvendo] = useState(false);
+  const [areaCh, setAreaCh] = useState(AREAS_MODELO[0].chave);
+  const [sub, setSub] = useState("");
+  const [movendo, setMovendo] = useState(false);
+  const [msg, setMsg] = useState("");
+  const area = AREAS_MODELO.find((a) => a.chave === areaCh) || AREAS_MODELO[0];
+  const destLabel = [area.semSufixo ? area.nome : `${area.nome} | ${empresaNome}`, ...(sub ? [sub] : [])].join(" › ");
+
+  if (!rootId) return <Aviso icon={<AlertTriangle />} titulo="Sem pasta raiz" texto="Vincule a pasta raiz da empresa em Vínculos & conexão antes de mover." />;
+
+  async function resolver() {
+    const fid = parseDriveFolderId(src || "");
+    if (!fid) { setMsg("Cole um link ou id de pasta do Drive válido."); return; }
+    setResolvendo(true); setMsg("");
+    try { setNode(await arqNode(fid)); }
+    catch (e) { setMsg(e instanceof Error ? e.message : "Não localizei essa pasta (a conta central tem acesso a ela?)."); setNode(null); }
+    finally { setResolvendo(false); }
+  }
+
+  async function mover() {
+    if (!node) return;
+    if (!confirm(`Mover "${node.name}" para:\n${destLabel}?\n\nO id da pasta não muda — arquivos e links de dentro continuam. Dá pra reverter movendo de volta.`)) return;
+    setMovendo(true); setMsg("");
+    try {
+      const destId = await ensureCaminho(rootId, empresaNome, [area.nome, ...(sub ? [sub] : [])]);
+      await arqMove(node.id, destId);
+      await registrar({ restaurantId: rid, acao: "move", itemId: node.id, itemNome: node.name, para: destLabel, porUid: pessoa?.id || "?", porNome: pessoa?.nome || "?" });
+      setMsg(`✓ "${node.name}" movida para ${destLabel}.`);
+      setNode(null); setSrc("");
+    } catch (e) { setMsg(e instanceof Error ? e.message : "Falha ao mover."); }
+    finally { setMovendo(false); }
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className={`${CARD} p-4 space-y-3`}>
+        <div>
+          <p className="font-semibold text-sm">Mover uma pasta pro modelo</p>
+          <p className="text-xs text-gray-500">Cola o link (ou id) de uma pasta do Drive e escolhe o destino. Serve pras pastas antigas que ficaram fora da estrutura (projetos de investimento, "Empregados Ativos" etc.). A pasta inteira vai pro lugar; o id não muda.</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <input className={`${SEL} max-w-md`} placeholder="colar link/id da pasta a mover" value={src} onChange={(e) => { setSrc(e.target.value); setNode(null); }} />
+          <button className={BTN_SEC} disabled={resolvendo || !src} onClick={resolver}>{resolvendo ? <Loader2 size={14} className="animate-spin" /> : <Search size={14} />} Localizar</button>
+        </div>
+        {node && (
+          <div className="rounded-lg border border-gray-100 dark:border-gray-800 p-3 space-y-3">
+            <p className="text-sm"><FolderOpen size={14} className="inline mr-1 text-violet-500" />Pasta: <b>{node.name}</b></p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div>
+                <label className="text-[11px] uppercase tracking-wide text-gray-500">Área</label>
+                <select className={SEL} value={areaCh} onChange={(e) => { setAreaCh(e.target.value); setSub(""); }}>
+                  {AREAS_MODELO.map((a) => <option key={a.chave} value={a.chave}>{a.semSufixo ? a.nome : `${a.nome} | ${empresaNome}`}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="text-[11px] uppercase tracking-wide text-gray-500">Subpasta</label>
+                <select className={SEL} value={sub} onChange={(e) => setSub(e.target.value)}>
+                  <option value="">— direto na área —</option>
+                  {area.subpastas.map((s) => <option key={s} value={s}>{s}</option>)}
+                </select>
+              </div>
+            </div>
+            <p className="text-xs text-gray-500">Destino: <b>{destLabel}</b> <span className="text-gray-400">(cria a pasta se faltar)</span></p>
+            <button className={BTN_PRI} disabled={movendo} onClick={mover}>{movendo ? <Loader2 size={15} className="animate-spin" /> : <FolderPlus size={15} />} Mover pra cá</button>
+          </div>
+        )}
+        {msg && <p className={`text-sm ${msg.startsWith("✓") ? "text-emerald-600" : msg.includes("Falha") || msg.includes("não") || msg.includes("Não") ? "text-rose-600" : "text-gray-500"}`}>{msg}</p>}
       </div>
     </div>
   );
