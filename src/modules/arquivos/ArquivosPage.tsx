@@ -663,8 +663,6 @@ function Mover({ rid, empresa, empresaNome, pessoa }: { rid: string; empresa: Co
     setLoteMsg(`✓ ${ok} movida(s)${falhas.length ? ` · ${falhas.length} falha(s): ${falhas.join(" | ")}` : ""}.`);
   }
 
-  if (!rootId) return <Aviso icon={<AlertTriangle />} titulo="Sem pasta raiz" texto="Vincule a pasta raiz da empresa em Vínculos & conexão antes de mover." />;
-
   async function resolver() {
     const fid = parseDriveFolderId(src || "");
     if (!fid) { setMsg("Cole um link ou id de pasta do Drive válido."); return; }
@@ -703,6 +701,9 @@ function Mover({ rid, empresa, empresaNome, pessoa }: { rid: string; empresa: Co
         {loteMsg && <p className={`text-sm ${loteMsg.startsWith("✓") ? "text-emerald-600" : loteMsg.includes("falha") || loteMsg.includes("Nenhuma") ? "text-amber-600" : "text-gray-500"}`}>{loteMsg}</p>}
       </div>
 
+      {!rootId ? (
+        <Aviso icon={<AlertTriangle />} titulo="Mover pasta avulsa precisa da raiz" texto="Pra colar o link de uma pasta e mover pro modelo, vincule antes a pasta raiz desta empresa em Vínculos & conexão. O botão acima (todas as empresas) funciona mesmo assim." />
+      ) : (
       <div className={`${CARD} p-4 space-y-3`}>
         <div>
           <p className="font-semibold text-sm">Mover uma pasta pro modelo</p>
@@ -736,6 +737,7 @@ function Mover({ rid, empresa, empresaNome, pessoa }: { rid: string; empresa: Co
         )}
         {msg && <p className={`text-sm ${msg.startsWith("✓") ? "text-emerald-600" : msg.includes("Falha") || msg.includes("não") || msg.includes("Não") ? "text-rose-600" : "text-gray-500"}`}>{msg}</p>}
       </div>
+      )}
     </div>
   );
 }
