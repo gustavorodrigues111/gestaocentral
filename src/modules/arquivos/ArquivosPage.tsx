@@ -5,7 +5,7 @@ import {
   Link2, Settings, ShieldCheck, Trash2, History, LayoutGrid, AlertTriangle,
   CalendarClock, Copy, RotateCcw, Loader2, ExternalLink, Home, FolderPlus, Map as MapIcon,
 } from "lucide-react";
-import { doc, updateDoc } from "firebase/firestore";
+import { doc, updateDoc, collection, getDocs } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
 import { useAuth } from "../../core/auth/AuthContext";
 import { useRestaurant } from "../../core/restaurant/RestaurantContext";
@@ -598,6 +598,22 @@ function Mover({ rid, empresa, empresaNome, pessoa }: { rid: string; empresa: Co
   const { restaurants } = useRestaurant();
   // Empresas com pasta "Empregados Ativos" (Admissão) a organizar pro modelo.
   const candEmp = restaurants.filter((r) => r.driveRootFolderId && r.driveEmpregadosAtivosFolderId);
+  // Projetos de investimento com pasta central (puxados da base) a organizar.
+  const [invProjs, setInvProjs] = useState<{ rid: string; nome: string; pastaId: string }[]>([]);
+  useEffect(() => {
+    let vivo = true;
+    getDocs(collection(db, "investProjetos")).then((snap) => {
+      if (!vivo) return;
+      const lista: { rid: string; nome: string; pastaId: string }[] = [];
+      snap.forEach((d) => {
+        const x = d.data() as { restaurantId?: string; nome?: string; pastaDriveId?: string; pastaDriveCentral?: boolean };
+        if (x.restaurantId && x.pastaDriveId && x.pastaDriveCentral) lista.push({ rid: x.restaurantId, nome: x.nome || "Projeto", pastaId: x.pastaDriveId });
+      });
+      setInvProjs(lista);
+    }).catch(() => { /* sem projetos / sem acesso */ });
+  }, []);
+  const candInv = invProjs.filter((p) => restaurants.some((r) => r.id === p.rid && r.driveRootFolderId));
+  const totalLote = candEmp.length + candInv.length;
   const [loteRodando, setLoteRodando] = useState(false);
   const [loteMsg, setLoteMsg] = useState("");
   const [src, setSrc] = useState("");
@@ -612,19 +628,36 @@ function Mover({ rid, empresa, empresaNome, pessoa }: { rid: string; empresa: Co
 
   // Lote: move a "Empregados Ativos" de TODAS as empresas pro modelo (Pessoas ›
   // Empregados Ativos), renomeando pra virar a pasta do modelo. 1 clique, sem colar link.
-  async function organizarEmpregados() {
-    if (!candEmp.length) { setLoteMsg("Nenhuma empresa com pasta de Empregados Ativos vinculada."); return; }
-    if (!confirm(`Mover a pasta "Empregados Ativos" de ${candEmp.length} empresa(s) para Pessoas › Empregados Ativos?\n\nOs ids não mudam (links/arquivos seguem). Dá pra reverter.\n\n${candEmp.map((r) => `• ${r.nome}`).join("\n")}`)) return;
+  async function organizarTudo() {
+    if (!totalLote) { setLoteMsg("Nada a organizar (sem pastas de Empregados nem projetos com pasta central)."); return; }
+    const resumo = [
+      ...candEmp.map((r) => `• [Empregados] ${r.nome}`),
+      ...candInv.map((p) => `• [Investimento] ${restaurants.find((r) => r.id === p.rid)?.nome}: ${p.nome}`),
+    ].join("\n");
+    if (!confirm(`Organizar ${totalLote} pasta(s) pro modelo?\n\n• Empregados Ativos → Pessoas › Empregados Ativos\n• Projetos → Administrativo › Comprovantes de Investimento\n\nOs ids não mudam (links/arquivos seguem). Dá pra reverter.\n\n${resumo}`)) return;
     setLoteRodando(true); setLoteMsg("");
     let ok = 0; const falhas: string[] = [];
+    // 1) Empregados Ativos (vira a pasta do modelo).
     for (const r of candEmp) {
       try {
-        setLoteMsg(`Movendo: ${r.nome}…`);
+        setLoteMsg(`Empregados: ${r.nome}…`);
         const pessoasId = await ensureCaminho(r.driveRootFolderId as string, r.nome || "", ["Pessoas"]);
         await arqMove(r.driveEmpregadosAtivosFolderId as string, pessoasId, "Empregados Ativos");
         await registrar({ restaurantId: r.id, acao: "move", itemId: r.driveEmpregadosAtivosFolderId as string, itemNome: `Empregados Ativos — ${r.nome}`, para: "Pessoas › Empregados Ativos", porUid: pessoa?.id || "?", porNome: pessoa?.nome || "?" });
         ok++;
-      } catch (e) { falhas.push(`${r.nome}: ${e instanceof Error ? e.message : "erro"}`); }
+      } catch (e) { falhas.push(`${r.nome} (empregados): ${e instanceof Error ? e.message : "erro"}`); }
+    }
+    // 2) Projetos de investimento (mantêm o nome do projeto).
+    for (const p of candInv) {
+      const r = restaurants.find((x) => x.id === p.rid);
+      if (!r?.driveRootFolderId) continue;
+      try {
+        setLoteMsg(`Investimento: ${p.nome}…`);
+        const destId = await ensureCaminho(r.driveRootFolderId, r.nome || "", ["Administrativo", "Comprovantes de Investimento"]);
+        await arqMove(p.pastaId, destId);
+        await registrar({ restaurantId: r.id, acao: "move", itemId: p.pastaId, itemNome: p.nome, para: "Administrativo › Comprovantes de Investimento", porUid: pessoa?.id || "?", porNome: pessoa?.nome || "?" });
+        ok++;
+      } catch (e) { falhas.push(`${p.nome} (investimento): ${e instanceof Error ? e.message : "erro"}`); }
     }
     setLoteRodando(false);
     setLoteMsg(`✓ ${ok} movida(s)${falhas.length ? ` · ${falhas.length} falha(s): ${falhas.join(" | ")}` : ""}.`);
@@ -662,10 +695,10 @@ function Mover({ rid, empresa, empresaNome, pessoa }: { rid: string; empresa: Co
         <div className="flex flex-wrap items-center gap-3">
           <Sparkles size={18} className="text-violet-500" />
           <div className="flex-1 min-w-[200px]">
-            <p className="font-semibold text-sm">Organizar "Empregados Ativos" de todas as empresas</p>
-            <p className="text-xs text-gray-500">Move a pasta de empregados de cada empresa pra <b>Pessoas › Empregados Ativos</b> do modelo, de uma vez. Sem colar link. {candEmp.length ? `${candEmp.length} empresa(s) prontas.` : "Nenhuma empresa com pasta vinculada."}</p>
+            <p className="font-semibold text-sm">Organizar pastas antigas de todas as empresas</p>
+            <p className="text-xs text-gray-500">Move, de uma vez e sem colar link: <b>Empregados Ativos</b> → Pessoas › Empregados Ativos ({candEmp.length}) e <b>projetos de investimento</b> → Administrativo › Comprovantes de Investimento ({candInv.length}).</p>
           </div>
-          <button className={BTN_PRI} disabled={loteRodando || !candEmp.length} onClick={organizarEmpregados}>{loteRodando ? <Loader2 size={15} className="animate-spin" /> : <FolderPlus size={15} />} Organizar tudo</button>
+          <button className={BTN_PRI} disabled={loteRodando || !totalLote} onClick={organizarTudo}>{loteRodando ? <Loader2 size={15} className="animate-spin" /> : <FolderPlus size={15} />} Organizar tudo ({totalLote})</button>
         </div>
         {loteMsg && <p className={`text-sm ${loteMsg.startsWith("✓") ? "text-emerald-600" : loteMsg.includes("falha") || loteMsg.includes("Nenhuma") ? "text-amber-600" : "text-gray-500"}`}>{loteMsg}</p>}
       </div>
