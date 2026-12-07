@@ -60,6 +60,7 @@ import { TarefasPage } from "../../modules/tarefas/TarefasPage";
 import { MapaProjetosPage } from "../../modules/mapaProjetos/MapaProjetosPage";
 import { InvestimentosPage } from "../../modules/investimentos/InvestimentosPage";
 import { WikiProcessosPage } from "../../modules/wikiProcessos/WikiProcessosPage";
+import { ArquivosPage } from "../../modules/arquivos/ArquivosPage";
 import { DocumentosPage } from "../../modules/documentos/DocumentosPage";
 import { IaGovernancaPage } from "../../modules/iaGovernanca/IaGovernancaPage";
 import { PaginasPage } from "../../modules/paginas/PaginasPage";
@@ -155,6 +156,7 @@ function ModuleRouter() {
     case "mapaProjetos":  return <MapaProjetosPage key={k} />;
     case "investimentos": return <InvestimentosPage key={k} />;
     case "wikiProcessos": return <WikiProcessosPage key={k} />;
+    case "arquivos":      return <ArquivosPage key={k} />;
     case "documentos": return <DocumentosPage key={k} />;
     case "iaGovernanca": return <IaGovernancaPage key={k} />;
     case "paginas":       return <PaginasPage key={k} />;

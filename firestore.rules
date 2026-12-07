@@ -224,6 +224,10 @@ service cloud.firestore {
     match /paginasEstado/{id}       { allow read, write: if authed(); }   // estado compartilhado de páginas hospedadas (checklist em tempo real)
     match /paginasDados/{id}        { allow read, write: if authed(); }   // estado de apps colaborativos hospedados (tarefas/pessoas/config)
     match /freelaMensalistaConfirmado/{id} { allow read, write: if authed(); }
+    // MÓDULO ARQUIVOS — auditoria (append), config e permissões por empresa (id=rid)
+    match /arquivosAuditoria/{id}   { allow read, write: if authed(); }
+    match /arquivosConfig/{rid}     { allow read, write: if authed(); }
+    match /arquivosPermissoes/{rid} { allow read, write: if authed(); }
     // FINANCEIRO (F2) — leitura só de quem tem permissão de VER Vendas na empresa
     // do doc (hoje = só master; nenhum perfil não-master tem vendas.ver). Escrita
     // só master (nenhum perfil concede lançar/quitar). Ver permUsuario/podeModulo.

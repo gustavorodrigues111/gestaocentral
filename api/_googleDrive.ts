@@ -168,3 +168,96 @@ export async function initResumableUpload(parentId: string, name: string, mimeTy
   if (!location) throw new Error("Google não devolveu a URL de upload (location).");
   return location;
 }
+
+// ── Módulo Arquivos: listagem rica + renomear + lixeira (soft-delete) ────────
+
+export type DriveNode = {
+  id: string;
+  name: string;
+  mimeType: string;
+  isFolder: boolean;
+  size?: number;              // bytes (arquivos; pastas não têm)
+  modifiedTime?: string;      // ISO
+  createdTime?: string;       // ISO
+  ownerEmail?: string;        // dono (pra marcar externos)
+  ownerName?: string;
+  webViewLink?: string;
+  md5?: string;               // só arquivos binários — base da dedup
+  iconLink?: string;
+};
+
+type RawFile = {
+  id: string; name: string; mimeType: string; size?: string;
+  modifiedTime?: string; createdTime?: string; webViewLink?: string;
+  md5Checksum?: string; iconLink?: string;
+  owners?: Array<{ emailAddress?: string; displayName?: string }>;
+};
+
+function toNode(f: RawFile): DriveNode {
+  const isFolder = f.mimeType === "application/vnd.google-apps.folder";
+  const owner = f.owners && f.owners[0];
+  return {
+    id: f.id, name: f.name, mimeType: f.mimeType, isFolder,
+    ...(f.size ? { size: Number(f.size) } : {}),
+    ...(f.modifiedTime ? { modifiedTime: f.modifiedTime } : {}),
+    ...(f.createdTime ? { createdTime: f.createdTime } : {}),
+    ...(owner?.emailAddress ? { ownerEmail: owner.emailAddress } : {}),
+    ...(owner?.displayName ? { ownerName: owner.displayName } : {}),
+    ...(f.webViewLink ? { webViewLink: f.webViewLink } : {}),
+    ...(f.md5Checksum ? { md5: f.md5Checksum } : {}),
+    ...(f.iconLink ? { iconLink: f.iconLink } : {}),
+  };
+}
+
+// Lista filhos (pastas + arquivos) de uma pasta, com campos ricos. Pagina até o
+// fim (pageSize 1000) — confiável, sem o problema de relevância do listFolder.
+export async function listRich(folderId: string, token: string): Promise<DriveNode[]> {
+  const fields = "nextPageToken,files(id,name,mimeType,size,modifiedTime,createdTime,webViewLink,md5Checksum,iconLink,owners(emailAddress,displayName))";
+  const q = encodeURIComponent(`'${folderId}' in parents and trashed = false`);
+  const out: DriveNode[] = [];
+  let pageToken: string | undefined;
+  do {
+    const url = `${DRIVE_API}/files?q=${q}&fields=${encodeURIComponent(fields)}&orderBy=folder,name&pageSize=1000&includeItemsFromAllDrives=true&${ALL_DRIVES}`
+      + (pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : "");
+    const res = await driveFetch(url, { method: "GET" }, token);
+    const data = (await res.json()) as { files?: RawFile[]; nextPageToken?: string };
+    (data.files || []).forEach((f) => out.push(toNode(f)));
+    pageToken = data.nextPageToken;
+  } while (pageToken);
+  return out;
+}
+
+// Metadados de um item só (pra conferir pasta/dono antes de agir).
+export async function getNode(fileId: string, token: string): Promise<DriveNode> {
+  const fields = "id,name,mimeType,size,modifiedTime,createdTime,webViewLink,md5Checksum,iconLink,owners(emailAddress,displayName)";
+  const res = await driveFetch(`${DRIVE_API}/files/${encodeURIComponent(fileId)}?fields=${encodeURIComponent(fields)}&${ALL_DRIVES}`, { method: "GET" }, token);
+  return toNode((await res.json()) as RawFile);
+}
+
+// Renomeia um item (pasta ou arquivo). O id NÃO muda — links continuam valendo.
+export async function renameItem(fileId: string, newName: string, token: string): Promise<void> {
+  await driveFetch(
+    `${DRIVE_API}/files/${encodeURIComponent(fileId)}?fields=id&${ALL_DRIVES}`,
+    { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: newName }) }, token,
+  );
+}
+
+// Lixeira (soft-delete, REVERSÍVEL): trashed=true. Nunca apaga de verdade.
+export async function setTrashed(fileId: string, trashed: boolean, token: string): Promise<void> {
+  await driveFetch(
+    `${DRIVE_API}/files/${encodeURIComponent(fileId)}?fields=id&${ALL_DRIVES}`,
+    { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ trashed }) }, token,
+  );
+}
+
+// Cota de armazenamento da conta central (pra avaliar espaço antes de copiar).
+export async function getAbout(token: string): Promise<{ limit?: number; usage?: number; usageInDrive?: number }> {
+  const res = await driveFetch(`${DRIVE_API}/about?fields=storageQuota`, { method: "GET" }, token);
+  const data = (await res.json()) as { storageQuota?: { limit?: string; usage?: string; usageInDrive?: string } };
+  const q = data.storageQuota || {};
+  return {
+    ...(q.limit ? { limit: Number(q.limit) } : {}),
+    ...(q.usage ? { usage: Number(q.usage) } : {}),
+    ...(q.usageInDrive ? { usageInDrive: Number(q.usageInDrive) } : {}),
+  };
+}

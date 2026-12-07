@@ -116,6 +116,7 @@ export const MODULES: ModuleDef[] = [
   { id: "compras",     area: "planejamento", subarea: "Compras",      label: "Solicitações de Compras", icon: "shopping-cart", status: "ativo", etapa: "em_desenvolvimento", desc: "Pedidos baseados em contagens e padrões", dependsOn: ["contagens"] },
 
   // ── Processos & Rotinas ──────────────────────────────────────────
+  { id: "arquivos",    area: "planejamento", subarea: "Processos & Rotinas", label: "Arquivos", icon: "folder-open", status: "ativo", etapa: "em_desenvolvimento", desc: "Gestão documental sobre o Drive das empresas: mapa navegável por empresa, envio com sugestão de pasta e nome padronizado (IA), monitor documental (soltos, duplicados, fora do padrão), padronização pelo modelo do grupo, auditoria e lixeira reversível. A equipe acessa os documentos pelo app." },
   { id: "wikiProcessos", area: "planejamento", subarea: "Processos & Rotinas", label: "Wiki de Processos", icon: "book-marked", status: "ativo", etapa: "em_desenvolvimento", desc: "Guias de funcionamento por área (Pessoas, Financeiro, Compras, Eventos) — um guia HTML por área + um assistente de IA que responde as dúvidas da equipe a partir do guia da área." },
   { id: "rotinas",     area: "planejamento", subarea: "Processos & Rotinas", label: "Rotinas", icon: "repeat", status: "ativo", etapa: "beta", desc: "Lembretes recorrentes atribuídos a pessoas — aparecem na Central de Avisos no dia devido. Os canais (email/WhatsApp) se configuram na Central de Avisos › Configurações", dependsOn: ["pessoas"] },
 

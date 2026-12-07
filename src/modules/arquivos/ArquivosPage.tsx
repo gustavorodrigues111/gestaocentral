@@ -1,0 +1,614 @@
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useParams } from "react-router-dom";
+import {
+  FolderOpen, Folder, FileText, Upload, Sparkles, ChevronRight, Check, X,
+  Link2, Settings, ShieldCheck, Trash2, History, LayoutGrid, AlertTriangle,
+  CalendarClock, Copy, RotateCcw, Loader2, ExternalLink, Home, FolderPlus, Map as MapIcon,
+} from "lucide-react";
+import { doc, updateDoc } from "firebase/firestore";
+import { db } from "../../core/firebase/config";
+import { useAuth } from "../../core/auth/AuthContext";
+import { useRestaurant } from "../../core/restaurant/RestaurantContext";
+import { useCanAcao } from "../../core/auth/useCanAcao";
+import { PageContainer } from "../../core/ui/PageContainer";
+import { centralUpload, parseDriveFolderId } from "../../core/google/driveCentral";
+import {
+  arquivosConfigured, arqList, arqEnsureFolder, arqRename, arqTrash, arqUntrash,
+  type DriveNode,
+} from "../../core/google/driveArquivos";
+import {
+  AREAS_MODELO, areaDaPasta, nomeAreaEmpresa, normNome,
+  sugerirDestino, nomePadronizado, type Sugestao,
+} from "./model";
+import {
+  ouvirAuditoria, registrar, ouvirConfig, salvarConfig,
+  type ArqAuditoria,
+} from "./repository";
+
+const DOMINIO_INTERNO = "@quibebe.com.br";
+
+const fmtBytes = (n?: number) => {
+  if (!n || n <= 0) return "";
+  const u = ["B", "KB", "MB", "GB", "TB"];
+  let i = 0, v = n;
+  while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
+  return `${v.toFixed(v >= 10 || i === 0 ? 0 : 1)} ${u[i]}`;
+};
+const fmtData = (iso?: string) => iso ? new Date(iso).toLocaleDateString("pt-BR") : "";
+const ehExterno = (email?: string) => !!email && !email.toLowerCase().endsWith(DOMINIO_INTERNO);
+
+const BTN = "inline-flex items-center gap-1.5 h-9 px-3 rounded-lg text-sm font-semibold transition-colors disabled:opacity-50";
+const BTN_PRI = `${BTN} bg-violet-600 text-white hover:bg-violet-700`;
+const BTN_SEC = `${BTN} border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800`;
+const CARD = "rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900";
+
+type Cripto = { id: string; name: string };
+type ScanResult = {
+  aOrganizar: DriveNode[];               // arquivos soltos (raiz + direto em área)
+  duplicados: DriveNode[][];             // grupos por md5
+  foraPadrao: { tipo: "area-faltando" | "area-nome" | "sub-extra"; nome: string; sugestao?: string }[];
+  externos: DriveNode[];                 // itens de dono externo (gmail)
+  vencimentos: DriveNode[];              // fundação (vazio por ora)
+};
+
+export function ArquivosPage() {
+  const { rid: ridParam } = useParams<{ rid: string }>();
+  const { activeRestaurant, restaurants, activeId } = useRestaurant();
+  const rid = ridParam || activeId || "";
+  const { pessoa } = useAuth();
+  const { can } = useCanAcao(rid);
+  const podeConfig = can("arquivos", "configurar");
+  const podeEditar = can("arquivos", "editar") || podeConfig;
+
+  const empresa = activeRestaurant;
+  const rootId = empresa?.driveRootFolderId || "";
+  const empresaNome = empresa?.nome || "";
+
+  const [central, setCentral] = useState<boolean | null>(null);
+  const [tab, setTab] = useState<"mapa" | "config">("mapa");
+  const [overlay, setOverlay] = useState<null | "organizar" | "vencimentos" | "padrao">(null);
+
+  useEffect(() => { arquivosConfigured().then(setCentral); }, []);
+
+  // ── Navegação do mapa ──────────────────────────────────────────────────────
+  const [pilha, setPilha] = useState<Cripto[]>([]);   // breadcrumb (sem a raiz)
+  const [nodes, setNodes] = useState<DriveNode[]>([]);
+  const [carregando, setCarregando] = useState(false);
+  const [erro, setErro] = useState("");
+  const pastaAtual = pilha.length ? pilha[pilha.length - 1].id : rootId;
+
+  const carregar = useCallback(async (folderId: string) => {
+    if (!folderId) { setNodes([]); return; }
+    setCarregando(true); setErro("");
+    try { setNodes(await arqList(folderId)); }
+    catch (e) { setErro(e instanceof Error ? e.message : "Falha ao listar."); setNodes([]); }
+    finally { setCarregando(false); }
+  }, []);
+
+  // Reseta ao trocar de empresa.
+  useEffect(() => { setPilha([]); }, [rootId]);
+  useEffect(() => { if (tab === "mapa") carregar(pastaAtual); }, [tab, pastaAtual, carregar]);
+
+  const abrirPasta = (n: DriveNode) => { if (n.isFolder) setPilha((p) => [...p, { id: n.id, name: n.name }]); };
+  const irPara = (idx: number) => setPilha((p) => p.slice(0, idx));   // breadcrumb
+
+  // ── Scan leve (2 níveis) pros badges ────────────────────────────────────────
+  const [scan, setScan] = useState<ScanResult | null>(null);
+  const [scanning, setScanning] = useState(false);
+  const scanToken = useRef(0);
+
+  const analisar = useCallback(async () => {
+    if (!rootId) return;
+    const tk = ++scanToken.current;
+    setScanning(true);
+    try {
+      const raiz = await arqList(rootId);
+      const areasReais = raiz.filter((n) => n.isFolder);
+      const aOrganizar: DriveNode[] = raiz.filter((n) => !n.isFolder);
+      const externos: DriveNode[] = raiz.filter((n) => ehExterno(n.ownerEmail));
+      const porMd5 = new Map<string, DriveNode[]>();
+      const foraPadrao: ScanResult["foraPadrao"] = [];
+
+      // Áreas do modelo que não aparecem
+      for (const a of AREAS_MODELO) {
+        const existe = areasReais.some((r) => areaDaPasta(r.name)?.chave === a.chave);
+        if (!existe) foraPadrao.push({ tipo: "area-faltando", nome: nomeAreaEmpresa(a, empresaNome) });
+      }
+      // Áreas reais: nome fora do padrão + desce 1 nível
+      for (const area of areasReais) {
+        const modelo = areaDaPasta(area.name);
+        if (modelo) {
+          const esperado = nomeAreaEmpresa(modelo, empresaNome);
+          if (area.name !== esperado && !modelo.semSufixo) {
+            foraPadrao.push({ tipo: "area-nome", nome: area.name, sugestao: esperado });
+          }
+        }
+        let filhos: DriveNode[] = [];
+        try { filhos = await arqList(area.id); } catch { /* segue */ }
+        if (tk !== scanToken.current) return;        // empresa trocou — aborta
+        for (const f of filhos) {
+          if (ehExterno(f.ownerEmail)) externos.push(f);
+          if (!f.isFolder) {
+            aOrganizar.push(f);                        // arquivo solto direto na área
+            if (f.md5) { const g = porMd5.get(f.md5) || []; g.push(f); porMd5.set(f.md5, g); }
+          } else if (modelo && modelo.subpastas.length) {
+            const casa = modelo.subpastas.some((s) => normNome(s) === normNome(f.name));
+            if (!casa && modelo.chave !== "contabil") {
+              foraPadrao.push({ tipo: "sub-extra", nome: `${area.name} › ${f.name}` });
+            }
+          }
+        }
+      }
+      if (tk !== scanToken.current) return;
+      const duplicados = [...porMd5.values()].filter((g) => g.length > 1);
+      setScan({ aOrganizar, duplicados, foraPadrao, externos, vencimentos: [] });
+    } catch (e) {
+      console.error("[arquivos] scan", e);
+    } finally {
+      if (tk === scanToken.current) setScanning(false);
+    }
+  }, [rootId, empresaNome]);
+
+  useEffect(() => { setScan(null); if (rootId && central) analisar(); }, [rootId, central, analisar]);
+
+  const nPadrao = (scan?.foraPadrao.length || 0) + (scan?.duplicados.length || 0) + (scan?.externos.length || 0);
+
+  // ── Upload com sugestão da IA ────────────────────────────────────────────────
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [arqSel, setArqSel] = useState<File | null>(null);
+  const [sug, setSug] = useState<(Sugestao & { nome: string }) | null>(null);
+  const [areaEscolhida, setAreaEscolhida] = useState("");
+  const [subEscolhida, setSubEscolhida] = useState("");
+  const [enviando, setEnviando] = useState(false);
+  const [msg, setMsg] = useState("");
+
+  const onFile = (f: File | null) => {
+    setArqSel(f); setMsg("");
+    if (!f) { setSug(null); return; }
+    const s = sugerirDestino(f.name);
+    setSug({ ...s, nome: nomePadronizado(f.name) });
+    setAreaEscolhida(s.area); setSubEscolhida(s.sub);
+  };
+
+  // Resolve a pasta destino (cria área/subpasta se preciso) e devolve o id.
+  const resolverDestino = async (areaNome: string, subNome: string): Promise<string> => {
+    const raiz = await arqList(rootId);
+    const modelo = AREAS_MODELO.find((a) => normNome(a.nome) === normNome(areaNome));
+    const alvoArea = raiz.find((n) => n.isFolder && areaDaPasta(n.name)?.chave === modelo?.chave)
+      || raiz.find((n) => n.isFolder && normNome(n.name) === normNome(areaNome));
+    const areaId = alvoArea?.id
+      || await arqEnsureFolder(rootId, modelo ? nomeAreaEmpresa(modelo, empresaNome) : areaNome);
+    if (!subNome) return areaId;
+    return arqEnsureFolder(areaId, subNome);
+  };
+
+  const confirmarEnvio = async () => {
+    if (!arqSel || !rootId) return;
+    setEnviando(true); setMsg("");
+    try {
+      const destinoId = await resolverDestino(areaEscolhida, subEscolhida);
+      const r = await centralUpload(destinoId, arqSel);
+      // Nome padronizado: renomeia depois (o id não muda) se diferir do original.
+      if (sug?.nome && sug.nome !== r.name) {
+        try { await arqRename(r.id, sug.nome); r.name = sug.nome; } catch { /* mantém nome original */ }
+      }
+      await registrar({
+        restaurantId: rid, acao: "upload", itemId: r.id, itemNome: r.name,
+        para: `${areaEscolhida}${subEscolhida ? " › " + subEscolhida : ""}`,
+        porUid: pessoa?.id || "?", porNome: pessoa?.nome || "?",
+      });
+      setMsg(`✓ "${r.name}" salvo em ${areaEscolhida}${subEscolhida ? " › " + subEscolhida : ""}.`);
+      setArqSel(null); setSug(null); if (fileRef.current) fileRef.current.value = "";
+      carregar(pastaAtual); analisar();
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : "Falha ao enviar.");
+    } finally { setEnviando(false); }
+  };
+
+  // ── Sem conta central / sem vínculo ──────────────────────────────────────────
+  if (central === false) {
+    return <PageContainer><Aviso icon={<Link2 />} titulo="Conta central do Drive não configurada"
+      texto="Faltam as variáveis da conta central na Vercel (GOOGLE_OAUTH_CLIENT_ID / SECRET / GOOGLE_DRIVE_REFRESH_TOKEN). O módulo Arquivos usa a mesma conta do Recebimento e da Admissão." /></PageContainer>;
+  }
+
+  return (
+    <PageContainer>
+      {/* Cabeçalho */}
+      <div className="flex flex-wrap items-center gap-3 mb-4">
+        <div className="flex items-center gap-2">
+          <div className="w-9 h-9 rounded-lg bg-violet-100 dark:bg-violet-900/40 grid place-items-center text-violet-600 dark:text-violet-300"><FolderOpen size={18} /></div>
+          <div>
+            <h1 className="text-lg font-bold leading-tight">Arquivos</h1>
+            <p className="text-xs text-gray-500">{empresaNome || "—"}</p>
+          </div>
+        </div>
+        <div className="flex-1" />
+        {/* Badges do monitor documental */}
+        <div className="flex items-center gap-2">
+          <Badge icon={<LayoutGrid size={14} />} label="A organizar" n={scan?.aOrganizar.length} loading={scanning} onClick={() => setOverlay("organizar")} tone="amber" />
+          <Badge icon={<CalendarClock size={14} />} label="Vencimentos" n={scan?.vencimentos.length} loading={scanning} onClick={() => setOverlay("vencimentos")} tone="rose" />
+          <Badge icon={<AlertTriangle size={14} />} label="Duplicados & padrão" n={nPadrao} loading={scanning} onClick={() => setOverlay("padrao")} tone="violet" />
+        </div>
+      </div>
+
+      {/* Tabs */}
+      <div className="flex items-center gap-1 border-b border-gray-200 dark:border-gray-800 mb-4">
+        <TabBtn active={tab === "mapa"} onClick={() => setTab("mapa")} icon={<MapIcon size={15} />}>Mapa</TabBtn>
+        <TabBtn active={tab === "config"} onClick={() => setTab("config")} icon={<Settings size={15} />}>Config</TabBtn>
+      </div>
+
+      {!rootId ? (
+        <Aviso icon={<Link2 />} titulo="Esta empresa ainda não tem pasta raiz vinculada"
+          texto="Vincule a pasta do Drive desta empresa em Config › Vínculos & conexão pra navegar e organizar os arquivos aqui." />
+      ) : tab === "mapa" ? (
+        <div className="space-y-4">
+          {/* Barra de salvar com IA */}
+          {podeEditar && (
+            <div className={`${CARD} p-3`}>
+              <div className="flex flex-wrap items-center gap-2">
+                <Sparkles size={16} className="text-violet-500 shrink-0" />
+                <span className="text-sm font-semibold">O que você quer salvar?</span>
+                <input ref={fileRef} type="file" className="hidden" onChange={(e) => onFile(e.target.files?.[0] || null)} />
+                <button className={BTN_SEC} onClick={() => fileRef.current?.click()}><Upload size={15} />Escolher arquivo</button>
+                {arqSel && <span className="text-sm text-gray-500 truncate max-w-[220px]">{arqSel.name}</span>}
+              </div>
+              {sug && arqSel && (
+                <div className="mt-3 rounded-lg bg-violet-50 dark:bg-violet-900/20 border border-violet-200 dark:border-violet-800 p-3 space-y-3">
+                  <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-violet-700 dark:text-violet-300">
+                    <Sparkles size={13} /> Sugestão {sug.confianca === "alta" ? "(alta confiança)" : sug.confianca === "media" ? "(confirme a subpasta)" : "(confirme — não tenho certeza)"}
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <Campo label="Área">
+                      <select className={SEL} value={areaEscolhida} onChange={(e) => { setAreaEscolhida(e.target.value); setSubEscolhida(""); }}>
+                        {AREAS_MODELO.map((a) => <option key={a.chave} value={a.nome}>{a.nome}</option>)}
+                      </select>
+                    </Campo>
+                    <Campo label="Subpasta">
+                      <select className={SEL} value={subEscolhida} onChange={(e) => setSubEscolhida(e.target.value)}>
+                        <option value="">(raiz da área)</option>
+                        {(AREAS_MODELO.find((a) => a.nome === areaEscolhida)?.subpastas || []).map((s) => <option key={s} value={s}>{s}</option>)}
+                      </select>
+                    </Campo>
+                    <Campo label="Nome padronizado">
+                      <input className={SEL} value={sug.nome} onChange={(e) => setSug({ ...sug, nome: e.target.value })} />
+                    </Campo>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button className={BTN_PRI} disabled={enviando} onClick={confirmarEnvio}>
+                      {enviando ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />}
+                      Salvar aqui
+                    </button>
+                    <button className={BTN_SEC} disabled={enviando} onClick={() => onFile(null)}><X size={15} />Cancelar</button>
+                  </div>
+                </div>
+              )}
+              {msg && <p className={`mt-2 text-sm ${msg.startsWith("✓") ? "text-emerald-600" : "text-rose-600"}`}>{msg}</p>}
+            </div>
+          )}
+
+          {/* Breadcrumb */}
+          <div className="flex items-center gap-1 text-sm flex-wrap">
+            <button className="inline-flex items-center gap-1 hover:text-violet-600" onClick={() => setPilha([])}><Home size={14} />{empresaNome}</button>
+            {pilha.map((p, i) => (
+              <span key={p.id} className="inline-flex items-center gap-1">
+                <ChevronRight size={14} className="text-gray-400" />
+                <button className="hover:text-violet-600" onClick={() => irPara(i + 1)}>{p.name}</button>
+              </span>
+            ))}
+          </div>
+
+          {/* Lista de pastas/arquivos */}
+          <div className={CARD}>
+            {carregando ? (
+              <div className="p-8 text-center text-gray-400"><Loader2 className="inline animate-spin" size={18} /> Carregando…</div>
+            ) : erro ? (
+              <div className="p-6 text-center text-rose-600 text-sm">{erro}</div>
+            ) : nodes.length === 0 ? (
+              <div className="p-8 text-center text-gray-400 text-sm">Pasta vazia.</div>
+            ) : (
+              <ul className="divide-y divide-gray-100 dark:divide-gray-800">
+                {nodes.map((n) => (
+                  <li key={n.id} className="flex items-center gap-3 px-3 py-2 hover:bg-gray-50 dark:hover:bg-gray-800/50">
+                    {n.isFolder
+                      ? <button className="flex items-center gap-3 flex-1 text-left" onClick={() => abrirPasta(n)}>
+                          <Folder size={18} className="text-violet-500 shrink-0" />
+                          <span className="font-medium truncate">{n.name}</span>
+                        </button>
+                      : <a className="flex items-center gap-3 flex-1 text-left" href={n.webViewLink} target="_blank" rel="noreferrer">
+                          <FileText size={18} className="text-gray-400 shrink-0" />
+                          <span className="truncate">{n.name}</span>
+                          <ExternalLink size={13} className="text-gray-300 shrink-0" />
+                        </a>}
+                    {ehExterno(n.ownerEmail) && <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300 shrink-0">externo</span>}
+                    <span className="text-xs text-gray-400 shrink-0 hidden sm:inline">{fmtBytes(n.size)}</span>
+                    <span className="text-xs text-gray-400 shrink-0 hidden md:inline w-20 text-right">{fmtData(n.modifiedTime)}</span>
+                    {podeEditar && !n.isFolder && (
+                      <button title="Mover pra lixeira" className="text-gray-300 hover:text-rose-500 shrink-0"
+                        onClick={async () => {
+                          if (!confirm(`Mover "${n.name}" pra lixeira? (reversível)`)) return;
+                          await arqTrash(n.id);
+                          await registrar({ restaurantId: rid, acao: "trash", itemId: n.id, itemNome: n.name, de: pilha.map((p) => p.name).join(" › "), porUid: pessoa?.id || "?", porNome: pessoa?.nome || "?" });
+                          carregar(pastaAtual);
+                        }}><Trash2 size={15} /></button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      ) : (
+        <ConfigTab rid={rid} empresa={empresa} restaurants={restaurants} empresaNome={empresaNome}
+          podeConfig={podeConfig} pessoa={pessoa} onAplicou={analisar} />
+      )}
+
+      {/* Overlays dos badges */}
+      {overlay && (
+        <Overlay titulo={overlay === "organizar" ? "A organizar" : overlay === "vencimentos" ? "Vencimentos" : "Duplicados & fora do padrão"} onClose={() => setOverlay(null)}>
+          {overlay === "organizar" && <ListaNodes vazio="Nada solto — tudo está dentro de uma subpasta." nodes={scan?.aOrganizar || []} />}
+          {overlay === "vencimentos" && (
+            <p className="text-sm text-gray-500">
+              Em breve: o monitor vai acompanhar validade de documentos (contratos, laudos, licenças, exames) e avisar o que está perto de vencer.
+              Hoje essas datas ainda não estão cadastradas por documento — essa é a próxima camada do módulo.
+            </p>
+          )}
+          {overlay === "padrao" && (
+            <div className="space-y-4">
+              <Secao titulo={`Fora do padrão (${scan?.foraPadrao.length || 0})`}>
+                {(scan?.foraPadrao || []).map((f, i) => (
+                  <div key={i} className="text-sm py-1 flex items-center gap-2">
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-800 text-gray-500">{f.tipo === "area-faltando" ? "área faltando" : f.tipo === "area-nome" ? "nome" : "extra"}</span>
+                    <span>{f.nome}{f.sugestao && <span className="text-gray-400"> → {f.sugestao}</span>}</span>
+                  </div>
+                ))}
+                {!scan?.foraPadrao.length && <p className="text-sm text-gray-400">Tudo no padrão.</p>}
+              </Secao>
+              <Secao titulo={`Duplicados por conteúdo (${scan?.duplicados.length || 0})`}>
+                {(scan?.duplicados || []).map((g, i) => (
+                  <div key={i} className="text-sm py-1"><Copy size={13} className="inline mr-1 text-gray-400" />{g.map((x) => x.name).join("  ·  ")}</div>
+                ))}
+                {!scan?.duplicados.length && <p className="text-sm text-gray-400">Nenhum arquivo idêntico encontrado nos níveis analisados.</p>}
+              </Secao>
+              <Secao titulo={`Dono externo (${scan?.externos.length || 0})`}>
+                {(scan?.externos || []).map((x) => (
+                  <div key={x.id} className="text-sm py-1 flex items-center gap-2">
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">{x.ownerEmail}</span>
+                    {x.isFolder ? <Folder size={13} className="text-violet-500" /> : <FileText size={13} className="text-gray-400" />}{x.name}
+                  </div>
+                ))}
+                {!scan?.externos.length && <p className="text-sm text-gray-400">Nenhum item de conta externa.</p>}
+              </Secao>
+            </div>
+          )}
+        </Overlay>
+      )}
+    </PageContainer>
+  );
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+//  Config
+// ════════════════════════════════════════════════════════════════════════════
+const SEL = "w-full h-9 px-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-sm focus:outline-none focus:ring-2 focus:ring-violet-400/40";
+
+type ConfigProps = {
+  rid: string;
+  empresa: ReturnType<typeof useRestaurant>["activeRestaurant"];
+  restaurants: ReturnType<typeof useRestaurant>["restaurants"];
+  empresaNome: string;
+  podeConfig: boolean;
+  pessoa: ReturnType<typeof useAuth>["pessoa"];
+  onAplicou: () => void;
+};
+
+function ConfigTab({ rid, empresa, restaurants, empresaNome, podeConfig, pessoa, onAplicou }: ConfigProps) {
+  const [sub, setSub] = useState<"vinculos" | "modelo" | "permissoes" | "auditoria" | "lixeira">("vinculos");
+  if (!podeConfig) return <Aviso icon={<ShieldCheck />} titulo="Sem permissão" texto="Você não tem permissão pra configurar o módulo Arquivos nesta empresa." />;
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-1">
+        {([["vinculos", "Vínculos & conexão"], ["modelo", "Modelo & padronização"], ["permissoes", "Permissões"], ["auditoria", "Auditoria"], ["lixeira", "Lixeira"]] as const).map(([k, l]) => (
+          <button key={k} onClick={() => setSub(k)} className={`h-8 px-3 rounded-lg text-xs font-semibold ${sub === k ? "bg-violet-600 text-white" : "border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800"}`}>{l}</button>
+        ))}
+      </div>
+      {sub === "vinculos" && <Vinculos restaurants={restaurants} />}
+      {sub === "modelo" && <Modelo rid={rid} empresa={empresa} empresaNome={empresaNome} pessoa={pessoa} onAplicou={onAplicou} />}
+      {sub === "permissoes" && <p className="text-sm text-gray-500">Permissões granulares por usuário e por pasta restrita entram aqui — a base já está no módulo (coleção arquivosPermissoes). Próxima iteração liga a matriz dos 4 usuários + leitor externo.</p>}
+      {sub === "auditoria" && <Auditoria rid={rid} modo="tudo" />}
+      {sub === "lixeira" && <Auditoria rid={rid} modo="lixeira" />}
+    </div>
+  );
+}
+
+function Vinculos({ restaurants }: { restaurants: ConfigProps["restaurants"] }) {
+  const [edit, setEdit] = useState<Record<string, string>>({});
+  const [salvando, setSalvando] = useState("");
+  const salvar = async (id: string) => {
+    const fid = parseDriveFolderId(edit[id] || "");
+    if (!fid) { alert("Cole um link de pasta do Drive ou um id válido."); return; }
+    setSalvando(id);
+    try { await updateDoc(doc(db, "restaurants", id), { driveRootFolderId: fid }); setEdit((e) => ({ ...e, [id]: "" })); }
+    catch (e) { alert(e instanceof Error ? e.message : "Falha ao salvar."); }
+    finally { setSalvando(""); }
+  };
+  return (
+    <div className={CARD}>
+      <div className="px-4 py-3 border-b border-gray-100 dark:border-gray-800 text-sm text-gray-500">
+        Pasta raiz do Drive de cada empresa. É daqui que o módulo lê e organiza. (campo <code>driveRootFolderId</code> do cadastro)
+      </div>
+      <ul className="divide-y divide-gray-100 dark:divide-gray-800">
+        {restaurants.map((r) => (
+          <li key={r.id} className="px-4 py-3 flex flex-wrap items-center gap-3">
+            <span className="font-medium w-40 shrink-0">{r.nome}</span>
+            {r.driveRootFolderId ? (
+              <a className="text-xs text-violet-600 inline-flex items-center gap-1" href={`https://drive.google.com/drive/folders/${r.driveRootFolderId}`} target="_blank" rel="noreferrer">
+                <Check size={13} /> vinculada <ExternalLink size={11} />
+              </a>
+            ) : <span className="text-xs text-amber-600 inline-flex items-center gap-1"><AlertTriangle size={13} /> sem pasta</span>}
+            <div className="flex-1" />
+            <input className={`${SEL} max-w-xs`} placeholder="colar link/id da pasta" value={edit[r.id] || ""} onChange={(e) => setEdit((s) => ({ ...s, [r.id]: e.target.value }))} />
+            <button className={BTN_SEC} disabled={salvando === r.id || !edit[r.id]} onClick={() => salvar(r.id)}>
+              {salvando === r.id ? <Loader2 size={14} className="animate-spin" /> : <Link2 size={14} />} {r.driveRootFolderId ? "Trocar" : "Vincular"}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function Modelo({ rid, empresa, empresaNome, pessoa, onAplicou }: { rid: string; empresa: ConfigProps["empresa"]; empresaNome: string; pessoa: ConfigProps["pessoa"]; onAplicou: () => void }) {
+  const rootId = empresa?.driveRootFolderId || "";
+  const [cfg, setCfg] = useState<{ modeloAplicadoEm?: string } | null>(null);
+  const [rodando, setRodando] = useState(false);
+  const [prog, setProg] = useState("");
+  useEffect(() => ouvirConfig(rid, (c) => setCfg(c)), [rid]);
+
+  const aplicar = async () => {
+    if (!rootId) { alert("Vincule a pasta raiz desta empresa primeiro."); return; }
+    if (!confirm(`Criar as pastas-modelo que faltam em ${empresaNome}?\n\nSó cria o que não existe (áreas + subpastas de 1º nível). Nada é movido nem apagado.`)) return;
+    setRodando(true); setProg("");
+    try {
+      let criadas = 0;
+      const raiz = await arqList(rootId);
+      for (const a of AREAS_MODELO) {
+        setProg(`Área: ${a.nome}…`);
+        const existente = raiz.find((n) => n.isFolder && areaDaPasta(n.name)?.chave === a.chave);
+        const areaId = existente?.id || await arqEnsureFolder(rootId, nomeAreaEmpresa(a, empresaNome));
+        if (!existente) criadas++;
+        for (const s of a.subpastas) { await arqEnsureFolder(areaId, s); }
+      }
+      await salvarConfig({ id: rid, modeloAplicadoEm: new Date().toISOString() });
+      await registrar({ restaurantId: rid, acao: "aplicarModelo", itemNome: empresaNome, para: `${criadas} área(s) nova(s) + subpastas`, porUid: pessoa?.id || "?", porNome: pessoa?.nome || "?" });
+      setProg(`✓ Modelo aplicado. ${criadas} área(s) criada(s) (as que faltavam) + subpastas.`);
+      onAplicou();
+    } catch (e) {
+      setProg(e instanceof Error ? e.message : "Falha ao aplicar modelo.");
+    } finally { setRodando(false); }
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className={`${CARD} p-4`}>
+        <div className="flex flex-wrap items-center gap-3">
+          <FolderPlus size={18} className="text-violet-500" />
+          <div className="flex-1 min-w-[200px]">
+            <p className="font-semibold text-sm">Aplicar o modelo do grupo em {empresaNome}</p>
+            <p className="text-xs text-gray-500">Cria só o que falta (áreas + subpastas). Não move nem apaga nada. {cfg?.modeloAplicadoEm && `Última vez: ${fmtData(cfg.modeloAplicadoEm)}.`}</p>
+          </div>
+          <button className={BTN_PRI} disabled={rodando} onClick={aplicar}>{rodando ? <Loader2 size={15} className="animate-spin" /> : <FolderPlus size={15} />}Aplicar modelo</button>
+        </div>
+        {prog && <p className={`mt-2 text-sm ${prog.startsWith("✓") ? "text-emerald-600" : prog.includes("Falha") ? "text-rose-600" : "text-gray-500"}`}>{prog}</p>}
+      </div>
+      <div className={`${CARD} p-4`}>
+        <p className="text-xs font-bold uppercase tracking-wide text-gray-500 mb-2">Modelo canônico ({AREAS_MODELO.length} áreas)</p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {AREAS_MODELO.map((a) => (
+            <div key={a.chave} className="rounded-lg border border-gray-100 dark:border-gray-800 p-3">
+              <p className="font-semibold text-sm">{a.semSufixo ? a.nome : `${a.nome} | ${empresaNome}`}</p>
+              <p className="text-xs text-gray-500 mt-1">{a.chave === "contabil" ? "por ano / mês / tributo (criado sob demanda)" : a.subpastas.join(" · ") || "—"}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Auditoria({ rid, modo }: { rid: string; modo: "tudo" | "lixeira" }) {
+  const [logs, setLogs] = useState<ArqAuditoria[]>([]);
+  useEffect(() => ouvirAuditoria(rid, setLogs), [rid]);
+  const lista = modo === "lixeira" ? logs.filter((l) => l.acao === "trash") : logs;
+  const [restaurando, setRestaurando] = useState("");
+  const ACAO_LABEL: Record<string, string> = { upload: "Enviou", rename: "Renomeou", move: "Moveu", trash: "Pra lixeira", untrash: "Restaurou", criarPasta: "Criou pasta", aplicarModelo: "Aplicou modelo", vinculo: "Vinculou" };
+  return (
+    <div className={CARD}>
+      {modo === "lixeira" && <div className="px-4 py-3 border-b border-gray-100 dark:border-gray-800 text-sm text-gray-500">Itens mandados pra lixeira pelo módulo. Nada é apagado de verdade — dá pra restaurar aqui (volta pro lugar de origem no Drive).</div>}
+      {lista.length === 0 ? (
+        <div className="p-8 text-center text-gray-400 text-sm"><History className="inline mr-1" size={16} />Sem registros ainda.</div>
+      ) : (
+        <ul className="divide-y divide-gray-100 dark:divide-gray-800">
+          {lista.map((l) => (
+            <li key={l.id} className="px-4 py-2.5 flex flex-wrap items-center gap-2 text-sm">
+              <span className="text-[10px] px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-800 text-gray-500 w-24 text-center shrink-0">{ACAO_LABEL[l.acao] || l.acao}</span>
+              <span className="font-medium truncate max-w-[220px]">{l.itemNome}</span>
+              {l.para && <span className="text-xs text-gray-400">→ {l.para}</span>}
+              <div className="flex-1" />
+              <span className="text-xs text-gray-400">{l.porNome} · {new Date(l.em).toLocaleString("pt-BR")}</span>
+              {modo === "lixeira" && l.itemId && (
+                <button className={BTN_SEC} disabled={restaurando === l.id} onClick={async () => {
+                  setRestaurando(l.id);
+                  try { await arqUntrash(l.itemId!); await registrar({ restaurantId: rid, acao: "untrash", itemId: l.itemId, itemNome: l.itemNome, porUid: l.porUid, porNome: l.porNome }); }
+                  finally { setRestaurando(""); }
+                }}>{restaurando === l.id ? <Loader2 size={13} className="animate-spin" /> : <RotateCcw size={13} />}Restaurar</button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+//  Pequenos componentes
+// ════════════════════════════════════════════════════════════════════════════
+function TabBtn({ active, onClick, icon, children }: { active: boolean; onClick: () => void; icon: ReactNode; children: ReactNode }) {
+  return <button onClick={onClick} className={`inline-flex items-center gap-1.5 px-3 py-2 text-sm font-semibold border-b-2 -mb-px ${active ? "border-violet-600 text-violet-600" : "border-transparent text-gray-500 hover:text-gray-800 dark:hover:text-gray-200"}`}>{icon}{children}</button>;
+}
+function Badge({ icon, label, n, loading, onClick, tone }: { icon: ReactNode; label: string; n?: number; loading?: boolean; onClick: () => void; tone: "amber" | "rose" | "violet" }) {
+  const tones: Record<string, string> = {
+    amber: "border-amber-200 text-amber-700 dark:border-amber-800 dark:text-amber-300",
+    rose: "border-rose-200 text-rose-700 dark:border-rose-800 dark:text-rose-300",
+    violet: "border-violet-200 text-violet-700 dark:border-violet-800 dark:text-violet-300",
+  };
+  return (
+    <button onClick={onClick} className={`inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border text-xs font-semibold bg-white dark:bg-gray-900 ${tones[tone]}`}>
+      {icon}<span className="hidden sm:inline">{label}</span>
+      <span className="min-w-[18px] text-center">{loading ? <Loader2 size={11} className="animate-spin inline" /> : (n ?? 0)}</span>
+    </button>
+  );
+}
+function Campo({ label, children }: { label: string; children: ReactNode }) {
+  return <label className="block"><span className="text-[11px] font-bold text-gray-500 uppercase tracking-wide">{label}</span><div className="mt-1">{children}</div></label>;
+}
+function Aviso({ icon, titulo, texto }: { icon: ReactNode; titulo: string; texto: string }) {
+  return (
+    <div className={`${CARD} p-6 text-center`}>
+      <div className="w-10 h-10 mx-auto rounded-lg bg-gray-100 dark:bg-gray-800 grid place-items-center text-gray-400 mb-2">{icon}</div>
+      <p className="font-semibold">{titulo}</p>
+      <p className="text-sm text-gray-500 mt-1 max-w-md mx-auto">{texto}</p>
+    </div>
+  );
+}
+function Overlay({ titulo, onClose, children }: { titulo: string; onClose: () => void; children: ReactNode }) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-start justify-center p-4 sm:p-10 bg-black/40" onClick={onClose}>
+      <div className={`${CARD} w-full max-w-2xl max-h-[80vh] overflow-auto`} onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 dark:border-gray-800 sticky top-0 bg-white dark:bg-gray-900">
+          <h3 className="font-bold">{titulo}</h3>
+          <button onClick={onClose} className="text-gray-400 hover:text-gray-700"><X size={18} /></button>
+        </div>
+        <div className="p-4">{children}</div>
+      </div>
+    </div>
+  );
+}
+function Secao({ titulo, children }: { titulo: string; children: ReactNode }) {
+  return <div><p className="text-xs font-bold uppercase tracking-wide text-gray-500 mb-1">{titulo}</p><div className="divide-y divide-gray-50 dark:divide-gray-800/50">{children}</div></div>;
+}
+function ListaNodes({ nodes, vazio }: { nodes: DriveNode[]; vazio: string }) {
+  if (!nodes.length) return <p className="text-sm text-gray-400">{vazio}</p>;
+  return (
+    <ul className="divide-y divide-gray-50 dark:divide-gray-800/50">
+      {nodes.map((n) => (
+        <li key={n.id} className="py-2 flex items-center gap-2 text-sm">
+          <FileText size={14} className="text-gray-400 shrink-0" />
+          <a className="truncate hover:text-violet-600" href={n.webViewLink} target="_blank" rel="noreferrer">{n.name}</a>
+          <div className="flex-1" />
+          <span className="text-xs text-gray-400">{fmtBytes(n.size)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}

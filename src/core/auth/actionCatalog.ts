@@ -39,6 +39,19 @@ export type CatalogoAcao = {
 
 export const CATALOGO: CatalogoModulo[] = [
   {
+    id: "arquivos",
+    icon: "folder-open",
+    label: "Arquivos",
+    desc: "Gestão documental sobre o Drive das empresas: mapa, envio com IA, monitor, padronização, auditoria e lixeira",
+    area: "gestao",
+    acoes: [
+      { id: "ver",            label: "Ver e navegar os arquivos da empresa" },
+      { id: "editar",         label: "Enviar arquivos e mandar pra lixeira" },
+      { id: "configurar",     label: "Configurar: vínculos, padronização, permissões, auditoria", sensivel: true },
+      { id: "receberAvisos",  label: "Receber avisos do monitor documental na Central de Avisos", sensivel: true },
+    ],
+  },
+  {
     id: "reservas",
     icon: "calendar-check",
     label: "Reservas + CRM",

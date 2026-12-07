@@ -85,7 +85,7 @@ export type ModuleId =
   // Escritório
   | "fechamentoEscala" | "gorjetas" | "vt" | "vr" | "beneficios" | "beneficios2" | "compras" | "abastecimento" | "recebimento" | "fechamentoCaixa" | "recursos" | "faleDp"
   | "pessoas" | "comunicados" | "configuracoes" | "excecoes" | "analise-ponto" | "ptrp" | "admissao" | "processoSeletivo" | "sites" | "cardapio"
-  | "uniformes" | "ativos"
+  | "uniformes" | "ativos" | "arquivos"
   // Gestor de Tarefas + cadastros mestres
   | "tarefas"
   // Mapa de Projetos (mapa mental radial que compõe áreas/sub-áreas/tarefas do Gestor)
