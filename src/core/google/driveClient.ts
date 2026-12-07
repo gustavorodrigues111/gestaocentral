@@ -325,6 +325,21 @@ export async function downloadDriveFileBase64(fileId: string): Promise<string> {
   return arrayBufferToBase64(await res.arrayBuffer());
 }
 
+// Lista só as subpastas (folders) diretas de um pai (fallback navegador).
+export async function listSubfolders(parentId: string): Promise<Array<{ id: string; name: string }>> {
+  const token = await requestAccessToken();
+  const q = encodeURIComponent(
+    `'${parentId}' in parents and mimeType = 'application/vnd.google-apps.folder' and trashed = false`,
+  );
+  const res = await driveFetch(
+    `${DRIVE_API}/files?q=${q}&fields=files(id,name)&orderBy=name`,
+    { method: "GET" },
+    token,
+  );
+  const data = (await res.json()) as { files?: Array<{ id: string; name: string }> };
+  return data.files ?? [];
+}
+
 // Lista os arquivos (não-pasta, não-lixeira) dentro de uma pasta.
 export async function listFolderFiles(folderId: string): Promise<DriveFile[]> {
   const token = await requestAccessToken();

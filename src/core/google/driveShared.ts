@@ -13,7 +13,7 @@ import * as browser from "./driveClient";
 import type { DriveFile } from "./driveClient";
 import {
   centralConfigured, centralEnsureFolder, centralUpload,
-  centralDownloadBase64, centralListFolder,
+  centralDownloadBase64, centralListFolder, centralListSubfolders,
 } from "./driveCentral";
 import {
   SUBPASTAS_EMPREGADO, PASTA_DOCS_A_ASSINAR, PASTA_DOCS_ASSINADOS,
@@ -24,6 +24,11 @@ export type { DriveFile } from "./driveClient";
 
 export async function findOrCreateSubfolder(parentId: string, name: string): Promise<string> {
   return (await centralConfigured()) ? centralEnsureFolder(parentId, name) : browser.findOrCreateSubfolder(parentId, name);
+}
+
+// Lista só as subpastas diretas de um pai (central quando configurada; senão navegador).
+export async function listSubfolders(parentId: string): Promise<Array<{ id: string; name: string }>> {
+  return (await centralConfigured()) ? centralListSubfolders(parentId) : browser.listSubfolders(parentId);
 }
 
 export async function uploadFileToFolder(folderId: string, file: File): Promise<DriveFile> {

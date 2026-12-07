@@ -22,6 +22,7 @@ import {
   sugerirDestino, nomePadronizado, type Sugestao,
 } from "./model";
 import { ensureCaminho } from "./caminhos";
+import { listSubfolders } from "../../core/google/driveShared";
 import {
   ouvirAuditoria, registrar, ouvirConfig, salvarConfig,
   type ArqAuditoria,
@@ -626,24 +627,31 @@ function Mover({ rid, empresa, empresaNome, pessoa }: { rid: string; empresa: Co
   const area = AREAS_MODELO.find((a) => a.chave === areaCh) || AREAS_MODELO[0];
   const destLabel = [area.semSufixo ? area.nome : `${area.nome} | ${empresaNome}`, ...(sub ? [sub] : [])].join(" › ");
 
-  // Lote: move a "Empregados Ativos" de TODAS as empresas pro modelo (Pessoas ›
-  // Empregados Ativos), renomeando pra virar a pasta do modelo. 1 clique, sem colar link.
+  // Lote: organiza as pastas antigas no modelo, 1 clique, sem colar link.
+  // Empregados → Pessoas › Empregados › Empregados Ativos. PULA quem já está no
+  // lugar (não arranca pasta já aninhada e pareada com "Demitidos") e NÃO cria
+  // duplicata quando já existe um "Empregados Ativos" diferente no destino.
   async function organizarTudo() {
     if (!totalLote) { setLoteMsg("Nada a organizar (sem pastas de Empregados nem projetos com pasta central)."); return; }
     const resumo = [
       ...candEmp.map((r) => `• [Empregados] ${r.nome}`),
       ...candInv.map((p) => `• [Investimento] ${restaurants.find((r) => r.id === p.rid)?.nome}: ${p.nome}`),
     ].join("\n");
-    if (!confirm(`Organizar ${totalLote} pasta(s) pro modelo?\n\n• Empregados Ativos → Pessoas › Empregados Ativos\n• Projetos → Administrativo › Comprovantes de Investimento\n\nOs ids não mudam (links/arquivos seguem). Dá pra reverter.\n\n${resumo}`)) return;
+    if (!confirm(`Organizar até ${totalLote} pasta(s) pro modelo?\n\n• Empregados Ativos → Pessoas › Empregados › Empregados Ativos\n• Projetos → Administrativo › Comprovantes de Investimento\n\nO que já estiver no lugar é PULADO (nada é arrancado de onde está certo). Os ids não mudam (links/arquivos seguem). Dá pra reverter.\n\n${resumo}`)) return;
     setLoteRodando(true); setLoteMsg("");
-    let ok = 0; const falhas: string[] = [];
-    // 1) Empregados Ativos (vira a pasta do modelo).
+    let ok = 0, pulados = 0; const falhas: string[] = [];
+    // 1) Empregados Ativos → dentro do contêiner "Empregados" da área Pessoas.
     for (const r of candEmp) {
+      const ativosId = r.driveEmpregadosAtivosFolderId as string;
       try {
         setLoteMsg(`Empregados: ${r.nome}…`);
-        const pessoasId = await ensureCaminho(r.driveRootFolderId as string, r.nome || "", ["Pessoas"]);
-        await arqMove(r.driveEmpregadosAtivosFolderId as string, pessoasId, "Empregados Ativos");
-        await registrar({ restaurantId: r.id, acao: "move", itemId: r.driveEmpregadosAtivosFolderId as string, itemNome: `Empregados Ativos — ${r.nome}`, para: "Pessoas › Empregados Ativos", porUid: pessoa?.id || "?", porNome: pessoa?.nome || "?" });
+        const containerId = await ensureCaminho(r.driveRootFolderId as string, r.nome || "", ["Pessoas", "Empregados"]);
+        const filhos = await listSubfolders(containerId);
+        if (filhos.some((f) => f.id === ativosId)) { pulados++; continue; } // já no lugar
+        const conflito = filhos.find((f) => normNome(f.name) === "empregados ativos" && f.id !== ativosId);
+        if (conflito) { falhas.push(`${r.nome}: já existe um "Empregados Ativos" diferente no destino — não mesclei pra não misturar. Revise manualmente.`); continue; }
+        await arqMove(ativosId, containerId, "Empregados Ativos");
+        await registrar({ restaurantId: r.id, acao: "move", itemId: ativosId, itemNome: `Empregados Ativos — ${r.nome}`, para: "Pessoas › Empregados › Empregados Ativos", porUid: pessoa?.id || "?", porNome: pessoa?.nome || "?" });
         ok++;
       } catch (e) { falhas.push(`${r.nome} (empregados): ${e instanceof Error ? e.message : "erro"}`); }
     }
@@ -654,13 +662,15 @@ function Mover({ rid, empresa, empresaNome, pessoa }: { rid: string; empresa: Co
       try {
         setLoteMsg(`Investimento: ${p.nome}…`);
         const destId = await ensureCaminho(r.driveRootFolderId, r.nome || "", ["Administrativo", "Comprovantes de Investimento"]);
+        const filhos = await listSubfolders(destId);
+        if (filhos.some((f) => f.id === p.pastaId)) { pulados++; continue; } // já no lugar
         await arqMove(p.pastaId, destId);
         await registrar({ restaurantId: r.id, acao: "move", itemId: p.pastaId, itemNome: p.nome, para: "Administrativo › Comprovantes de Investimento", porUid: pessoa?.id || "?", porNome: pessoa?.nome || "?" });
         ok++;
       } catch (e) { falhas.push(`${p.nome} (investimento): ${e instanceof Error ? e.message : "erro"}`); }
     }
     setLoteRodando(false);
-    setLoteMsg(`✓ ${ok} movida(s)${falhas.length ? ` · ${falhas.length} falha(s): ${falhas.join(" | ")}` : ""}.`);
+    setLoteMsg(`✓ ${ok} movida(s)${pulados ? ` · ${pulados} já no lugar` : ""}${falhas.length ? ` · ${falhas.length} falha(s): ${falhas.join(" | ")}` : ""}.`);
   }
 
   async function resolver() {
@@ -694,7 +704,7 @@ function Mover({ rid, empresa, empresaNome, pessoa }: { rid: string; empresa: Co
           <Sparkles size={18} className="text-violet-500" />
           <div className="flex-1 min-w-[200px]">
             <p className="font-semibold text-sm">Organizar pastas antigas de todas as empresas</p>
-            <p className="text-xs text-gray-500">Move, de uma vez e sem colar link: <b>Empregados Ativos</b> → Pessoas › Empregados Ativos ({candEmp.length}) e <b>projetos de investimento</b> → Administrativo › Comprovantes de Investimento ({candInv.length}).</p>
+            <p className="text-xs text-gray-500">Move, de uma vez e sem colar link: <b>Empregados Ativos</b> → Pessoas › Empregados › Empregados Ativos ({candEmp.length}) e <b>projetos de investimento</b> → Administrativo › Comprovantes de Investimento ({candInv.length}). O que já está no lugar é pulado.</p>
           </div>
           <button className={BTN_PRI} disabled={loteRodando || !totalLote} onClick={organizarTudo}>{loteRodando ? <Loader2 size={15} className="animate-spin" /> : <FolderPlus size={15} />} Organizar tudo ({totalLote})</button>
         </div>

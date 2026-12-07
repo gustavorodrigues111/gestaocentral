@@ -10,7 +10,7 @@
 //  Exige usuário logado (Firebase ID token). Bytes não passam por aqui.
 // ════════════════════════════════════════════════════════════════════════════
 import { requireUser, AuthError } from "./_auth.js";
-import { isCentralConfigured, getCentralAccessToken, ensureTopFolder, ensureSubfolder, initResumableUpload, uploadMultipart, downloadFileBase64, listFolder, moveFolder } from "./_googleDrive.js";
+import { isCentralConfigured, getCentralAccessToken, ensureTopFolder, ensureSubfolder, initResumableUpload, uploadMultipart, downloadFileBase64, listFolder, listSubfolders, moveFolder } from "./_googleDrive.js";
 
 type VercelReq = { method?: string; headers?: Record<string, string | string[] | undefined>; body?: unknown };
 type VercelRes = { status: (code: number) => VercelRes; json: (body: unknown) => void };
@@ -82,6 +82,12 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
       if (!body.folderId) { res.status(400).json({ error: "Falta folderId." }); return; }
       const files = await listFolder(String(body.folderId), token);
       res.status(200).json({ files });
+      return;
+    }
+    if (action === "listSubfolders") {
+      if (!body.parentId) { res.status(400).json({ error: "Falta parentId." }); return; }
+      const folders = await listSubfolders(String(body.parentId), token);
+      res.status(200).json({ folders });
       return;
     }
     if (action === "moveFolder") {

@@ -42,7 +42,7 @@ export const AREAS_MODELO: AreaModelo[] = [
   {
     chave: "pessoas", nome: "Pessoas",
     subpastas: [
-      "Empregados Ativos", "Empregados Demitidos", "Escalas", "Estágios", "Vagas", "Job Description",
+      "Empregados", "Escalas", "Estágios", "Vagas", "Job Description",
       "Folha de Pagamento", "Gorjeta", "Freelas", "Relatório de Banco de Horas",
       "Relatórios Consolidados de RH", "Processos de RH", "Modelos de Documentos do DP",
       "Regulamento Interno", "Laudos de Segurança do Trabalho", "Uniformes e EPIs",
@@ -109,6 +109,39 @@ export function areaDaPasta(nomePasta: string): AreaModelo | null {
   // "planejamento.app" / "planejamento app"
   if (n.startsWith("planejamento")) return AREAS_MODELO.find((a) => a.chave === "planejamento") || null;
   return null;
+}
+
+// ── Casamento normalizado pra REUSAR pasta existente (nunca duplicar) ─────────
+// O Drive real tem grafias históricas ("Administração | Quibebe" vs o modelo
+// "Administrativo", "Pessoas | Puba Belém" com nome de empresa diferente do
+// registro). O ensureCaminho casa por estes helpers em vez de nome exato.
+
+// Base da área ignorando o sufixo "| Empresa" (pega só o 1º segmento).
+export function baseAreaNorm(nomePasta: string): string {
+  return normNome((nomePasta || "").split(/[|/]/)[0]);
+}
+
+// Grafias históricas que devem casar com a área do modelo (chave = base normalizada).
+const AREA_ALIASES: Record<string, string[]> = {
+  administrativo: ["administracao", "adm"],
+};
+
+// Um nome real de pasta casa com esta ÁREA do modelo? (ignora sufixo e grafia)
+export function pastaCasaArea(nomePasta: string, area: AreaModelo): boolean {
+  const n = baseAreaNorm(nomePasta);
+  const base = normNome(area.nome);
+  if (area.semSufixo) return n === base || n.startsWith("planejamento");
+  if (n === base) return true;
+  return (AREA_ALIASES[base] || []).includes(n);
+}
+
+// Um nome real casa com o CONTÊINER "Empregados" dentro de Pessoas?
+// Cobre "Empregados" e "Empregados <Empresa>" (ex.: "Empregados Sororoca"),
+// mas NÃO as folhas "Empregados Ativos"/"Empregados Demitidos".
+export function pastaCasaContainerEmpregados(nomePasta: string): boolean {
+  const n = normNome(nomePasta);
+  if (n === "empregados ativos" || n === "empregados demitidos") return false;
+  return n === "empregados" || n.startsWith("empregados ");
 }
 
 // ── Sugestão de destino por heurística (keyword → área/subpasta) ─────────────

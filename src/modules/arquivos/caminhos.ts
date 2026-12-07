@@ -15,8 +15,11 @@
 // Usa a MESMA primitiva central-aware dos módulos (central quando configurada,
 // navegador como fallback) — assim ensureDestino é drop-in de ensureModuloFolder,
 // preservando o fallback. Ver driveShared.
-import { findOrCreateSubfolder } from "../../core/google/driveShared";
-import { AREAS_MODELO, nomeAreaEmpresa, normNome } from "./model";
+import { findOrCreateSubfolder, listSubfolders } from "../../core/google/driveShared";
+import {
+  AREAS_MODELO, nomeAreaEmpresa, normNome,
+  pastaCasaArea, pastaCasaContainerEmpregados,
+} from "./model";
 
 // Caminho lógico de cada módulo dentro do modelo. 1º segmento = ÁREA (recebe o
 // sufixo "| Empresa" automaticamente); os demais são subpastas literais.
@@ -29,8 +32,8 @@ export const DESTINOS: Record<string, string[]> = {
   gorjetas:        ["Financeiro", "Valores de Gorjetas"],
   ddaMensal:       ["Financeiro", "Relatório de DDA Mensal"],
 
-  admissao:        ["Pessoas", "Empregados Ativos"],           // + [nome do empregado]
-  admissaoDemitidos: ["Pessoas", "Empregados Demitidos"],      // ex-empregados (desligados)
+  admissao:        ["Pessoas", "Empregados", "Empregados Ativos"],     // + [nome do empregado]
+  admissaoDemitidos: ["Pessoas", "Empregados", "Empregados Demitidos"], // ex-empregados (desligados)
   folhaPagamento:  ["Pessoas", "Folha de Pagamento"],
   laudosSeguranca: ["Pessoas", "Laudos de Segurança do Trabalho"],
   escalas:         ["Pessoas", "Escalas"],
@@ -75,13 +78,39 @@ export async function ensureCaminho(
 
   const [areaNome, ...resto] = caminho;
   const modelo = AREAS_MODELO.find((a) => normNome(a.nome) === normNome(areaNome));
-  // Nome real da área: usa a convenção do modelo ("<Área> | <Empresa>", exceto
-  // semSufixo). findOrCreateSubfolder reaproveita a pasta se já existir (idempotente).
+  // Nome canônico da área ("<Área> | <Empresa>", exceto semSufixo). Só é CRIADO
+  // se não houver nenhuma pasta existente que case (por área/grafia/sufixo).
   const areaLabel = modelo ? nomeAreaEmpresa(modelo, empresaNome) : areaNome;
 
-  let pai = await findOrCreateSubfolder(rootId, areaLabel);
-  for (const seg of resto) pai = await findOrCreateSubfolder(pai, seg);
+  // Área: reusa pasta existente mesmo com grafia/sufixo diferente (nunca duplica).
+  const matchArea = modelo
+    ? (nome: string) => pastaCasaArea(nome, modelo)
+    : (nome: string) => normNome(nome) === normNome(areaLabel);
+  let pai = await findOrReuseSubfolder(rootId, areaLabel, matchArea);
+
+  for (const seg of resto) {
+    // Contêiner "Empregados" casa "Empregados <Empresa>" histórico; demais segmentos
+    // casam por nome normalizado. Em qualquer caso, só cria se nada casar.
+    const match = normNome(seg) === "empregados"
+      ? pastaCasaContainerEmpregados
+      : (nome: string) => normNome(nome) === normNome(seg);
+    pai = await findOrReuseSubfolder(pai, seg, match);
+  }
   return pai;
+}
+
+// Acha uma subpasta existente que case pelo matcher (reusa, não duplica); se
+// nenhuma casar, cria com o nome canônico. O matcher roda sobre o NOME real das
+// subpastas do pai — toda a normalização vive no model.ts.
+async function findOrReuseSubfolder(
+  parentId: string,
+  nomeCanonico: string,
+  match: (nomeReal: string) => boolean,
+): Promise<string> {
+  const existentes = await listSubfolders(parentId);
+  const hit = existentes.find((f) => match(f.name));
+  if (hit) return hit.id;
+  return findOrCreateSubfolder(parentId, nomeCanonico);
 }
 
 // Açúcar: resolve pelo módulo + segmentos extras (ano/mês/nome/projeto…).

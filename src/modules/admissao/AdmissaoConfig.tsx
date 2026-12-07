@@ -154,7 +154,7 @@ export function AdmissaoConfig({ rid, activeRestaurant }: Props) {
       if (empresaRoot) {
         // Fonte única (Arquivos): {raiz empresa}/Pessoas | X/Empregados.
         folderId = await ensureDestino(empresaRoot, nome, "admissao");
-        folderNome = "Pessoas › Empregados";
+        folderNome = "Pessoas › Empregados › Empregados Ativos";
       } else {
         // Legado: pasta plana "Empregados Ativos — X".
         const parent = driveDestino.trim() ? parseDriveFolderId(driveDestino) : null;

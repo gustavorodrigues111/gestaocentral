@@ -130,6 +130,19 @@ export async function listFolder(folderId: string, token: string): Promise<Array
   return data.files ?? [];
 }
 
+// Lista só as SUBPASTAS (mimeType folder) diretas de um pai. Usado pelo módulo
+// Arquivos pra casar por nome normalizado (reusar pasta existente mesmo com
+// grafia diferente) em vez de criar duplicata por match exato.
+export async function listSubfolders(parentId: string, token: string): Promise<Array<{ id: string; name: string }>> {
+  const q = encodeURIComponent(`'${parentId}' in parents and mimeType = 'application/vnd.google-apps.folder' and trashed = false`);
+  const res = await driveFetch(
+    `${DRIVE_API}/files?q=${q}&fields=files(id,name)&orderBy=name&pageSize=1000&includeItemsFromAllDrives=true&${ALL_DRIVES}`,
+    { method: "GET" }, token,
+  );
+  const data = (await res.json()) as { files?: Array<{ id: string; name: string }> };
+  return data.files ?? [];
+}
+
 // Upload direto (multipart) pela conta central — recebe base64 do front e sobe
 // pro Google. Evita CORS do resumable no navegador. Limitado a ~4,5 MB (limite
 // de payload da serverless) — o front comprime imagens antes de mandar.
