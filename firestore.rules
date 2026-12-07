@@ -227,7 +227,9 @@ service cloud.firestore {
     // MÓDULO ARQUIVOS — auditoria (append), config e permissões por empresa (id=rid)
     match /arquivosAuditoria/{id}   { allow read, write: if authed(); }
     match /arquivosConfig/{rid}     { allow read, write: if authed(); }
-    match /arquivosPermissoes/{rid} { allow read, write: if authed(); }
+    // Leitura aberta (o gate de confidencial precisa carregar p/ todo mundo);
+    // escrita só pra quem configura o módulo nessa empresa (master incluso).
+    match /arquivosPermissoes/{rid} { allow read: if authed(); allow write: if podeModulo('arquivos', 'configurar', rid); }
     // FINANCEIRO (F2) — leitura só de quem tem permissão de VER Vendas na empresa
     // do doc (hoje = só master; nenhum perfil não-master tem vendas.ver). Escrita
     // só master (nenhum perfil concede lançar/quitar). Ver permUsuario/podeModulo.

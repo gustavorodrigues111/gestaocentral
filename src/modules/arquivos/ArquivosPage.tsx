@@ -18,15 +18,17 @@ import {
   type DriveNode,
 } from "../../core/google/driveArquivos";
 import {
-  AREAS_MODELO, areaDaPasta, nomeAreaEmpresa, normNome,
+  AREAS_MODELO, areaDaPasta, nomeAreaEmpresa, normNome, baseAreaNorm,
   sugerirDestino, nomePadronizado, type Sugestao,
 } from "./model";
 import { ensureCaminho } from "./caminhos";
 import { listSubfolders } from "../../core/google/driveShared";
 import {
   ouvirAuditoria, registrar, ouvirConfig, salvarConfig,
-  type ArqAuditoria,
+  ouvirPermissoes, salvarPermissoes,
+  type ArqAuditoria, type ArqPermissoes,
 } from "./repository";
+import { useTodasPessoas, usePessoasPorId } from "../../core/pessoas/PessoasContext";
 
 const DOMINIO_INTERNO = "@quibebe.com.br";
 
@@ -96,6 +98,20 @@ export function ArquivosPage() {
   const [overlay, setOverlay] = useState<null | "organizar" | "vencimentos" | "padrao">(null);
 
   useEffect(() => { arquivosConfigured().then(setCentral); }, []);
+
+  // ── Permissões: pastas restritas (gate de confidencial) ────────────────────
+  // Uma pasta marcada como restrita some do Mapa pra quem não está liberado.
+  // Master sempre vê. Casa por nome normalizado, ignorando o sufixo "| Empresa".
+  const [perm, setPerm] = useState<ArqPermissoes | null>(null);
+  useEffect(() => ouvirPermissoes(rid, setPerm), [rid]);
+  const podeVerPasta = useCallback((nome: string) => {
+    if (pessoa?.isMaster) return true;
+    const restr = perm?.restritas || {};
+    const base = baseAreaNorm(nome);
+    const chave = Object.keys(restr).find((k) => normNome(k) === base);
+    if (!chave) return true;                       // pasta não restrita → todos veem
+    return (restr[chave] || []).includes(pessoa?.id || "");
+  }, [perm, pessoa]);
 
   // ── Navegação do mapa ──────────────────────────────────────────────────────
   const [pilha, setPilha] = useState<Cripto[]>([]);   // breadcrumb (sem a raiz)
@@ -343,15 +359,15 @@ export function ArquivosPage() {
             <div className={`${CARD} p-6 text-center text-rose-600 text-sm`}>{erro}</div>
           ) : pilha.length === 0 ? (
             /* TOPO: grade de cards por área (igual ao mockup) */
-            nodes.filter((n) => n.isFolder).length === 0 ? (
+            nodes.filter((n) => n.isFolder && podeVerPasta(n.name)).length === 0 ? (
               <div className={`${CARD} p-8 text-center text-gray-400 text-sm`}>Nenhuma área ainda. Use <b>Config › Modelo</b> → "Aplicar modelo" pra criar a estrutura-padrão.</div>
             ) : (
               <div>
                 <h2 className="text-xs font-bold uppercase tracking-wide text-gray-500 mb-2">Áreas <span className="font-medium normal-case text-gray-400">· toque numa subpasta pra abrir</span></h2>
                 <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(270px, 1fr))" }}>
-                  {nodes.filter((n) => n.isFolder).map((area) => {
+                  {nodes.filter((n) => n.isFolder && podeVerPasta(n.name)).map((area) => {
                     const filhos = areaSubs[area.id] || [];
-                    const subs = filhos.filter((s) => s.isFolder);
+                    const subs = filhos.filter((s) => s.isFolder && podeVerPasta(s.name));
                     const arqs = filhos.filter((s) => !s.isFolder);
                     return (
                       <div key={area.id} className={`${CARD} p-4`}>
@@ -381,13 +397,13 @@ export function ArquivosPage() {
                 </div>
               </div>
             )
-          ) : nodes.length === 0 ? (
+          ) : nodes.filter((n) => podeVerPasta(n.name)).length === 0 ? (
             <div className={`${CARD} p-8 text-center text-gray-400 text-sm`}>Pasta vazia.</div>
           ) : (
             /* DENTRO de uma pasta: lista */
             <div className={CARD}>
               <ul className="divide-y divide-gray-100 dark:divide-gray-800">
-                {nodes.map((n) => (
+                {nodes.filter((n) => podeVerPasta(n.name)).map((n) => (
                   <li key={n.id} className="flex items-center gap-3 px-3 py-2 hover:bg-gray-50 dark:hover:bg-gray-800/50">
                     {n.isFolder
                       ? <button className="flex items-center gap-3 flex-1 text-left min-w-0" onClick={() => abrirPasta(n)}>
@@ -493,9 +509,118 @@ function ConfigTab({ rid, empresa, empresaNome, podeConfig, pessoa, onAplicou }:
       {sub === "vinculos" && <Vinculos empresa={empresa} />}
       {sub === "modelo" && <Modelo rid={rid} empresa={empresa} empresaNome={empresaNome} pessoa={pessoa} onAplicou={onAplicou} />}
       {sub === "mover" && <Mover rid={rid} empresa={empresa} empresaNome={empresaNome} pessoa={pessoa} />}
-      {sub === "permissoes" && <p className="text-sm text-gray-500">Permissões granulares por usuário e por pasta restrita entram aqui — a base já está no módulo (coleção arquivosPermissoes). Próxima iteração liga a matriz dos 4 usuários + leitor externo.</p>}
+      {sub === "permissoes" && <PermissoesArquivos rid={rid} />}
       {sub === "auditoria" && <Auditoria rid={rid} modo="tudo" />}
       {sub === "lixeira" && <Auditoria rid={rid} modo="lixeira" />}
+    </div>
+  );
+}
+
+// ── Permissões: pastas restritas (confidencial) por pessoa ───────────────────
+// Granular por pasta: cada pasta restrita tem sua lista de pessoas liberadas.
+// Pasta não listada = visível a quem tem acesso ao módulo. Master sempre vê.
+// Enforcement no Mapa via podeVerPasta (casa por nome normalizado).
+const CONFIDENCIAIS_SUGERIDAS = ["RH Confidencial", "Documentos dos Sócios", "Administrativo Sócios", "Senhas"];
+
+function PermissoesArquivos({ rid }: { rid: string }) {
+  const [perm, setPerm] = useState<ArqPermissoes | null>(null);
+  useEffect(() => ouvirPermissoes(rid, setPerm), [rid]);
+  const pessoas = useTodasPessoas().filter((p) => p.ativa !== false && p.nome && (p.restaurantIds || []).includes(rid));
+  const porId = usePessoasPorId();
+  const restritas = perm?.restritas || {};
+  const [novaPasta, setNovaPasta] = useState("");
+  const [busca, setBusca] = useState<Record<string, string>>({});
+  const [salvando, setSalvando] = useState(false);
+
+  async function salvar(next: Record<string, string[]>) {
+    setSalvando(true);
+    try { await salvarPermissoes({ id: rid, usuarios: perm?.usuarios || {}, restritas: next }); }
+    finally { setSalvando(false); }
+  }
+  const addPasta = (nome: string) => {
+    const n = nome.trim(); if (!n) return;
+    if (Object.keys(restritas).some((k) => normNome(k) === normNome(n))) { setNovaPasta(""); return; }
+    salvar({ ...restritas, [n]: [] }); setNovaPasta("");
+  };
+  const removePasta = (k: string) => { const n = { ...restritas }; delete n[k]; salvar(n); };
+  const addPessoa = (k: string, pid: string) => {
+    const atual = restritas[k] || []; if (atual.includes(pid)) return;
+    salvar({ ...restritas, [k]: [...atual, pid] }); setBusca((b) => ({ ...b, [k]: "" }));
+  };
+  const removePessoa = (k: string, pid: string) => salvar({ ...restritas, [k]: (restritas[k] || []).filter((x) => x !== pid) });
+
+  const todasOpcoes: string[] = [];
+  for (const a of AREAS_MODELO) { todasOpcoes.push(a.nome); for (const s of a.subpastas) todasOpcoes.push(s); }
+  const jaNorm = new Set(Object.keys(restritas).map(normNome));
+  const disponiveis = todasOpcoes.filter((o) => !jaNorm.has(normNome(o)));
+  const sugeridas = CONFIDENCIAIS_SUGERIDAS.filter((s) => !jaNorm.has(normNome(s)));
+  const chaves = Object.keys(restritas).sort((a, b) => a.localeCompare(b));
+
+  return (
+    <div className="space-y-4">
+      <div className={`${CARD} p-4 space-y-1`}>
+        <p className="font-semibold text-sm flex items-center gap-2"><ShieldCheck size={16} className="text-violet-500" /> Pastas restritas (confidencial)</p>
+        <p className="text-xs text-gray-500">Uma pasta marcada aqui <b>some do Mapa</b> pra quem não estiver na lista. <b>Master (donos) sempre vê.</b> Pastas não listadas ficam visíveis pra qualquer um com acesso ao módulo. A regra vale por nome — ex.: "RH Confidencial" protege essa pasta em qualquer empresa.</p>
+      </div>
+
+      <div className={`${CARD} p-4 space-y-3`}>
+        <p className="font-semibold text-sm">Tornar uma pasta restrita</p>
+        {sugeridas.length > 0 && (
+          <div className="flex flex-wrap gap-1.5 items-center">
+            <span className="text-[11px] text-gray-400">Sugeridas:</span>
+            {sugeridas.map((s) => (
+              <button key={s} onClick={() => addPasta(s)} className="text-xs px-2 py-1 rounded-lg border border-amber-200 text-amber-700 dark:border-amber-800 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-900/20">+ {s}</button>
+            ))}
+          </div>
+        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <select className={`${SEL} max-w-xs`} value={novaPasta} onChange={(e) => setNovaPasta(e.target.value)}>
+            <option value="">— escolher pasta do modelo —</option>
+            {disponiveis.map((o) => <option key={o} value={o}>{o}</option>)}
+          </select>
+          <button className={BTN_SEC} disabled={!novaPasta} onClick={() => addPasta(novaPasta)}><ShieldCheck size={14} /> Tornar restrita</button>
+        </div>
+      </div>
+
+      {chaves.length === 0 ? (
+        <div className={`${CARD} p-6 text-center text-gray-400 text-sm`}>Nenhuma pasta restrita. Tudo visível pra quem tem acesso ao módulo.</div>
+      ) : chaves.map((k) => {
+        const ids = restritas[k] || [];
+        const b = (busca[k] || "").toLowerCase();
+        const matches = b ? pessoas.filter((p) => !ids.includes(p.id) && (p.nome || "").toLowerCase().includes(b)).slice(0, 6) : [];
+        return (
+          <div key={k} className={`${CARD} p-4 space-y-3`}>
+            <div className="flex items-center gap-2">
+              <Folder size={15} className="text-violet-500 shrink-0" />
+              <span className="font-semibold text-sm flex-1 truncate">{k}</span>
+              <button className="text-xs text-rose-600 hover:underline inline-flex items-center gap-1" onClick={() => removePasta(k)}><Trash2 size={13} /> Deixar de restringir</button>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {ids.length === 0 && <span className="text-xs text-gray-400">Só master vê. Adicione abaixo quem mais pode ver.</span>}
+              {ids.map((pid) => (
+                <span key={pid} className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-lg bg-violet-50 text-violet-700 dark:bg-violet-900/30 dark:text-violet-300">
+                  {porId[pid]?.nome || pid}
+                  <button onClick={() => removePessoa(k, pid)} className="hover:text-rose-600"><X size={12} /></button>
+                </span>
+              ))}
+            </div>
+            <div className="max-w-sm">
+              <div className="flex items-center gap-2">
+                <Search size={14} className="text-gray-400 shrink-0" />
+                <input className={`${SEL} flex-1`} placeholder="buscar pessoa pra liberar…" value={busca[k] || ""} onChange={(e) => setBusca((prev) => ({ ...prev, [k]: e.target.value }))} />
+              </div>
+              {matches.length > 0 && (
+                <div className="mt-1 border border-gray-100 dark:border-gray-800 rounded-lg overflow-hidden">
+                  {matches.map((p) => (
+                    <button key={p.id} onClick={() => addPessoa(k, p.id)} className="w-full text-left text-sm px-3 py-1.5 hover:bg-gray-50 dark:hover:bg-gray-800">{p.nome}</button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })}
+      {salvando && <p className="text-xs text-gray-400">Salvando…</p>}
     </div>
   );
 }
