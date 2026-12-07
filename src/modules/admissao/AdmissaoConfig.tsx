@@ -29,6 +29,7 @@ import type { CanalContato, Cargo, ContatoExterno, DocumentoAdmissaoDef, Restaur
 import { isDriveConfigured } from "../../core/google/driveConfig";
 import { pickDriveFolder } from "../../core/google/drivePicker";
 import { centralConfigured, centralEnsureTopFolder, centralEnsureFolder, centralMoveFolder, parseDriveFolderId } from "../../core/google/driveCentral";
+import { ensureDestino } from "../arquivos/caminhos";
 
 type Props = {
   rid: string;
@@ -147,16 +148,27 @@ export function AdmissaoConfig({ rid, activeRestaurant }: Props) {
     setDriveMsg(""); setDrivePicking(true);
     try {
       const nome = activeRestaurant.nome || "Empresa";
-      const parent = driveDestino.trim() ? parseDriveFolderId(driveDestino) : null;
-      if (driveDestino.trim() && !parent) throw new Error("Link/ID da pasta de destino inválido.");
-      const folderId = parent
-        ? await centralEnsureFolder(parent, `Empregados Ativos — ${nome}`)
-        : (await centralEnsureTopFolder(`Empregados Ativos — ${nome}`)).folderId;
+      const empresaRoot = activeRestaurant.driveRootFolderId;
+      let folderId: string;
+      let folderNome: string;
+      if (empresaRoot) {
+        // Fonte única (Arquivos): {raiz empresa}/Pessoas | X/Empregados.
+        folderId = await ensureDestino(empresaRoot, nome, "admissao");
+        folderNome = "Pessoas › Empregados";
+      } else {
+        // Legado: pasta plana "Empregados Ativos — X".
+        const parent = driveDestino.trim() ? parseDriveFolderId(driveDestino) : null;
+        if (driveDestino.trim() && !parent) throw new Error("Link/ID da pasta de destino inválido.");
+        folderId = parent
+          ? await centralEnsureFolder(parent, `Empregados Ativos — ${nome}`)
+          : (await centralEnsureTopFolder(`Empregados Ativos — ${nome}`)).folderId;
+        folderNome = `Empregados Ativos — ${nome}`;
+      }
       await salvarConfigAdmissao(rid, {
         driveEmpregadosAtivosFolderId: folderId,
-        driveEmpregadosAtivosFolderNome: `Empregados Ativos — ${nome}`,
+        driveEmpregadosAtivosFolderNome: folderNome,
       });
-      setDriveFolder({ id: folderId, nome: `Empregados Ativos — ${nome}` });
+      setDriveFolder({ id: folderId, nome: folderNome });
       setDriveDestino("");
       setDriveMsg("✓ Pasta central pronta.");
     } catch (e) {
