@@ -10,6 +10,7 @@ import { useAuth } from "../../core/auth/AuthContext";
 import { Modal } from "../../core/ui/Modal";
 import { Button } from "../../core/ui/Button";
 import { sanitizeForFirestore } from "../../core/firebase/sanitize";
+import { descartarSessao } from "./sessaoLifecycle";
 import { UNIDADES_ABREV } from "../../core/types";
 import type { ContagemSessao, ContagemSessaoStatus, Insumo } from "../../core/types";
 
@@ -129,6 +130,7 @@ function DetalheModal({ sessao, insumos, rid, podeEditar, onContinuar, onClose }
     return m;
   });
   const [salvando, setSalvando] = useState(false);
+  const [descProg, setDescProg] = useState<{ feito: number; total: number } | null>(null);
   const [err, setErr] = useState("");
 
   const linhas = useMemo(() => Object.entries(sessao.valores || {})
@@ -234,17 +236,12 @@ function DetalheModal({ sessao, insumos, rid, podeEditar, onContinuar, onClose }
   async function descartar() {
     if (!me || travada) return;
     if (!confirm("Descartar esta contagem?\n\nEla sai da lista do Novo pedido e vai pro grupo \"Descartadas\" (dá pra Retomar depois se precisar). Use pra limpar contagens incompletas ou duplicadas.")) return;
-    setSalvando(true); setErr("");
+    setSalvando(true); setErr(""); setDescProg({ feito: 0, total: 0 });
     try {
-      const now = new Date().toISOString();
-      const snap = await getDocs(query(collection(db, "contagens"), where("sessaoId", "==", sessao.id)));
-      for (const d of snap.docs) await deleteDoc(d.ref);
-      await updateDoc(doc(db, "contagemSessoes", sessao.id), sanitizeForFirestore({
-        status: "descartada", descartadaEm: now, descartadaPorNome: me.nome, atualizadoEm: now, atualizadoPorNome: me.nome,
-      }));
+      await descartarSessao(sessao.id, { id: me.id, nome: me.nome }, (feito, total) => setDescProg({ feito, total }));
       onClose();
     } catch (e) { setErr(e instanceof Error ? e.message : "Erro ao descartar"); }
-    finally { setSalvando(false); }
+    finally { setSalvando(false); setDescProg(null); }
   }
 
   const info = STATUS_INFO[st];
@@ -292,9 +289,21 @@ function DetalheModal({ sessao, insumos, rid, podeEditar, onContinuar, onClose }
 
         {err && <div className="text-sm text-rose-600">{err}</div>}
 
+        {descProg && (
+          <div className="rounded-lg border border-rose-200 dark:border-rose-900/50 bg-rose-50/60 dark:bg-rose-900/15 px-3 py-2">
+            <div className="flex items-center justify-between text-[12px] text-rose-700 dark:text-rose-300 mb-1">
+              <span className="inline-flex items-center gap-1.5"><Trash2 size={13} /> Descartando contagem…</span>
+              <span className="tabular-nums font-semibold">{descProg.total ? `${descProg.feito}/${descProg.total}` : "preparando…"}</span>
+            </div>
+            <div className="h-1.5 rounded-full bg-rose-100 dark:bg-rose-900/40 overflow-hidden">
+              <div className="h-full bg-rose-500 dark:bg-rose-400 transition-all duration-200" style={{ width: descProg.total ? `${Math.round((descProg.feito / descProg.total) * 100)}%` : "8%" }} />
+            </div>
+          </div>
+        )}
+
         <div className="flex justify-end gap-2 pt-2 border-t border-gray-200 dark:border-gray-800">
           {(st === "cancelada" || st === "descartada") && <Button variant="secondary" onClick={() => void retomar()} disabled={salvando}><span className="inline-flex items-center gap-1.5"><RotateCcw size={14} /> Retomar</span></Button>}
-          {!editando && podeDescartar && <Button variant="secondary" onClick={() => void descartar()} disabled={salvando}><span className="inline-flex items-center gap-1.5 text-rose-600 dark:text-rose-400"><Ban size={14} /> Descartar</span></Button>}
+          {!editando && podeDescartar && <Button variant="secondary" onClick={() => void descartar()} disabled={salvando}><span className="inline-flex items-center gap-1.5 text-rose-600 dark:text-rose-400"><Ban size={14} /> {descProg ? "Descartando…" : "Descartar"}</span></Button>}
           {!editando && podeReabrir && <Button variant="secondary" onClick={() => void reabrir()} disabled={salvando}><span className="inline-flex items-center gap-1.5"><RotateCcw size={14} /> Reabrir p/ incluir itens</span></Button>}
           {editando ? (
             <>

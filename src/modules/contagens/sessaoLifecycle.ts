@@ -14,7 +14,7 @@
 //   • o live só é apagado DEPOIS de tudo confirmado → se cair no meio, nada parcial
 //     vira oficial e o retry completa sem lixo.
 // ════════════════════════════════════════════════════════════════════════════
-import { deleteDoc, doc, setDoc, writeBatch } from "firebase/firestore";
+import { collection, deleteDoc, doc, getDocs, query, setDoc, updateDoc, where, writeBatch } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
 import { sanitizeForFirestore } from "../../core/firebase/sanitize";
 import type { ContagemSessao, Insumo } from "../../core/types";
@@ -92,6 +92,37 @@ export async function finalizarSessao(
   // Só agora apaga o live — se algo acima falhar, o live permanece e o retry completa.
   await deleteDoc(doc(db, "contagemSessoes", `${rid}_live`)).catch(() => {});
   return itens.length;
+}
+
+/**
+ * Descarta uma contagem FINALIZADA (incompleta/duplicada): apaga as linhas em
+ * `contagens` dela em LOTES (rápido, ~1 ida à rede por 400) com progresso, e marca
+ * a sessão como "descartada" (retomável). Apaga as linhas → sai do Novo pedido e
+ * não polui estoque/sugestões. `onProgress(feito, total)` reporta o avanço.
+ */
+export async function descartarSessao(
+  sessaoId: string,
+  me: Ator,
+  onProgress?: (feito: number, total: number) => void,
+): Promise<void> {
+  const now = new Date().toISOString();
+  const snap = await getDocs(query(collection(db, "contagens"), where("sessaoId", "==", sessaoId)));
+  const refs = snap.docs.map((d) => d.ref);
+  const LOTE = 400;
+  onProgress?.(0, refs.length);
+  let feito = 0;
+  for (let i = 0; i < refs.length; i += LOTE) {
+    const chunk = refs.slice(i, i + LOTE);
+    const batch = writeBatch(db);
+    for (const r of chunk) batch.delete(r);
+    await batch.commit();
+    feito += chunk.length;
+    onProgress?.(feito, refs.length);
+  }
+  // Só marca descartada depois que as linhas sumiram (se cair no meio, o retry completa).
+  await updateDoc(doc(db, "contagemSessoes", sessaoId), sanitizeForFirestore({
+    status: "descartada", descartadaEm: now, descartadaPorNome: me.nome, atualizadoEm: now, atualizadoPorNome: me.nome,
+  }));
 }
 
 /** Cancela a sessão viva (guarda em "canceladas", retomável no Histórico). */
