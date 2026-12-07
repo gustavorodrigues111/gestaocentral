@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Building2, CalendarDays, Package, Banknote, Send, TriangleAlert, FolderOpen, FileText, Check, CheckCheck, X, Copy, Plus, Pencil, Trash2, Sparkles, Minus, Clock, Store, ChevronDown, MoreHorizontal, Mail, Phone, ExternalLink, Users, MessageSquare, RefreshCw, Loader2, Radio, LayoutGrid, List, Hand, type LucideIcon } from "lucide-react";
+import { Building2, CalendarDays, Package, Banknote, Send, TriangleAlert, FolderOpen, FileText, Check, CheckCheck, X, Copy, Plus, Pencil, Trash2, Sparkles, Minus, Clock, Store, ChevronDown, ChevronRight, MoreHorizontal, Mail, Phone, ExternalLink, Users, MessageSquare, RefreshCw, Loader2, Radio, LayoutGrid, List, Hand, type LucideIcon } from "lucide-react";
 import { deleteDoc, doc, updateDoc } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
 import { useAuth } from "../../core/auth/AuthContext";
@@ -64,18 +64,24 @@ const ehMonitoravel = (f?: Fornecedor): boolean => !!(f && f.whatsappGrupoWaId &
 // ── Kanban: colunas do ciclo do pedido ───────────────────────────────────────
 // Os monitoráveis ANDAM sozinhos entre Enviado → Confirmado / Com ressalva (IA);
 // o usuário arrasta pra mudar o ciclo (A enviar → Enviado → Recebido).
-type ColKey = "a_enviar" | "enviado" | "confirmado" | "ressalva" | "recebido";
+type ColKey = "a_enviar" | "enviado" | "confirmado" | "ressalva" | "a_vincular";
 const KANBAN_COLS: { key: ColKey; label: string; icon: LucideIcon; accent: string }[] = [
   { key: "a_enviar",   label: "A enviar",    icon: FileText,      accent: "text-gray-600 dark:text-gray-300" },
   { key: "enviado",    label: "Enviado",     icon: Send,          accent: "text-indigo-600 dark:text-indigo-300" },
   { key: "confirmado", label: "Confirmado",  icon: CheckCheck,    accent: "text-emerald-600 dark:text-emerald-300" },
   { key: "ressalva",   label: "Com ressalva", icon: TriangleAlert, accent: "text-amber-600 dark:text-amber-300" },
-  { key: "recebido",   label: "Recebido",    icon: Package,       accent: "text-emerald-700 dark:text-emerald-400" },
+  { key: "a_vincular", label: "A vincular",  icon: Hand,          accent: "text-sky-600 dark:text-sky-300" },
 ];
-// Em qual coluna o pedido está hoje. Cancelado fica fora do board.
+const ehRecebido = (p: Pedido) => p.status === "recebido_ok" || p.status === "recebido_div";
+// "Já foi recebido" rápido e ainda sem NF → fica no board pra vincular depois.
+const ehPendenteVinculo = (p: Pedido) => ehRecebido(p) && !!p.recebimentoPendenteVinculo && !p.recebimentoNotaId;
+// Recebido "de verdade" (pela conferência/NF) → sai do board pra seção de recebidos.
+const ehRecebidoCompleto = (p: Pedido) => ehRecebido(p) && !ehPendenteVinculo(p);
+
+// Em qual coluna o pedido está hoje. Cancelado e recebido-completo ficam fora do board.
 function colunaDe(p: Pedido, monit: boolean): ColKey | null {
   if (p.status === "rascunho" || p.status === "aprovado") return "a_enviar";
-  if (p.status === "recebido_ok" || p.status === "recebido_div") return "recebido";
+  if (ehRecebido(p)) return ehPendenteVinculo(p) ? "a_vincular" : null;
   if (p.status === "cancelado") return null;
   // enviado:
   if (!monit) return "enviado";
@@ -139,26 +145,36 @@ export function PedidosTab({ pedidos, podeConfig, insumos = [], recebimentos = [
 
   // Dados do Kanban: todos (menos cancelado), filtrados só pela busca (as colunas
   // já representam o status). Mover = arrastar card → aplica a transição.
+  const buscaCasa = (p: Pedido, s: string) => !s || semAcento(p.fornecedorNomeSnapshot).includes(s) || p.itens.some(it => semAcento(it.insumoNomeSnapshot).includes(s));
+  // Board: tudo que ainda está no ciclo (fora cancelado e recebido-completo).
   const kanbanPedidos = useMemo(() => {
     const s = semAcento(search.trim());
-    return pedidos.filter(p => {
-      if (p.status === "cancelado") return false;
-      if (s && !semAcento(p.fornecedorNomeSnapshot).includes(s) && !p.itens.some(it => semAcento(it.insumoNomeSnapshot).includes(s))) return false;
-      return true;
-    });
+    return pedidos.filter(p => p.status !== "cancelado" && !ehRecebidoCompleto(p) && buscaCasa(p, s));
+  }, [pedidos, search]);
+  // Seção "Pedidos recebidos" (abaixo do board): já conferidos/vinculados.
+  const recebidosCompletos = useMemo(() => {
+    const s = semAcento(search.trim());
+    return pedidos.filter(p => ehRecebidoCompleto(p) && buscaCasa(p, s))
+      .sort((a, b) => (b.recebidoEm || b.atualizadoEm || "").localeCompare(a.recebidoEm || a.atualizadoEm || ""));
   }, [pedidos, search]);
 
   async function moverPara(p: Pedido, col: ColKey) {
     if (!me) return;
     const monit = ehMonitoravel(fornById.get(p.fornecedorId));
     if (colunaDe(p, monit) === col) return;
-    if (col === "recebido") { setRecebendo(p); return; }   // receber precisa das quantidades → modal
     const now = new Date().toISOString();
     const patch: Record<string, unknown> = { atualizadoEm: now };
-    if (col === "a_enviar") {
+    if (col === "a_vincular") {
+      // Arrastar pra "A vincular" = "já foi recebido" rápido (confere/NF depois).
+      patch.status = "recebido_ok";
+      patch.recebimentoPendenteVinculo = true;
+      if (!p.recebidoEm) { patch.recebidoEm = now; patch.recebidoPor = me.id; }
+    } else if (col === "a_enviar") {
       patch.status = "aprovado";
+      patch.recebimentoPendenteVinculo = false;
     } else {
       patch.status = "enviado";
+      patch.recebimentoPendenteVinculo = false;
       if (!p.enviadoEm) { patch.enviadoEm = now; patch.enviadoPor = me.id; }
       const estado: PedidoConfirmacaoEstado = col === "confirmado" ? "confirmado"
         : col === "ressalva" ? (p.confirmacao?.estado === "diferenca" ? "diferenca" : "excecao")
@@ -297,6 +313,13 @@ export function PedidosTab({ pedidos, podeConfig, insumos = [], recebimentos = [
             onReceber={(p) => setRecebendo(p)}
             onMover={moverPara}
           />
+          <RecebidosSection
+            pedidos={recebidosCompletos}
+            fornById={fornById}
+            podeConfig={podeConfig}
+            insumos={insumos}
+            onVincular={(p) => setRecebendo(p)}
+          />
         </div>
       )}
 
@@ -327,7 +350,7 @@ function PedidosKanban({ pedidos, fornById, podeConfig, insumos, onReceber, onMo
   const [dragId, setDragId] = useState<string | null>(null);
 
   const porColuna = useMemo(() => {
-    const m: Record<ColKey, Pedido[]> = { a_enviar: [], enviado: [], confirmado: [], ressalva: [], recebido: [] };
+    const m: Record<ColKey, Pedido[]> = { a_enviar: [], enviado: [], confirmado: [], ressalva: [], a_vincular: [] };
     for (const p of pedidos) { const c = colunaDe(p, ehMonitoravel(fornById.get(p.fornecedorId))); if (c) m[c].push(p); }
     const recente = (a: Pedido, b: Pedido) => (b.enviadoEm || b.criadoEm || "").localeCompare(a.enviadoEm || a.criadoEm || "");
     for (const k of Object.keys(m) as ColKey[]) m[k].sort(recente);
@@ -487,14 +510,27 @@ function PedidoKanbanCard({ pedido, fornecedor, monitoravel, podeConfig, insumos
   const [enviarOpen, setEnviarOpen] = useState(false);
   const [editarOpen, setEditarOpen] = useState(false);
   const [detalheOpen, setDetalheOpen] = useState(false);
+  const [remarcarOpen, setRemarcarOpen] = useState(false);
 
   const conf = pedido.confirmacao;
   const estadoConf: PedidoConfirmacaoEstado = conf?.estado || "aguardando";
   const mostraConf = monitoravel && pedido.status === "enviado";
   const naoEnviado = pedido.status === "rascunho" || pedido.status === "aprovado";
   const recebido = pedido.status === "recebido_ok" || pedido.status === "recebido_div";
+  const pendenteVinculo = ehPendenteVinculo(pedido);
+  const comRessalva = pedido.status === "enviado" && (estadoConf === "excecao" || estadoConf === "diferenca");
   const ConfIcon = CONF_LUCIDE[estadoConf];
   const StatusIcon = PEDIDO_STATUS_LUCIDE[pedido.status];
+
+  // "Já foi recebido" rápido: marca recebido mas fica em "A vincular" (confere/NF depois).
+  async function jaFoiRecebido() {
+    if (!me) return;
+    await setStatus("recebido_ok", { recebimentoPendenteVinculo: true, recebidoEm: pedido.recebidoEm || new Date().toISOString(), recebidoPor: pedido.recebidoPor || me.id });
+  }
+  // Desfaz o "já foi recebido" (volta pro ciclo). Usado na coluna A vincular.
+  async function desfazerRecebido() {
+    await setStatus("enviado", { recebimentoPendenteVinculo: false });
+  }
 
   // Faixa lateral de cor pela situação (ecoa o sombreamento da lista).
   const accent = recebido ? "border-l-emerald-500"
@@ -540,13 +576,22 @@ function PedidoKanbanCard({ pedido, fornecedor, monitoravel, podeConfig, insumos
   if (podeConfig) {
     if (naoEnviado) {
       acoes.push({ label: "Editar", icon: Pencil, onClick: () => setEditarOpen(true) });
-      acoes.push({ label: "Receber", icon: Package, onClick: onReceber });
+      acoes.push({ label: "Receber (conferir)", icon: Package, onClick: onReceber });
+      acoes.push({ label: "Já foi recebido", icon: CheckCheck, onClick: () => void jaFoiRecebido() });
       acoes.push({ label: "Excluir", icon: Trash2, onClick: () => void excluir(), danger: true });
     } else if (pedido.status === "enviado") {
       acoes.push({ label: "Reenviar", icon: Send, onClick: () => setEnviarOpen(true) });
-      acoes.push({ label: "Receber", icon: Package, onClick: onReceber });
-      acoes.push({ label: "Cancelar", icon: X, onClick: () => { if (confirm("Cancelar este pedido?")) void setStatus("cancelado"); }, danger: true });
+      acoes.push({ label: "Receber (conferir)", icon: Package, onClick: onReceber });
+      acoes.push({ label: "Já foi recebido", icon: CheckCheck, onClick: () => void jaFoiRecebido() });
+      if (comRessalva) acoes.push({ label: "Remarcar entrega", icon: CalendarDays, onClick: () => setRemarcarOpen(true) });
+      acoes.push({ label: comRessalva ? "Cancelar (sem estoque)" : "Cancelar", icon: X, onClick: () => { if (confirm(comRessalva ? "Cancelar este pedido? Use quando o fornecedor não tem o produto." : "Cancelar este pedido?")) void setStatus("cancelado"); }, danger: true });
+    } else if (pendenteVinculo) {
+      acoes.push({ label: "Vincular recebimento", icon: Package, onClick: onReceber });
+      acoes.push({ label: "Desfazer recebido", icon: Send, onClick: () => void desfazerRecebido() });
+      acoes.push({ label: "Excluir", icon: Trash2, onClick: () => void excluir(), danger: true });
     } else {
+      // recebido-completo (seção abaixo do board)
+      if (recebido && !pedido.recebimentoNotaId) acoes.push({ label: "Vincular nota (NF)", icon: Package, onClick: onReceber });
       acoes.push({ label: "Excluir", icon: Trash2, onClick: () => void excluir(), danger: true });
     }
   }
@@ -623,18 +668,32 @@ function PedidoKanbanCard({ pedido, fornecedor, monitoravel, podeConfig, insumos
         {pedido.totalEstimado != null && pedido.totalEstimado > 0 && <span className="inline-flex items-center gap-1"><Banknote size={11} /> R$ {pedido.totalEstimado.toFixed(2)}</span>}
       </button>
 
+      {pedido.remarcadoPara && (
+        <div className="mx-2 mt-1 inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-violet-100 text-violet-700 dark:bg-violet-900/40 dark:text-violet-300">
+          <CalendarDays size={10} /> remarcado p/ {new Date(pedido.remarcadoPara + "T12:00:00").toLocaleDateString("pt-BR")}
+        </div>
+      )}
+      {pendenteVinculo && (
+        <div className="mx-2 mt-1.5 text-[11px] text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-900/20 rounded px-2 py-1 leading-snug inline-flex items-start gap-1">
+          <Hand size={12} className="shrink-0 mt-0.5" /> Marcado como recebido — falta conferir/vincular a nota.
+        </div>
+      )}
+
       {mostraConf && conf?.resumo && (
         <div className="mx-2 mt-1.5 text-[11px] text-gray-600 dark:text-gray-300 bg-gray-50 dark:bg-gray-800/50 rounded px-2 py-1 leading-snug">{conf.resumo}</div>
       )}
 
-      {podeConfig && (naoEnviado || pedido.status === "enviado") && (
+      {podeConfig && (naoEnviado || pedido.status === "enviado" || pendenteVinculo) && (
         <div className="px-2 pb-2 pt-1.5">
           {naoEnviado
             ? <button type="button" onClick={() => setEnviarOpen(true)} className="w-full inline-flex items-center justify-center gap-1.5 text-[12px] font-medium rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white py-1.5"><Send size={13} /> Enviar pedido</button>
+            : pendenteVinculo
+            ? <button type="button" onClick={onReceber} className="w-full inline-flex items-center justify-center gap-1.5 text-[12px] font-medium rounded-lg bg-sky-600 hover:bg-sky-700 text-white py-1.5"><Package size={13} /> Vincular recebimento</button>
             : <button type="button" onClick={onReceber} className="w-full inline-flex items-center justify-center gap-1.5 text-[12px] font-medium rounded-lg border border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800 py-1.5"><Package size={13} /> Receber</button>}
         </div>
       )}
 
+      {remarcarOpen && <RemarcarModal pedido={pedido} onClose={() => setRemarcarOpen(false)} />}
       {enviarOpen && <EnviarPedidoModal pedido={pedido} fornecedor={fornecedor} jaEnviado={pedido.status === "enviado"} onEnviado={() => void setStatus("enviado")} onClose={() => setEnviarOpen(false)} />}
       {editarOpen && <EditarPedidoModal pedido={pedido} insumos={insumos} onClose={() => setEditarOpen(false)} />}
       {detalheOpen && (
@@ -647,6 +706,88 @@ function PedidoKanbanCard({ pedido, fornecedor, monitoravel, podeConfig, insumos
           onMarcar={(e) => void marcarConf(e)}
           onClose={() => setDetalheOpen(false)}
         />
+      )}
+    </div>
+  );
+}
+
+// ── RemarcarModal — fornecedor adiou a entrega (sem estoque na semana, etc.) ──
+// Guarda a nova data prevista e devolve o pedido ao ciclo (confirmação "aguardando"),
+// pra não ficar travado em "Com ressalva".
+function RemarcarModal({ pedido, onClose }: { pedido: Pedido; onClose: () => void }) {
+  const { pessoa: me } = useAuth();
+  const [data, setData] = useState<string>(pedido.remarcadoPara || "");
+  const [motivo, setMotivo] = useState("");
+  const [saving, setSaving] = useState(false);
+  async function salvar() {
+    if (!me || !data) return;
+    setSaving(true);
+    try {
+      const now = new Date().toISOString();
+      const resumoBase = pedido.confirmacao?.resumo ? pedido.confirmacao.resumo + " · " : "";
+      const dataBR = new Date(data + "T12:00:00").toLocaleDateString("pt-BR");
+      await updateDoc(doc(db, "pedidos", pedido.id), sanitizeForFirestore({
+        remarcadoPara: data, remarcadoEm: now, remarcadoPor: me.id,
+        // Devolve ao ciclo: deixa de ficar preso em "Com ressalva".
+        confirmacao: { ...(pedido.confirmacao || {}), estado: "aguardando", porIA: false, corrigidoPor: me.id, analisadoEm: now, resumo: `${resumoBase}Remarcado p/ ${dataBR}${motivo.trim() ? " — " + motivo.trim() : ""}` },
+        atualizadoEm: now,
+      }));
+      onClose();
+    } catch (e) { alert(e instanceof Error ? e.message : "Erro"); } finally { setSaving(false); }
+  }
+  return (
+    <Modal title={<span className="inline-flex items-center gap-2"><CalendarDays size={18} /> Remarcar entrega</span>} onClose={onClose} maxWidth="max-w-sm">
+      <div className="space-y-3">
+        <p className="text-sm text-gray-600 dark:text-gray-400">O fornecedor adiou a entrega (ex.: sem estoque esta semana). Marque a nova data prevista — o pedido volta pro acompanhamento e sai de "Com ressalva".</p>
+        <div>
+          <label className="text-xs font-semibold text-gray-600 dark:text-gray-400">Nova data prevista</label>
+          <input type="date" value={data} onChange={e => setData(e.target.value)} className="w-full mt-1 h-9 px-3 text-sm rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900" />
+        </div>
+        <div>
+          <label className="text-xs font-semibold text-gray-600 dark:text-gray-400">Motivo (opcional)</label>
+          <input value={motivo} onChange={e => setMotivo(e.target.value)} placeholder="ex: sem estoque, entrega só semana que vem" className="w-full mt-1 h-9 px-3 text-sm rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900" />
+        </div>
+        <div className="flex justify-end gap-2 pt-2 border-t border-gray-200 dark:border-gray-800">
+          <Button variant="secondary" onClick={onClose}>Cancelar</Button>
+          <Button onClick={() => void salvar()} disabled={saving || !data}>{saving ? "..." : "Remarcar"}</Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+// ── RecebidosSection — pedidos já recebidos (fora do board, pra não acumular) ──
+function RecebidosSection({ pedidos, fornById, podeConfig, insumos, onVincular }: {
+  pedidos: Pedido[]; fornById: Map<string, Fornecedor>; podeConfig: boolean; insumos: Insumo[]; onVincular: (p: Pedido) => void;
+}) {
+  const [aberto, setAberto] = useState(false);
+  const [verTudo, setVerTudo] = useState(false);
+  if (pedidos.length === 0) return null;
+  const LIMITE = 9;
+  const mostrados = verTudo ? pedidos : pedidos.slice(0, LIMITE);
+  return (
+    <div className="mt-3 rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-900/30">
+      <button type="button" onClick={() => setAberto(o => !o)} className="w-full flex items-center justify-between gap-2 px-3 py-2.5 text-left">
+        <span className="inline-flex items-center gap-2 text-[12px] font-bold uppercase tracking-wide text-emerald-700 dark:text-emerald-400">
+          {aberto ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+          <Package size={14} /> Pedidos recebidos
+        </span>
+        <span className="text-gray-400 font-semibold tabular-nums text-xs">{pedidos.length}</span>
+      </button>
+      {aberto && (
+        <div className="px-2 pb-3 space-y-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+            {mostrados.map(p => (
+              <PedidoKanbanCard key={p.id} pedido={p} fornecedor={fornById.get(p.fornecedorId)} monitoravel={ehMonitoravel(fornById.get(p.fornecedorId))}
+                podeConfig={podeConfig} insumos={insumos} onReceber={() => onVincular(p)} />
+            ))}
+          </div>
+          {pedidos.length > LIMITE && (
+            <button type="button" onClick={() => setVerTudo(v => !v)} className="w-full text-[12px] font-medium text-indigo-600 dark:text-indigo-400 hover:underline py-1">
+              {verTudo ? "Ver menos" : `Ver todos (${pedidos.length})`}
+            </button>
+          )}
+        </div>
       )}
     </div>
   );
@@ -1212,11 +1353,12 @@ function ReceberModal({ pedido, insumos, recebimentos, onClose }: { pedido: Pedi
       const status: PedidoStatus = temDivergencia ? "recebido_div" : "recebido_ok";
       const now = new Date().toISOString();
       await updateDoc(doc(db, "pedidos", pedido.id), sanitizeForFirestore({
-        itens: itensRec, status, recebidoEm: now, recebidoPor: me.id,
+        itens: itensRec, status, recebidoEm: pedido.recebidoEm || now, recebidoPor: pedido.recebidoPor || me.id,
         observacaoRecebimento: obs.trim() || undefined,
         recebimentoNotaId: notaId || undefined,
         recebimentoVinculadoEm: notaId ? now : undefined,
         recebimentoVinculadoPor: notaId ? me.id : undefined,
+        recebimentoPendenteVinculo: false,   // conferência feita → sai de "A vincular" pra "Recebidos"
         atualizadoEm: now,
       }));
       // Mão dupla: marca a NF como vinculada a este pedido (baixa).

@@ -3198,6 +3198,14 @@ export type Pedido = {
   recebimentoNotaId?: string | null;  // NF que deu baixa neste pedido
   recebimentoVinculadoEm?: string | null;
   recebimentoVinculadoPor?: string | null;
+  // "Já foi recebido" rápido: marcado como recebido SEM reconciliar/vincular NF ainda.
+  // Enquanto true (e sem recebimentoNotaId), o pedido fica na coluna "A vincular" do
+  // Kanban — não some pra seção de recebidos. Limpo ao vincular/receber de verdade.
+  recebimentoPendenteVinculo?: boolean;
+  // ─ Remarcação (fornecedor sem estoque / adiou a entrega) ─
+  remarcadoPara?: string | null;      // nova data prevista (yyyy-mm-dd)
+  remarcadoEm?: string | null;        // ISO de quando foi remarcado
+  remarcadoPor?: string | null;       // quem remarcou
   // ─ Confirmação do fornecedor (IA lê a resposta no grupo de WhatsApp) ─
   // Só faz sentido quando o pedido foi postado num GRUPO (canal monitorável):
   // o número do Evolution está no grupo, recebe as respostas, e a IA classifica.
