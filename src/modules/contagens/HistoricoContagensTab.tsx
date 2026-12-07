@@ -192,8 +192,28 @@ function DetalheModal({ sessao, insumos, rid, podeEditar, onContinuar, onClose }
     finally { setSalvando(false); }
   }
 
+  // Descartar uma contagem finalizada (ex.: incompleta/duplicada de Wi-Fi ruim):
+  // vira "cancelada" (reversível via Retomar) e apaga as linhas em `contagens` dela
+  // pra sair da escolha do Novo pedido e não poluir estoque/sugestões.
+  async function descartar() {
+    if (!me || travada) return;
+    if (!confirm("Descartar esta contagem?\n\nEla sai da lista do Novo pedido e vira \"Cancelada\" (dá pra Retomar depois se precisar). Use pra limpar contagens incompletas ou duplicadas.")) return;
+    setSalvando(true); setErr("");
+    try {
+      const now = new Date().toISOString();
+      const snap = await getDocs(query(collection(db, "contagens"), where("sessaoId", "==", sessao.id)));
+      for (const d of snap.docs) await deleteDoc(d.ref);
+      await updateDoc(doc(db, "contagemSessoes", sessao.id), sanitizeForFirestore({
+        status: "cancelada", canceladaEm: now, canceladaPorNome: me.nome, atualizadoEm: now, atualizadoPorNome: me.nome,
+      }));
+      onClose();
+    } catch (e) { setErr(e instanceof Error ? e.message : "Erro ao descartar"); }
+    finally { setSalvando(false); }
+  }
+
   const info = STATUS_INFO[st];
   const podeReabrir = podeEditar && !travada && (st === "realizada" || st === "editada");
+  const podeDescartar = podeEditar && !travada && (st === "realizada" || st === "editada");
   return (
     <Modal title={<span className="inline-flex items-center gap-2">Contagem · {fmtDia(sessao.data)}{sessao.turno ? ` · ${sessao.turno}` : ""}</span>} onClose={onClose} maxWidth="max-w-lg"
       headerAction={podeEditar && !travada && st !== "cancelada" && !editando ? <button type="button" onClick={() => setEditando(true)} title="Editar contagem" className="text-gray-400 hover:text-indigo-600 dark:hover:text-indigo-400 p-1"><Pencil size={16} /></button> : undefined}>
@@ -238,6 +258,7 @@ function DetalheModal({ sessao, insumos, rid, podeEditar, onContinuar, onClose }
 
         <div className="flex justify-end gap-2 pt-2 border-t border-gray-200 dark:border-gray-800">
           {st === "cancelada" && <Button variant="secondary" onClick={() => void retomar()} disabled={salvando}><span className="inline-flex items-center gap-1.5"><RotateCcw size={14} /> Retomar</span></Button>}
+          {!editando && podeDescartar && <Button variant="secondary" onClick={() => void descartar()} disabled={salvando}><span className="inline-flex items-center gap-1.5 text-rose-600 dark:text-rose-400"><Ban size={14} /> Descartar</span></Button>}
           {!editando && podeReabrir && <Button variant="secondary" onClick={() => void reabrir()} disabled={salvando}><span className="inline-flex items-center gap-1.5"><RotateCcw size={14} /> Reabrir p/ incluir itens</span></Button>}
           {editando ? (
             <>
