@@ -7,12 +7,16 @@
 //  pedir um CAMINHO LÓGICO aqui, e o módulo Arquivos devolve o folderId, criando
 //  o que faltar dentro da estrutura-padrão do grupo (AREAS_MODELO).
 //
-//  ⚠️ ESQUELETO: nada ainda consome isto. Nenhum módulo foi migrado. Ligar um
-//  por vez, com fallback pro folderId legado, e só então remover o "vincular
-//  pasta" daquele módulo. Ver DESTINOS + ensureDestino abaixo.
+//  Migração INCREMENTAL, um módulo por vez. 1º consumidor: Recebimento
+//  (ensureDestino(root, "", "recebimentoApp") → planejamento.app/Recebimento,
+//  mesmo destino do antigo ensureModuloFolder). Próximos: Fechamento de Caixa,
+//  Investimentos, Admissão. Ver DESTINOS + ensureDestino abaixo.
 // ════════════════════════════════════════════════════════════════════════════
-import { arqEnsureFolder, arqList } from "../../core/google/driveArquivos";
-import { AREAS_MODELO, areaDaPasta, nomeAreaEmpresa, normNome } from "./model";
+// Usa a MESMA primitiva central-aware dos módulos (central quando configurada,
+// navegador como fallback) — assim ensureDestino é drop-in de ensureModuloFolder,
+// preservando o fallback. Ver driveShared.
+import { findOrCreateSubfolder } from "../../core/google/driveShared";
+import { AREAS_MODELO, nomeAreaEmpresa, normNome } from "./model";
 
 // Caminho lógico de cada módulo dentro do modelo. 1º segmento = ÁREA (recebe o
 // sufixo "| Empresa" automaticamente); os demais são subpastas literais.
@@ -70,16 +74,12 @@ export async function ensureCaminho(
 
   const [areaNome, ...resto] = caminho;
   const modelo = AREAS_MODELO.find((a) => normNome(a.nome) === normNome(areaNome));
+  // Nome real da área: usa a convenção do modelo ("<Área> | <Empresa>", exceto
+  // semSufixo). findOrCreateSubfolder reaproveita a pasta se já existir (idempotente).
+  const areaLabel = modelo ? nomeAreaEmpresa(modelo, empresaNome) : areaNome;
 
-  // Nível 0 = área. Tenta achar a área existente (mesmo com grafia divergente).
-  const raiz = await arqList(rootId);
-  const areaExistente = raiz.find((n) => n.isFolder && (
-    (modelo && areaDaPasta(n.name)?.chave === modelo.chave) || normNome(n.name) === normNome(areaNome)
-  ));
-  let pai = areaExistente?.id
-    || await arqEnsureFolder(rootId, modelo ? nomeAreaEmpresa(modelo, empresaNome) : areaNome);
-
-  for (const seg of resto) pai = await arqEnsureFolder(pai, seg);
+  let pai = await findOrCreateSubfolder(rootId, areaLabel);
+  for (const seg of resto) pai = await findOrCreateSubfolder(pai, seg);
   return pai;
 }
 

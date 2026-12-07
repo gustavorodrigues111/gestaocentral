@@ -27,7 +27,7 @@ import { montarCandidatos } from "./matchPedido";
 import { requestAccessToken } from "../../core/google/driveClient";
 import { findOrCreateSubfolder, uploadFileToFolder } from "../../core/google/driveShared";
 import { centralConfigured } from "../../core/google/driveCentral";
-import { ensureModuloFolder } from "../../core/google/driveModulo";
+import { ensureDestino } from "../arquivos/caminhos";
 import { authHeader } from "../../core/firebase/idToken";
 
 // Pasta do módulo dentro da pasta-raiz do restaurante:
@@ -1457,7 +1457,7 @@ function EditarRecebimentoModal({ nota, restaurant, onClose, onSaved }: {
       if (boletosNovos.length) {
         if (!(await centralConfigured())) await requestAccessToken();
         const label = nota.semanaLabel || semanaDe(new Date()).label;
-        const base = await ensureModuloFolder(restaurant.driveRootFolderId as string, MODULO);
+        const base = await ensureDestino(restaurant.driveRootFolderId as string, "", "recebimentoApp");
         const semanaId = await findOrCreateSubfolder(base, label);
         const boletosFolderId = await findOrCreateSubfolder(semanaId, `boletos da semana ${label}`);
         const fornecedorSlug = (emissor.trim() || "fornecedor").replace(/[\\/]/g, "-");
@@ -1752,7 +1752,7 @@ function IncluirDanfeModal({ nota, restaurant, por, onClose, onSaved }: {
       if (temArquivos && !(await centralConfigured())) await requestAccessToken();
       const agora = new Date();
       const label = nota.semanaLabel || semanaDe(agora).label; // mantém os arquivos junto do romaneio
-      const base = temArquivos ? await ensureModuloFolder(restaurant.driveRootFolderId as string, MODULO) : "";
+      const base = temArquivos ? await ensureDestino(restaurant.driveRootFolderId as string, "", "recebimentoApp") : "";
       const semanaId = temArquivos ? await findOrCreateSubfolder(base, label) : "";
       const fornecedorSlug = (emissor.trim() || "fornecedor").replace(/[\\/]/g, "-");
       const dataSlug = dataEmissao ? dataEmissao.split("-").reverse().join(".") : `${pad(agora.getDate())}.${pad(agora.getMonth() + 1)}.${String(agora.getFullYear()).slice(2)}`;
@@ -2106,7 +2106,7 @@ function NovoRecebimentoModal({ rid, restaurant, por, arquivoInicial, tipoDocume
       const recebidoEm = agora.toISOString();
       const { label } = semanaDe(agora);
       etapa = "criar a pasta do recebimento no Drive";
-      const base = temArquivos ? await ensureModuloFolder(restaurant.driveRootFolderId as string, MODULO) : "";
+      const base = temArquivos ? await ensureDestino(restaurant.driveRootFolderId as string, "", "recebimentoApp") : "";
       const semanaId = temArquivos ? await findOrCreateSubfolder(base, label) : "";
       // Nome dos arquivos: "<fornecedor> <data emissão> nota" (e ...boleto / boleto1, boleto2…).
       const fornecedorSlug = (emissor.trim() || "fornecedor").replace(/[\\/]/g, "-");
