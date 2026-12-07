@@ -26,7 +26,7 @@ import { enviarWhatsapp } from "../../core/whatsapp/enviar";
 import type { AnexoFechamento, ComandaCadastro, ComandaConsumo, FechamentoCaixa, GrupoAnexoFechamento, MaquininhaFechamento, Pessoa, TurnoCaixa } from "../../core/types";
 import { GRUPO_ANEXO_LABEL, TURNO_CAIXA_LABEL } from "../../core/types";
 import { findOrCreateSubfolder, uploadFileToFolder } from "../../core/google/driveShared";
-import { ensureModuloFolder } from "../../core/google/driveModulo";
+import { ensureDestino } from "../arquivos/caminhos";
 import { authHeader } from "../../core/firebase/idToken";
 import { paraOcrBlock, carimbarImagem } from "../../core/imagem/processarImagem";
 import { exportarFechamentosPDF, exportarFechamentosXLSX, exportarComandasPDF, exportarComandasXLSX } from "./exportFechamentos";
@@ -686,7 +686,7 @@ function NovoFechamentoModal({ rid, restaurant, pessoas, por, recentes, onClose,
       if (anexos.length && !driveFeitoRef.current) {
         // {raiz}/planejamento.app/Fechamentos / <dia dd.mm.aaaa> / <turno> /
         passo = "abrir a pasta Fechamentos no Drive";
-        const base = await comTimeout(ensureModuloFolder(restaurant.driveRootFolderId as string, "Fechamentos"), 30000, passo);
+        const base = await comTimeout(ensureDestino(restaurant.driveRootFolderId as string, "", "fechamentosApp"), 30000, passo);
         passo = `abrir a pasta do dia (${diaLabel(data)}) no Drive`;
         const diaId = await comTimeout(findOrCreateSubfolder(base, diaLabel(data)), 30000, passo);
         passo = `abrir a pasta do turno (${TURNO_CAIXA_LABEL[turno]}) no Drive`;
