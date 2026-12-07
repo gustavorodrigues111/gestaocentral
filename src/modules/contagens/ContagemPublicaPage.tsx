@@ -6,7 +6,8 @@
 // ════════════════════════════════════════════════════════════════════════════
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useParams } from "react-router-dom";
-import { MapPin, Loader2, ClipboardList } from "lucide-react";
+import { MapPin, Loader2, ClipboardList, Download } from "lucide-react";
+import { gerarContagemPublicaPDF } from "./contagemPublicaPDF";
 
 type Item = { id: string; nome: string; unidade: string; unidadeOutroLabel?: string; area: string; locais: string[]; fornecedor?: string };
 const SEM = "Sem espaço definido";
@@ -24,6 +25,18 @@ export function ContagemPublicaPage() {
   const [counts, setCounts] = useState<Record<string, string>>({});   // `${id}|${local}` → string
   const [finalizados, setFinalizados] = useState<Set<string>>(() => { try { const f = (JSON.parse(localStorage.getItem(`contar:${token}`) || "{}").finalizados as unknown); return new Set(Array.isArray(f) ? f.map(String) : []); } catch { return new Set(); } });   // `${cat}|${local}` finalizados no botão
   const [enviando, setEnviando] = useState(false);
+  const [baixandoPdf, setBaixandoPdf] = useState(false);
+
+  async function baixarPDF() {
+    if (baixandoPdf) return;
+    setBaixandoPdf(true);
+    try {
+      const ok = await gerarContagemPublicaPDF({ restauranteNome, nome: nome.trim(), itens, counts });
+      if (!ok) alert("Nada contado neste aparelho ainda.");
+    } catch { alert("Não consegui gerar o PDF agora. Tente de novo."); }
+    finally { setBaixandoPdf(false); }
+  }
+  const temContagem = Object.values(counts).some(v => v !== "");
 
   useEffect(() => {
     if (!token) { setErro("Link inválido."); setLoading(false); return; }
@@ -192,11 +205,20 @@ export function ContagemPublicaPage() {
   // OBRIGADO
   return (
     <Tela sub={restauranteNome}>
-      <div className="text-center py-10">
+      <div className="text-center py-8">
         <div className="w-20 h-20 rounded-full bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-300 grid place-items-center text-4xl mx-auto mb-3">🙏</div>
         <h2 className="text-2xl font-bold">Obrigado, {nome.split(" ")[0] || "você"}!</h2>
         <p className="text-gray-500 text-sm mt-1">Sua contagem foi enviada. Um responsável finaliza por dentro do sistema.</p>
       </div>
+      {temContagem && (
+        <div className="rounded-2xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50/60 dark:bg-indigo-900/15 p-4 text-center">
+          <p className="text-[13px] text-indigo-900 dark:text-indigo-200 font-semibold">Salve uma cópia de segurança</p>
+          <p className="text-[12px] text-indigo-700/80 dark:text-indigo-300/80 mt-0.5 mb-3">Se a internet falhar, você ainda tem o que contou pra reconferir.</p>
+          <button className={btnP} disabled={baixandoPdf} onClick={() => void baixarPDF()}>
+            <span className="inline-flex items-center justify-center gap-2">{baixandoPdf ? <Loader2 className="animate-spin" size={18} /> : <Download size={18} />} {baixandoPdf ? "Gerando…" : "Salvar PDF da minha contagem"}</span>
+          </button>
+        </div>
+      )}
     </Tela>
   );
 }

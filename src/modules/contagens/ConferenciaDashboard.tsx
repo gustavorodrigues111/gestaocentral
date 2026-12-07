@@ -13,7 +13,7 @@ import { sanitizeForFirestore } from "../../core/firebase/sanitize";
 import { UNIDADES_ABREV } from "../../core/types";
 import type { ContagemSessao, Insumo } from "../../core/types";
 import { finalizarSessao, cancelarSessao } from "./sessaoLifecycle";
-import { ClipboardCheck, ChevronDown, ChevronRight, Pencil, Check, X, Radio, History, Users, Ban, Save } from "lucide-react";
+import { ClipboardCheck, ChevronDown, ChevronRight, Pencil, Check, X, Radio, History, Users, Ban, Save, Loader2 } from "lucide-react";
 
 const SEM = "Sem espaço definido";
 type LogEntry = { restaurantId: string; nome: string; em: string; itens?: { insumoId: string; local: string; qty: number }[] };
@@ -113,6 +113,7 @@ export function ConferenciaDashboard({ rid, podeEditar, podeCancelar = false, po
   }
 
   const [acaoBusy, setAcaoBusy] = useState<"" | "fin" | "cancel">("");
+  const [finProg, setFinProg] = useState<{ done: number; total: number } | null>(null);
 
   async function encerrar() {
     if (!sessao || !me || acaoBusy) return;
@@ -125,9 +126,10 @@ export function ConferenciaDashboard({ rid, podeEditar, podeCancelar = false, po
     if (!sessao || !me || acaoBusy) return;
     if (!confirm(`Finalizar a contagem? Ela vira contagem oficial (${nContados} item(ns)) e some do ao vivo.`)) return;
     setAcaoBusy("fin");
-    try { await finalizarSessao(rid, sessao, insumos, me); }
-    catch (e) { alert(e instanceof Error ? e.message : "Erro ao finalizar"); }
-    finally { setAcaoBusy(""); }
+    setFinProg({ done: 0, total: nContados });
+    try { await finalizarSessao(rid, sessao, insumos, me, (done, total) => setFinProg({ done, total })); }
+    catch (e) { alert(e instanceof Error ? e.message : "Erro ao finalizar. Nada parcial foi gravado — pode tentar de novo."); }
+    finally { setAcaoBusy(""); setFinProg(null); }
   }
 
   async function salvar(i: Insumo) {
@@ -198,8 +200,15 @@ export function ConferenciaDashboard({ rid, podeEditar, podeCancelar = false, po
           )}
           {podeFinalizar && (
             <button type="button" onClick={() => void finalizar()} disabled={!!acaoBusy || nContados === 0}
-              className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50">
-              <Save size={15} /> {acaoBusy === "fin" ? "Finalizando…" : "Finalizar contagem"}
+              className="relative flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-80 overflow-hidden">
+              {acaoBusy === "fin" && finProg && finProg.total > 0 && (
+                <span className="absolute inset-0 bg-emerald-800/40 transition-all" style={{ width: `${Math.round((finProg.done / finProg.total) * 100)}%` }} />
+              )}
+              <span className="relative inline-flex items-center gap-1.5">
+                {acaoBusy === "fin"
+                  ? <><Loader2 size={15} className="animate-spin" /> {finProg ? `Gravando ${finProg.done}/${finProg.total}…` : "Finalizando…"}</>
+                  : <><Save size={15} /> Finalizar contagem</>}
+              </span>
             </button>
           )}
         </div>

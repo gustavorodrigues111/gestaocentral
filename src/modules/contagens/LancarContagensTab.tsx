@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Package, Search, Ruler, Save, Minus, Plus, Radio, Ban, ArrowLeft, WifiOff, MapPin, BarChart3 } from "lucide-react";
-import { addDoc, collection, deleteDoc, deleteField, doc, onSnapshot, setDoc, updateDoc } from "firebase/firestore";
+import { deleteField, doc, onSnapshot, setDoc, updateDoc } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
 import { useAuth } from "../../core/auth/AuthContext";
 import { Button } from "../../core/ui/Button";
 import { sanitizeForFirestore } from "../../core/firebase/sanitize";
+import { finalizarSessao, cancelarSessao } from "./sessaoLifecycle";
 import { semAcento } from "../../core/texto";
 import { todayYmd } from "../../core/utils/date";
 import { UNIDADES_ABREV } from "../../core/types";
@@ -33,6 +34,7 @@ export function LancarContagensTab({ insumos, ultimaContagem, restaurantId, pode
   const [obsDrafts, setObsDrafts] = useState<Record<string, string>>({});
   const [nome, setNome] = useState("");
   const [saving, setSaving] = useState(false);
+  const [finProg, setFinProg] = useState<{ done: number; total: number } | null>(null);
   const [err, setErr] = useState("");
   const [okMsg, setOkMsg] = useState("");
   const [online, setOnline] = useState(typeof navigator !== "undefined" ? navigator.onLine : true);
@@ -145,7 +147,7 @@ export function LancarContagensTab({ insumos, ultimaContagem, restaurantId, pode
   }
 
   async function salvarTudo() {
-    if (!me) return;
+    if (!me || !sessao) return;
     const itens = valoresParaGravar();
     if (itens.length === 0) { setErr("Conte pelo menos um item"); return; }
     // Confere espaços com itens sem contar (nem zerado) — pra ninguém esquecer.
@@ -154,26 +156,13 @@ export function LancarContagensTab({ insumos, ultimaContagem, restaurantId, pode
       const lista = parciais.map(p => `• ${p.e}: faltam ${p.faltam}`).join("\n");
       if (!confirm(`Alguns espaços têm itens sem contar:\n\n${lista}\n\nEsses itens ficam como "sem contagem" (fora do pedido) — não viram 0.\n\nFinalizar mesmo assim?`)) return;
     }
-    setErr(""); setOkMsg(""); setSaving(true);
+    setErr(""); setOkMsg(""); setSaving(true); setFinProg({ done: 0, total: itens.length });
     try {
-      const now = new Date().toISOString();
-      const regRef = await addDoc(collection(db, "contagemSessoes"), sanitizeForFirestore({
-        restaurantId, data: dataAtual, nome: nome.trim() || undefined, status: "realizada", valores: sessao?.valores || {},
-        iniciadoPor: sessao?.iniciadoPor || me.id, iniciadoPorNome: sessao?.iniciadoPorNome || me.nome, iniciadoEm: sessao?.iniciadoEm || now,
-        finalizadaEm: now, finalizadaPor: me.id, finalizadaPorNome: me.nome, totalItens: itens.length, atualizadoEm: now,
-      }));
-      const sessaoId = regRef.id;
-      for (const it of itens) {
-        const insumo = insumos.find(i => i.id === it.insumoId); if (!insumo) continue;
-        await addDoc(collection(db, "contagens"), sanitizeForFirestore({
-          restaurantId, insumoId: it.insumoId, insumoNomeSnapshot: insumo.nome, unidadeSnapshot: insumo.unidade,
-          qty: it.qty, porLocal: it.porLocal, data: dataAtual, observacao: it.obs, registradoEm: now, registradoPor: me.id, registradoNome: me.nome, sessaoId,
-        }));
-      }
-      await deleteDoc(doc(db, "contagemSessoes", sessionId)).catch(() => {});
-      setDrafts({}); setObsDrafts({}); setOkMsg(`✓ Contagem finalizada — ${itens.length} item(ns)`); setTimeout(() => setOkMsg(""), 3000);
+      // Finalização compartilhada: lote atômico + idempotente (sem duplicar se cair a rede).
+      const n = await finalizarSessao(restaurantId, sessao, insumos, me, (done, total) => setFinProg({ done, total }));
+      setDrafts({}); setObsDrafts({}); setOkMsg(`✓ Contagem finalizada — ${n} item(ns)`); setTimeout(() => setOkMsg(""), 3000);
       onSair?.();
-    } catch (e) { setErr(e instanceof Error ? e.message : "Erro"); } finally { setSaving(false); }
+    } catch (e) { setErr(e instanceof Error ? e.message : "Erro ao finalizar. Nada parcial foi gravado — pode tentar de novo."); } finally { setSaving(false); setFinProg(null); }
   }
 
   async function abortar() {
@@ -182,13 +171,7 @@ export function LancarContagensTab({ insumos, ultimaContagem, restaurantId, pode
     if (!confirm("Tem certeza? Os valores ficam em 'canceladas' (dá pra retomar no Histórico).")) return;
     setSaving(true); setErr("");
     try {
-      const now = new Date().toISOString();
-      await addDoc(collection(db, "contagemSessoes"), sanitizeForFirestore({
-        restaurantId, data: dataAtual, nome: nome.trim() || undefined, status: "cancelada", valores: sessao.valores || {},
-        iniciadoPor: sessao.iniciadoPor, iniciadoPorNome: sessao.iniciadoPorNome, iniciadoEm: sessao.iniciadoEm,
-        canceladaEm: now, canceladaPorNome: me.nome, totalItens: Object.keys(sessao.valores || {}).length, atualizadoEm: now,
-      }));
-      await deleteDoc(doc(db, "contagemSessoes", sessionId)).catch(() => {});
+      await cancelarSessao(restaurantId, sessao, me);
       setDrafts({}); setObsDrafts({}); setOkMsg("Contagem abortada."); setTimeout(() => setOkMsg(""), 3000);
       onSair?.();
     } catch (e) { setErr(e instanceof Error ? e.message : "Erro"); } finally { setSaving(false); }
@@ -222,7 +205,7 @@ export function LancarContagensTab({ insumos, ultimaContagem, restaurantId, pode
       <div className="h-14" aria-hidden />
       <div className="fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-gray-900/95 backdrop-blur border-t border-gray-200 dark:border-gray-800 px-4 py-2.5 flex items-center justify-between gap-3">
         <div className="text-[13px] text-gray-600 dark:text-gray-300 min-w-0 truncate"><strong className="text-gray-900 dark:text-gray-100">{nContados}</strong> itens contados <span className={online ? "text-emerald-500" : "text-amber-500"}>{online ? "· salvando" : "· salvo no aparelho"}</span></div>
-        <Button size="sm" onClick={salvarTudo} disabled={saving}>{saving ? "Finalizando…" : <span className="inline-flex items-center gap-1.5"><Save size={15} /> Finalizar ({nContados})</span>}</Button>
+        <Button size="sm" onClick={salvarTudo} disabled={saving}>{saving ? (finProg ? `Gravando ${finProg.done}/${finProg.total}…` : "Finalizando…") : <span className="inline-flex items-center gap-1.5"><Save size={15} /> Finalizar ({nContados})</span>}</Button>
       </div>
     </>
   ) : null;
