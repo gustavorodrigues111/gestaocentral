@@ -75,7 +75,7 @@ type ScanResult = {
 
 export function ArquivosPage() {
   const { rid: ridParam } = useParams<{ rid: string }>();
-  const { activeRestaurant, restaurants, activeId } = useRestaurant();
+  const { activeRestaurant, activeId } = useRestaurant();
   const rid = ridParam || activeId || "";
   const { pessoa } = useAuth();
   const { can } = useCanAcao(rid);
@@ -415,7 +415,7 @@ export function ArquivosPage() {
           )}
         </div>
       ) : (
-        <ConfigTab rid={rid} empresa={empresa} restaurants={restaurants} empresaNome={empresaNome}
+        <ConfigTab rid={rid} empresa={empresa} empresaNome={empresaNome}
           podeConfig={podeConfig} pessoa={pessoa} onAplicou={analisar} />
       )}
 
@@ -471,14 +471,13 @@ const SEL = "w-full h-9 px-2 rounded-lg border border-gray-200 dark:border-gray-
 type ConfigProps = {
   rid: string;
   empresa: ReturnType<typeof useRestaurant>["activeRestaurant"];
-  restaurants: ReturnType<typeof useRestaurant>["restaurants"];
   empresaNome: string;
   podeConfig: boolean;
   pessoa: ReturnType<typeof useAuth>["pessoa"];
   onAplicou: () => void;
 };
 
-function ConfigTab({ rid, empresa, restaurants, empresaNome, podeConfig, pessoa, onAplicou }: ConfigProps) {
+function ConfigTab({ rid, empresa, empresaNome, podeConfig, pessoa, onAplicou }: ConfigProps) {
   const [sub, setSub] = useState<"vinculos" | "modelo" | "permissoes" | "auditoria" | "lixeira">("vinculos");
   if (!podeConfig) return <Aviso icon={<ShieldCheck />} titulo="Sem permissão" texto="Você não tem permissão pra configurar o módulo Arquivos nesta empresa." />;
   return (
@@ -488,7 +487,7 @@ function ConfigTab({ rid, empresa, restaurants, empresaNome, podeConfig, pessoa,
           <button key={k} onClick={() => setSub(k)} className={`h-8 px-3 rounded-lg text-xs font-semibold ${sub === k ? "bg-violet-600 text-white" : "border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800"}`}>{l}</button>
         ))}
       </div>
-      {sub === "vinculos" && <Vinculos restaurants={restaurants} />}
+      {sub === "vinculos" && <Vinculos empresa={empresa} />}
       {sub === "modelo" && <Modelo rid={rid} empresa={empresa} empresaNome={empresaNome} pessoa={pessoa} onAplicou={onAplicou} />}
       {sub === "permissoes" && <p className="text-sm text-gray-500">Permissões granulares por usuário e por pasta restrita entram aqui — a base já está no módulo (coleção arquivosPermissoes). Próxima iteração liga a matriz dos 4 usuários + leitor externo.</p>}
       {sub === "auditoria" && <Auditoria rid={rid} modo="tudo" />}
@@ -497,39 +496,36 @@ function ConfigTab({ rid, empresa, restaurants, empresaNome, podeConfig, pessoa,
   );
 }
 
-function Vinculos({ restaurants }: { restaurants: ConfigProps["restaurants"] }) {
-  const [edit, setEdit] = useState<Record<string, string>>({});
-  const [salvando, setSalvando] = useState("");
-  const salvar = async (id: string) => {
-    const fid = parseDriveFolderId(edit[id] || "");
+function Vinculos({ empresa }: { empresa: ConfigProps["empresa"] }) {
+  const [edit, setEdit] = useState("");
+  const [salvando, setSalvando] = useState(false);
+  if (!empresa) return <Aviso icon={<AlertTriangle />} titulo="Sem empresa ativa" texto="Selecione uma empresa pra vincular a pasta do Drive." />;
+  const salvar = async () => {
+    const fid = parseDriveFolderId(edit || "");
     if (!fid) { alert("Cole um link de pasta do Drive ou um id válido."); return; }
-    setSalvando(id);
-    try { await updateDoc(doc(db, "restaurants", id), { driveRootFolderId: fid }); setEdit((e) => ({ ...e, [id]: "" })); }
+    setSalvando(true);
+    try { await updateDoc(doc(db, "restaurants", empresa.id), { driveRootFolderId: fid }); setEdit(""); }
     catch (e) { alert(e instanceof Error ? e.message : "Falha ao salvar."); }
-    finally { setSalvando(""); }
+    finally { setSalvando(false); }
   };
   return (
     <div className={CARD}>
       <div className="px-4 py-3 border-b border-gray-100 dark:border-gray-800 text-sm text-gray-500">
-        Pasta raiz do Drive de cada empresa. É daqui que o módulo lê e organiza. (campo <code>driveRootFolderId</code> do cadastro)
+        Pasta raiz do Drive <b>desta empresa</b>. É daqui que o módulo lê e organiza. (campo <code>driveRootFolderId</code> do cadastro)
       </div>
-      <ul className="divide-y divide-gray-100 dark:divide-gray-800">
-        {restaurants.map((r) => (
-          <li key={r.id} className="px-4 py-3 flex flex-wrap items-center gap-3">
-            <span className="font-medium w-40 shrink-0">{r.nome}</span>
-            {r.driveRootFolderId ? (
-              <a className="text-xs text-violet-600 inline-flex items-center gap-1" href={`https://drive.google.com/drive/folders/${r.driveRootFolderId}`} target="_blank" rel="noreferrer">
-                <Check size={13} /> vinculada <ExternalLink size={11} />
-              </a>
-            ) : <span className="text-xs text-amber-600 inline-flex items-center gap-1"><AlertTriangle size={13} /> sem pasta</span>}
-            <div className="flex-1" />
-            <input className={`${SEL} max-w-xs`} placeholder="colar link/id da pasta" value={edit[r.id] || ""} onChange={(e) => setEdit((s) => ({ ...s, [r.id]: e.target.value }))} />
-            <button className={BTN_SEC} disabled={salvando === r.id || !edit[r.id]} onClick={() => salvar(r.id)}>
-              {salvando === r.id ? <Loader2 size={14} className="animate-spin" /> : <Link2 size={14} />} {r.driveRootFolderId ? "Trocar" : "Vincular"}
-            </button>
-          </li>
-        ))}
-      </ul>
+      <div className="px-4 py-3 flex flex-wrap items-center gap-3">
+        <span className="font-medium w-40 shrink-0">{empresa.nome}</span>
+        {empresa.driveRootFolderId ? (
+          <a className="text-xs text-violet-600 inline-flex items-center gap-1" href={`https://drive.google.com/drive/folders/${empresa.driveRootFolderId}`} target="_blank" rel="noreferrer">
+            <Check size={13} /> vinculada <ExternalLink size={11} />
+          </a>
+        ) : <span className="text-xs text-amber-600 inline-flex items-center gap-1"><AlertTriangle size={13} /> sem pasta</span>}
+        <div className="flex-1" />
+        <input className={`${SEL} max-w-xs`} placeholder="colar link/id da pasta" value={edit} onChange={(e) => setEdit(e.target.value)} />
+        <button className={BTN_SEC} disabled={salvando || !edit} onClick={salvar}>
+          {salvando ? <Loader2 size={14} className="animate-spin" /> : <Link2 size={14} />} {empresa.driveRootFolderId ? "Trocar" : "Vincular"}
+        </button>
+      </div>
     </div>
   );
 }
