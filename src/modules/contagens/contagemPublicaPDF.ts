@@ -59,7 +59,7 @@ export async function gerarContagemPublicaPDF(opts: {
   doc.setFontSize(9); doc.setTextColor(90);
   doc.text(`${linhas.length} lançamento(s) contado(s) neste aparelho.`, 14, finalY + 7);
 
-  const nomeArquivo = `contagem-${slug(restauranteNome)}-${slug(nome)}-${agora.toISOString().slice(0, 16).replace(/[-:T]/g, "")}.pdf`;
+  const nomeArquivo = `contagem-${slug(restauranteNome)}-${slug(nome)}-${agora.toISOString().slice(0, 16).replace(/\D/g, "")}.pdf`;
   const blob = doc.output("blob");
   await baixarOuCompartilhar(blob, nomeArquivo, { titulo: "Contagem (cópia de segurança)", texto: `Contagem de ${nome} — ${restauranteNome}` });
   return true;
