@@ -3,7 +3,7 @@ import { useParams } from "react-router-dom";
 import {
   FolderOpen, Folder, FileText, Upload, Sparkles, ChevronRight, Check, X,
   Link2, Settings, ShieldCheck, Trash2, History, LayoutGrid, AlertTriangle,
-  CalendarClock, Copy, RotateCcw, Loader2, ExternalLink, Home, FolderPlus, Map as MapIcon,
+  CalendarClock, Copy, RotateCcw, Loader2, ExternalLink, Home, FolderPlus, Map as MapIcon, Search,
 } from "lucide-react";
 import { doc, updateDoc, collection, getDocs } from "firebase/firestore";
 import { db } from "../../core/firebase/config";

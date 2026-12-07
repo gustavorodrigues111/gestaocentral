@@ -31,9 +31,7 @@ import { ensureDestino } from "../arquivos/caminhos";
 import { authHeader } from "../../core/firebase/idToken";
 
 // Pasta do módulo dentro da pasta-raiz do restaurante:
-// {root}/planejamento.app/Recebimento/. A raiz é o Drive pessoal de quem
-// configurou → sempre fluxo do navegador (driveClient).
-const MODULO = "Recebimento";
+// {root}/planejamento.app/Recebimento/ (resolvida via ensureDestino "recebimentoApp").
 async function subirArquivo(parentId: string, file: File): Promise<{ id: string; webViewLink?: string; name: string }> {
   const s = await uploadFileToFolder(parentId, file);
   return { id: s.id, name: s.name, ...(s.webViewLink ? { webViewLink: s.webViewLink } : {}) };
