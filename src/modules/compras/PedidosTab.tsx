@@ -694,7 +694,7 @@ function PedidoKanbanCard({ pedido, fornecedor, monitoravel, podeConfig, insumos
       )}
 
       {remarcarOpen && <RemarcarModal pedido={pedido} onClose={() => setRemarcarOpen(false)} />}
-      {enviarOpen && <EnviarPedidoModal pedido={pedido} fornecedor={fornecedor} jaEnviado={pedido.status === "enviado"} onEnviado={() => void setStatus("enviado")} onClose={() => setEnviarOpen(false)} />}
+      {enviarOpen && <EnviarPedidoModal pedido={pedido} fornecedor={fornecedor} jaEnviado={pedido.status === "enviado"} onEnviado={() => void setStatus("enviado")} onEditar={() => { setEnviarOpen(false); setEditarOpen(true); }} onClose={() => setEnviarOpen(false)} />}
       {editarOpen && <EditarPedidoModal pedido={pedido} insumos={insumos} onClose={() => setEditarOpen(false)} />}
       {detalheOpen && (
         <PedidoDetalheModal
@@ -1087,14 +1087,14 @@ function PedidoCard({ pedido, podeConfig, insumos, fornecedor, monitoravel, onVi
         </div>
       )}
 
-      {enviarOpen && <EnviarPedidoModal pedido={pedido} fornecedor={fornecedor} jaEnviado={pedido.status === "enviado"} onEnviado={() => void setStatus("enviado")} onClose={() => setEnviarOpen(false)} />}
+      {enviarOpen && <EnviarPedidoModal pedido={pedido} fornecedor={fornecedor} jaEnviado={pedido.status === "enviado"} onEnviado={() => void setStatus("enviado")} onEditar={() => { setEnviarOpen(false); setEditarOpen(true); }} onClose={() => setEnviarOpen(false)} />}
       {editarOpen && <EditarPedidoModal pedido={pedido} insumos={insumos} onClose={() => setEditarOpen(false)} />}
     </div>
   );
 }
 
 // ── EnviarPedidoModal — copiar OU abrir no WhatsApp (wa.me) ───────────────────
-function EnviarPedidoModal({ pedido, fornecedor, jaEnviado, onEnviado, onClose }: { pedido: Pedido; fornecedor?: Fornecedor; jaEnviado?: boolean; onEnviado: () => void; onClose: () => void }) {
+function EnviarPedidoModal({ pedido, fornecedor, jaEnviado, onEnviado, onEditar, onClose }: { pedido: Pedido; fornecedor?: Fornecedor; jaEnviado?: boolean; onEnviado: () => void; onEditar?: () => void; onClose: () => void }) {
   const [copiado, setCopiado] = useState(false);
   const { pessoa: me } = useAuth();
   const [enviando, setEnviando] = useState(false);
@@ -1158,6 +1158,9 @@ function EnviarPedidoModal({ pedido, fornecedor, jaEnviado, onEnviado, onClose }
           <Button variant="secondary" className="w-full justify-center" onClick={() => void copiar()}><span className="inline-flex items-center gap-1.5"><Copy size={15} /> {copiado ? "Copiado!" : "Copiar mensagem"}</span></Button>
           {acao && <Button variant="secondary" className="w-full justify-center" disabled={enviando} onClick={acao.on}><span className="inline-flex items-center gap-1.5"><acao.icon size={15} /> {acao.label}</span></Button>}
         </div>
+        {onEditar && (
+          <Button variant="secondary" className="w-full justify-center" onClick={onEditar}><span className="inline-flex items-center gap-1.5"><Pencil size={15} /> Editar pedido (itens / quantidades)</span></Button>
+        )}
         {!jaEnviado && (
           <Button className="w-full justify-center" onClick={() => { onEnviado(); onClose(); }}><span className="inline-flex items-center gap-1.5"><Check size={15} /> Pedido enviado</span></Button>
         )}
