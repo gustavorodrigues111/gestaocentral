@@ -595,6 +595,11 @@ function Modelo({ rid, empresa, empresaNome, pessoa, onAplicou }: { rid: string;
 // O id da pasta NÃO muda ao mover, então arquivos e links de dentro continuam.
 function Mover({ rid, empresa, empresaNome, pessoa }: { rid: string; empresa: ConfigProps["empresa"]; empresaNome: string; pessoa: ConfigProps["pessoa"] }) {
   const rootId = empresa?.driveRootFolderId || "";
+  const { restaurants } = useRestaurant();
+  // Empresas com pasta "Empregados Ativos" (Admissão) a organizar pro modelo.
+  const candEmp = restaurants.filter((r) => r.driveRootFolderId && r.driveEmpregadosAtivosFolderId);
+  const [loteRodando, setLoteRodando] = useState(false);
+  const [loteMsg, setLoteMsg] = useState("");
   const [src, setSrc] = useState("");
   const [node, setNode] = useState<DriveNode | null>(null);
   const [resolvendo, setResolvendo] = useState(false);
@@ -604,6 +609,26 @@ function Mover({ rid, empresa, empresaNome, pessoa }: { rid: string; empresa: Co
   const [msg, setMsg] = useState("");
   const area = AREAS_MODELO.find((a) => a.chave === areaCh) || AREAS_MODELO[0];
   const destLabel = [area.semSufixo ? area.nome : `${area.nome} | ${empresaNome}`, ...(sub ? [sub] : [])].join(" › ");
+
+  // Lote: move a "Empregados Ativos" de TODAS as empresas pro modelo (Pessoas ›
+  // Empregados Ativos), renomeando pra virar a pasta do modelo. 1 clique, sem colar link.
+  async function organizarEmpregados() {
+    if (!candEmp.length) { setLoteMsg("Nenhuma empresa com pasta de Empregados Ativos vinculada."); return; }
+    if (!confirm(`Mover a pasta "Empregados Ativos" de ${candEmp.length} empresa(s) para Pessoas › Empregados Ativos?\n\nOs ids não mudam (links/arquivos seguem). Dá pra reverter.\n\n${candEmp.map((r) => `• ${r.nome}`).join("\n")}`)) return;
+    setLoteRodando(true); setLoteMsg("");
+    let ok = 0; const falhas: string[] = [];
+    for (const r of candEmp) {
+      try {
+        setLoteMsg(`Movendo: ${r.nome}…`);
+        const pessoasId = await ensureCaminho(r.driveRootFolderId as string, r.nome || "", ["Pessoas"]);
+        await arqMove(r.driveEmpregadosAtivosFolderId as string, pessoasId, "Empregados Ativos");
+        await registrar({ restaurantId: r.id, acao: "move", itemId: r.driveEmpregadosAtivosFolderId as string, itemNome: `Empregados Ativos — ${r.nome}`, para: "Pessoas › Empregados Ativos", porUid: pessoa?.id || "?", porNome: pessoa?.nome || "?" });
+        ok++;
+      } catch (e) { falhas.push(`${r.nome}: ${e instanceof Error ? e.message : "erro"}`); }
+    }
+    setLoteRodando(false);
+    setLoteMsg(`✓ ${ok} movida(s)${falhas.length ? ` · ${falhas.length} falha(s): ${falhas.join(" | ")}` : ""}.`);
+  }
 
   if (!rootId) return <Aviso icon={<AlertTriangle />} titulo="Sem pasta raiz" texto="Vincule a pasta raiz da empresa em Vínculos & conexão antes de mover." />;
 
@@ -632,6 +657,19 @@ function Mover({ rid, empresa, empresaNome, pessoa }: { rid: string; empresa: Co
 
   return (
     <div className="space-y-4">
+      {/* Lote automático: 1 clique, todas as empresas */}
+      <div className={`${CARD} p-4 space-y-2`}>
+        <div className="flex flex-wrap items-center gap-3">
+          <Sparkles size={18} className="text-violet-500" />
+          <div className="flex-1 min-w-[200px]">
+            <p className="font-semibold text-sm">Organizar "Empregados Ativos" de todas as empresas</p>
+            <p className="text-xs text-gray-500">Move a pasta de empregados de cada empresa pra <b>Pessoas › Empregados Ativos</b> do modelo, de uma vez. Sem colar link. {candEmp.length ? `${candEmp.length} empresa(s) prontas.` : "Nenhuma empresa com pasta vinculada."}</p>
+          </div>
+          <button className={BTN_PRI} disabled={loteRodando || !candEmp.length} onClick={organizarEmpregados}>{loteRodando ? <Loader2 size={15} className="animate-spin" /> : <FolderPlus size={15} />} Organizar tudo</button>
+        </div>
+        {loteMsg && <p className={`text-sm ${loteMsg.startsWith("✓") ? "text-emerald-600" : loteMsg.includes("falha") || loteMsg.includes("Nenhuma") ? "text-amber-600" : "text-gray-500"}`}>{loteMsg}</p>}
+      </div>
+
       <div className={`${CARD} p-4 space-y-3`}>
         <div>
           <p className="font-semibold text-sm">Mover uma pasta pro modelo</p>
