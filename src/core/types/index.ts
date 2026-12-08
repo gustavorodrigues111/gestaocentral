@@ -110,6 +110,9 @@ export type ModuleId =
   | "vendas"
   // Comandas — PDV de balcão (comanda eletrônica + impressão Epson, sem fiscal)
   | "comandas"
+  // Encomendas — PDV em etapas pra lançar encomendas (Menu de Natal etc.):
+  // cliente, produtos, retirada/entrega com frete por rota, dashboard e produção.
+  | "encomendas"
   // Relatórios de Vendas (PDV Altec/Riser): produtos vendidos + faturamento por turno
   | "relatoriosVendas"
   // Faturas — faturas de cartão: subir, IA extrai/classifica, reembolso entre entidades
@@ -7899,4 +7902,98 @@ export type WhatsappContato = {
   triadoEm?: string | null;           // quando definiram atendentes/spam (some o prompt)
   atualizadoEm?: string;
   atualizadoPor?: string;
+};
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  ENCOMENDAS — PDV em etapas (Menu de Natal do Lobozó e afins)
+//
+//  Fonte da verdade no Firestore. Numeração sequencial por empresa+ano gerada
+//  em transação (contador atômico) pra dois caixas não pegarem o mesmo número.
+//  Sem PDF salvo no Drive e sem e-mail: só registra + botão de exportar.
+// ═══════════════════════════════════════════════════════════════════════════
+
+export type EncomendaStatus = "novo" | "confirmado" | "pronto" | "entregue" | "cancelado";
+export const ENCOMENDA_STATUS: EncomendaStatus[] = ["novo", "confirmado", "pronto", "entregue", "cancelado"];
+export const ENCOMENDA_STATUS_LABEL: Record<EncomendaStatus, string> = {
+  novo: "Novo", confirmado: "Confirmado", pronto: "Pronto", entregue: "Entregue", cancelado: "Cancelado",
+};
+
+export type EncomendaModo = "retirada" | "entrega";
+export type EncomendaUnidade = "un" | "kg";
+
+export type EncomendaItem = {
+  itemId?: string;           // ref ao catálogo; ausente = item avulso
+  nome: string;
+  unidade: EncomendaUnidade;
+  qtd: number;               // kg aceita decimal
+  preco: number | null;      // null = a definir (equipe acerta depois)
+  porKg?: boolean;           // valor estimado; final sai depois de pesar
+  destaque?: boolean;        // item do Menu de Natal (produção lista primeiro)
+};
+
+export type EncomendaEndereco = {
+  cep?: string; rua?: string; numero?: string; complemento?: string;
+  bairro?: string; cidade?: string; uf?: string;
+};
+
+export type EncomendaFrete = {
+  kmRota?: number | null;    // distância de rota de carro
+  kmMargem?: number | null;  // km × (1 + margem)
+  calculado?: number | null; // valor que a fórmula deu
+  cobrado: number;           // o que vai no total (pode ser sobrescrito)
+  motivoAjuste?: string | null;
+  manual?: boolean;          // km digitado à mão (API indisponível)
+  foraDeArea?: boolean;      // acima do limite de km → combinar com gerente
+};
+
+export type EncomendaHistorico = {
+  em: string; porId: string; porNome?: string; acao: string;
+};
+
+export type Encomenda = {
+  id: string;
+  restaurantId: string;
+  num: number;               // sequencial por empresa+ano
+  ano: number;
+  cliente: { nome: string; telefone: string; email?: string; obs?: string };
+  itens: EncomendaItem[];
+  modo: EncomendaModo;
+  data: string;              // yyyy-mm-dd (retirada/entrega)
+  hora: string;              // HH:mm
+  endereco?: EncomendaEndereco | null;
+  frete: EncomendaFrete;
+  subtotal: number;          // só itens
+  total: number;             // itens + frete
+  status: EncomendaStatus;
+  pago: boolean;
+  formaPagamento?: string | null;
+  criadoEm: string; criadoPor: string; criadoPorNome?: string;
+  alteradoEm?: string | null; alteradoPor?: string | null;
+  canceladoEm?: string | null; canceladoPor?: string | null;
+  historico?: EncomendaHistorico[];
+};
+
+// Catálogo de produtos da encomenda (por empresa). Carga inicial = seed do protótipo.
+export type EncomendaCatalogoItem = {
+  id: string;
+  restaurantId: string;
+  nome: string;
+  categoria: string;
+  preco: number | null;      // null = a definir
+  unidade: EncomendaUnidade;
+  info?: string;             // "Serve 3 a 4 pessoas"
+  ativo: boolean;
+  ordem: number;
+  destaque?: boolean;        // Menu de Natal em destaque
+};
+
+// Config do módulo por empresa (1 doc por restaurante).
+export type EncomendaConfig = {
+  restaurantId: string;
+  fretePorKm: number;        // R$/km (default 5)
+  freteMargem: number;       // 0.15 = 15%
+  freteMinimo: number;       // R$ 20
+  freteMaxKm: number;        // 15 km → acima: combinar com gerente
+  origemEndereco?: string;   // endereço da loja (origem do frete)
+  atualizadoEm?: string;
 };

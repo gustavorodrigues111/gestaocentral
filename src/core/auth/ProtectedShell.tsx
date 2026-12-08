@@ -67,6 +67,7 @@ import { PaginasPage } from "../../modules/paginas/PaginasPage";
 import { WhatsappPage } from "../../modules/whatsapp/WhatsappPage";
 import { VendasPage } from "../../modules/vendas/VendasPage";
 import { ComandasPage } from "../../modules/comandas/ComandasPage";
+import { EncomendasPage } from "../../modules/encomendas/EncomendasPage";
 import { ProducaoSispPage } from "../../modules/producaoSisp/ProducaoSispPage";
 import { MusicaAmbientePage } from "../../modules/musicaAmbiente/MusicaAmbientePage";
 import { AppsDownloadPage } from "../../modules/appsDownload/AppsDownloadPage";
@@ -163,6 +164,7 @@ function ModuleRouter() {
     case "whatsapp": return <WhatsappPage key={k} />;
     case "vendas":        return <VendasPage key={k} />;
     case "comandas":      return <ComandasPage key={k} />;
+    case "encomendas":    return <EncomendasPage key={k} />;
     case "producaoSisp":  return <ProducaoSispPage key={k} />;
     case "musicaAmbiente": return <MusicaAmbientePage key={k} />;
     case "appsDownload": return <AppsDownloadPage key={k} />;

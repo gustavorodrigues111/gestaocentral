@@ -1,0 +1,169 @@
+// Repositório do módulo Encomendas. Coleções:
+//  - encomendas          : os pedidos (fonte da verdade)
+//  - encomendasCatalogo  : catálogo de produtos por empresa
+//  - encomendasConfig    : 1 doc por empresa (parâmetros de frete)
+//  - encomendasContador  : contador sequencial por empresa+ano (transação)
+//
+// Numeração: cada pedido recebe um número sequencial por empresa+ano, gerado
+// DENTRO da mesma transação que grava o pedido — dois caixas lançando ao mesmo
+// tempo nunca pegam o mesmo número, e um número só é consumido se o pedido
+// realmente gravar.
+
+import {
+  arrayUnion, collection, deleteDoc, doc, onSnapshot, query, runTransaction,
+  setDoc, updateDoc, where, type Unsubscribe,
+} from "firebase/firestore";
+import { db } from "../../core/firebase/config";
+import { sanitizeForFirestore } from "../../core/firebase/sanitize";
+import type {
+  Encomenda, EncomendaCatalogoItem, EncomendaConfig, EncomendaHistorico, EncomendaStatus,
+} from "../../core/types";
+import type { SeedCategoria } from "./catalogoSeed";
+
+export const uid = () => {
+  try { return crypto.randomUUID(); } catch { return "e" + Date.now() + Math.random().toString(36).slice(2); }
+};
+
+const COL = "encomendas";
+const COL_CAT = "encomendasCatalogo";
+const COL_CFG = "encomendasConfig";
+const COL_SEQ = "encomendasContador";
+
+// ── Pedidos ────────────────────────────────────────────────────────────
+export function ouvirEncomendas(rid: string, cb: (l: Encomenda[]) => void): Unsubscribe {
+  const q = query(collection(db, COL), where("restaurantId", "==", rid));
+  return onSnapshot(q, (snap) => {
+    const l = snap.docs.map((d) => ({ id: d.id, ...d.data() }) as Encomenda);
+    // Ordena por data+hora e, dentro do mesmo horário, pelo número.
+    l.sort((a, b) =>
+      (a.data + (a.hora || "99:99")).localeCompare(b.data + (b.hora || "99:99")) || (a.num - b.num));
+    cb(l);
+  }, (e) => console.error("[encomendas] ouvir", e));
+}
+
+export type NovaEncomenda = Omit<Encomenda, "id" | "num" | "ano" | "restaurantId" | "criadoEm" | "criadoPor" | "status" | "historico">;
+
+/**
+ * Cria um pedido alocando o número sequencial na MESMA transação.
+ * Retorna o pedido gravado (com id e num). `me` identifica quem lançou.
+ */
+export async function criarEncomenda(
+  rid: string,
+  dados: NovaEncomenda,
+  me: { id: string; nome?: string },
+): Promise<Encomenda> {
+  const ano = Number((dados.data || "").slice(0, 4)) || new Date().getFullYear();
+  const id = uid();
+  const agora = new Date().toISOString();
+  const seqRef = doc(db, COL_SEQ, `${rid}_${ano}`);
+  const pedRef = doc(db, COL, id);
+
+  let num = 0;
+  await runTransaction(db, async (tx) => {
+    const s = await tx.get(seqRef);
+    const atual = s.exists() ? Number((s.data() as { seq?: number }).seq || 0) : 0;
+    num = atual + 1;
+    tx.set(seqRef, { restaurantId: rid, ano, seq: num, atualizadoEm: agora }, { merge: true });
+
+    const pedido: Encomenda = {
+      ...dados,
+      id, restaurantId: rid, num, ano,
+      status: "novo",
+      criadoEm: agora, criadoPor: me.id, criadoPorNome: me.nome,
+      historico: [{ em: agora, porId: me.id, porNome: me.nome, acao: `Pedido criado (nº ${num})` }],
+    };
+    tx.set(pedRef, sanitizeForFirestore(pedido));
+  });
+
+  return { ...dados, id, restaurantId: rid, num, ano, status: "novo", criadoEm: agora, criadoPor: me.id, criadoPorNome: me.nome };
+}
+
+/** Atualiza campos do pedido + adiciona uma entrada de histórico. */
+export async function atualizarEncomenda(
+  id: string,
+  patch: Partial<Encomenda>,
+  hist: EncomendaHistorico,
+): Promise<void> {
+  await updateDoc(doc(db, COL, id), {
+    ...sanitizeForFirestore(patch),
+    alteradoEm: hist.em,
+    alteradoPor: hist.porId,
+    historico: arrayUnion(hist),
+  });
+}
+
+export async function mudarStatus(
+  id: string, status: EncomendaStatus, me: { id: string; nome?: string },
+): Promise<void> {
+  const em = new Date().toISOString();
+  const patch: Partial<Encomenda> = { status };
+  if (status === "cancelado") { patch.canceladoEm = em; patch.canceladoPor = me.id; }
+  await atualizarEncomenda(id, patch, { em, porId: me.id, porNome: me.nome, acao: `Status → ${status}` });
+}
+
+export async function marcarPago(
+  id: string, pago: boolean, formaPagamento: string | null, me: { id: string; nome?: string },
+): Promise<void> {
+  const em = new Date().toISOString();
+  await atualizarEncomenda(id, { pago, formaPagamento }, {
+    em, porId: me.id, porNome: me.nome,
+    acao: pago ? `Marcado como pago${formaPagamento ? ` (${formaPagamento})` : ""}` : "Pagamento desmarcado",
+  });
+}
+
+export async function cancelarEncomenda(id: string, me: { id: string; nome?: string }): Promise<void> {
+  await mudarStatus(id, "cancelado", me);
+}
+
+/** Exclusão definitiva — só pra quem tem a permissão; a orientação é cancelar. */
+export async function excluirEncomenda(id: string): Promise<void> {
+  await deleteDoc(doc(db, COL, id));
+}
+
+// ── Catálogo ───────────────────────────────────────────────────────────
+export function ouvirCatalogo(rid: string, cb: (l: EncomendaCatalogoItem[]) => void): Unsubscribe {
+  const q = query(collection(db, COL_CAT), where("restaurantId", "==", rid));
+  return onSnapshot(q, (snap) => {
+    const l = snap.docs.map((d) => ({ id: d.id, ...d.data() }) as EncomendaCatalogoItem);
+    l.sort((a, b) =>
+      Number(!!b.destaque) - Number(!!a.destaque) || (a.ordem ?? 999) - (b.ordem ?? 999) || a.nome.localeCompare(b.nome));
+    cb(l);
+  }, (e) => console.error("[encomendas] catalogo", e));
+}
+
+export async function salvarCatalogoItem(item: EncomendaCatalogoItem): Promise<void> {
+  await setDoc(doc(db, COL_CAT, item.id), sanitizeForFirestore(item), { merge: true });
+}
+
+export async function excluirCatalogoItem(id: string): Promise<void> {
+  await deleteDoc(doc(db, COL_CAT, id));
+}
+
+/** Semeia o catálogo a partir do seed do protótipo (só quando está vazio). */
+export async function semearCatalogo(rid: string, seed: SeedCategoria[]): Promise<number> {
+  let ordem = 0;
+  const gravacoes: Promise<void>[] = [];
+  for (const cat of seed) {
+    for (const it of cat.itens) {
+      const item: EncomendaCatalogoItem = {
+        id: uid(), restaurantId: rid,
+        nome: it.nome, categoria: cat.categoria, preco: it.preco, unidade: it.unidade,
+        info: it.info, ativo: true, ordem: ordem++, destaque: !!cat.destaque,
+      };
+      gravacoes.push(salvarCatalogoItem(item));
+    }
+  }
+  await Promise.all(gravacoes);
+  return gravacoes.length;
+}
+
+// ── Config (frete) ─────────────────────────────────────────────────────
+export function ouvirConfig(rid: string, cb: (c: EncomendaConfig | null) => void): Unsubscribe {
+  return onSnapshot(doc(db, COL_CFG, rid), (snap) => {
+    cb(snap.exists() ? ({ ...(snap.data() as EncomendaConfig), restaurantId: rid }) : null);
+  }, (e) => console.error("[encomendas] config", e));
+}
+
+export async function salvarConfig(rid: string, cfg: EncomendaConfig): Promise<void> {
+  await setDoc(doc(db, COL_CFG, rid), sanitizeForFirestore({ ...cfg, restaurantId: rid, atualizadoEm: new Date().toISOString() }), { merge: true });
+}

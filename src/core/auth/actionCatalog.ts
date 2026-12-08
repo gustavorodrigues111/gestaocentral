@@ -791,6 +791,22 @@ export const CATALOGO: CatalogoModulo[] = [
     ],
   },
   {
+    id: "encomendas",
+    icon: "package",
+    label: "Encomendas",
+    desc: "Lançamento de encomendas em etapas (PDV): cliente, produtos, retirada/entrega com frete, dashboard, produção e exportação",
+    area: "operacao",
+    acoes: [
+      { id: "ver",        label: "Acessar o módulo (ver pedidos e dashboard)" },
+      { id: "lancar",     label: "Lançar novo pedido" },
+      { id: "editar",     label: "Editar pedido já lançado + marcar pago/status" },
+      { id: "cancelar",   label: "Cancelar pedido" },
+      { id: "excluir",    label: "Excluir pedido de vez (prefira cancelar)", sensivel: true },
+      { id: "gerenciar",  label: "Gerenciar catálogo, preços e parâmetros de frete" },
+      { id: "relatorios", label: "Ver dashboard/produção e exportar", sensivel: true },
+    ],
+  },
+  {
     id: "producaoSisp",
     icon: "fish",
     label: "Produção SISP",

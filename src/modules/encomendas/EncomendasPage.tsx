@@ -1,0 +1,913 @@
+// ════════════════════════════════════════════════════════════════════════════
+//  Encomendas — PDV em etapas pra lançar encomendas (1º uso: Menu de Natal do
+//  Lobozó). Cliente → Produtos → Retirada/Entrega (frete por rota) → Resumo →
+//  Confirmação. A comanda fica visível ao lado em todas as etapas.
+//
+//  Fonte da verdade no Firestore (encomendasRepo), numeração sequencial por
+//  empresa+ano em transação (não perde nem duplica). Sem PDF no Drive e sem
+//  e-mail — só registra; exportação é botão (PDF da comanda / XLSX / produção).
+// ════════════════════════════════════════════════════════════════════════════
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useParams } from "react-router-dom";
+import {
+  Package, ClipboardList, ChefHat, BookOpen, Settings, Plus, Minus, Trash2,
+  Download, Search, Pencil, Ban, FileDown, Printer, Truck, Store, Check,
+  ChevronLeft, ChevronRight, Lock,
+} from "lucide-react";
+import { useAuth } from "../../core/auth/AuthContext";
+import { useRestaurant } from "../../core/restaurant/RestaurantContext";
+import { useCanAcao } from "../../core/auth/useCanAcao";
+import { useTabPersistida } from "../../core/hooks/useTabPersistida";
+import { PageContainer } from "../../core/ui/PageContainer";
+import { Button } from "../../core/ui/Button";
+import { Modal } from "../../core/ui/Modal";
+import { authHeader } from "../../core/firebase/idToken";
+import { buscarCep, formatarCep } from "../sites/cepHelper";
+import type {
+  Encomenda, EncomendaCatalogoItem, EncomendaConfig, EncomendaItem, EncomendaModo, EncomendaStatus,
+} from "../../core/types";
+import { ENCOMENDA_STATUS, ENCOMENDA_STATUS_LABEL } from "../../core/types";
+import * as repo from "./encomendasRepo";
+import { CATALOGO_SEED } from "./catalogoSeed";
+import { calcularFrete, configComDefaults } from "./frete";
+import { exportarEncomendasXLSX, exportarPedidoPDF, exportarProducaoPDF, type LinhaProducao } from "./exportEncomendas";
+
+// ── Helpers ──────────────────────────────────────────────────────────────
+const brl = (v?: number | null) => v == null ? "—" : v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const fmtData = (s?: string) => s ? s.split("-").reverse().join("/") : "";
+const fq = (q: number, un: string) => un === "kg" ? `${String(q).replace(".", ",")} kg` : String(q);
+const parseNum = (v: string): number | null => { const n = parseFloat(String(v).replace(",", ".")); return Number.isFinite(n) ? n : null; };
+const DATA_PADRAO = "2026-12-24";
+
+const INP = "w-full h-9 px-3 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-sm";
+const LBL = "text-xs font-semibold text-gray-600 dark:text-gray-400";
+
+type Me = { id: string; nome?: string };
+
+// ════════════════════════════════════════════════════════════════════════════
+//  Página
+// ════════════════════════════════════════════════════════════════════════════
+export function EncomendasPage() {
+  const { rid: ridParam } = useParams<{ rid: string }>();
+  const rid = ridParam || "";
+  const { pessoa } = useAuth();
+  const { activeRestaurant } = useRestaurant();
+  const { can, canModulo, loading: permLoading } = useCanAcao(rid);
+
+  const me: Me = { id: pessoa?.id || "", nome: pessoa?.nome };
+  const restNome = activeRestaurant?.nome || "";
+
+  const podeLancar = can("encomendas", "lancar");
+  const podeVer = can("encomendas", "ver") || podeLancar || canModulo("encomendas");
+  const podeEditar = can("encomendas", "editar");
+  const podeCancelar = can("encomendas", "cancelar");
+  const podeExcluir = can("encomendas", "excluir");
+  const podeGerenciar = can("encomendas", "gerenciar");
+  const podeRelatorios = can("encomendas", "relatorios") || podeGerenciar;
+
+  const [pedidos, setPedidos] = useState<Encomenda[]>([]);
+  const [catalogo, setCatalogo] = useState<EncomendaCatalogoItem[]>([]);
+  const [cfgRaw, setCfgRaw] = useState<EncomendaConfig | null>(null);
+  const [editando, setEditando] = useState<Encomenda | null>(null);
+
+  useEffect(() => {
+    if (!rid) return;
+    const u1 = repo.ouvirEncomendas(rid, setPedidos);
+    const u2 = repo.ouvirCatalogo(rid, setCatalogo);
+    const u3 = repo.ouvirConfig(rid, setCfgRaw);
+    return () => { u1(); u2(); u3(); };
+  }, [rid]);
+
+  const cfg = useMemo(() => configComDefaults(cfgRaw, rid), [cfgRaw, rid]);
+
+  const abas: Aba[] = [];
+  if (podeLancar) abas.push("novo");
+  if (podeVer) abas.push("pedidos");
+  if (podeVer) abas.push("producao");
+  if (podeGerenciar) abas.push("catalogo");
+  if (podeGerenciar) abas.push("config");
+
+  const [tab, setTab] = useTabPersistida<Aba>("encomendas", "novo", ["novo", "pedidos", "producao", "catalogo", "config"]);
+  const abaEfetiva = abas.includes(tab) ? tab : (abas[0] || "pedidos");
+
+  if (permLoading) {
+    return <PageContainer><div className="py-16 text-center text-sm text-gray-500">Carregando…</div></PageContainer>;
+  }
+  if (!podeVer && !podeLancar) {
+    return (
+      <PageContainer>
+        <div className="max-w-md mx-auto py-16 text-center space-y-3">
+          <div className="flex justify-center text-gray-400"><Lock size={36} /></div>
+          <p className="font-medium text-gray-700 dark:text-gray-300">Sem acesso a Encomendas</p>
+          <p className="text-sm text-gray-500">Peça pro administrador liberar este módulo no seu perfil de acesso.</p>
+        </div>
+      </PageContainer>
+    );
+  }
+
+  const abrirEdicao = (p: Encomenda) => { setEditando(p); setTab("novo"); };
+
+  return (
+    <PageContainer className="space-y-4">
+      <div className="flex items-center gap-1 border-b border-gray-200 dark:border-gray-800 overflow-x-auto overflow-y-hidden whitespace-nowrap">
+        {podeLancar && <TabBtn atual={abaEfetiva} k="novo" set={setTab} icon={<Package size={15} />} label={editando ? "Editar pedido" : "Novo pedido"} />}
+        {podeVer && <TabBtn atual={abaEfetiva} k="pedidos" set={setTab} icon={<ClipboardList size={15} />} label={`Pedidos${pedidos.filter(p => p.status !== "cancelado").length ? ` (${pedidos.filter(p => p.status !== "cancelado").length})` : ""}`} />}
+        {podeVer && <TabBtn atual={abaEfetiva} k="producao" set={setTab} icon={<ChefHat size={15} />} label="Produção" />}
+        {podeGerenciar && <TabBtn atual={abaEfetiva} k="catalogo" set={setTab} icon={<BookOpen size={15} />} label="Catálogo" />}
+        {podeGerenciar && <TabBtn atual={abaEfetiva} k="config" set={setTab} icon={<Settings size={15} />} label="Frete" />}
+      </div>
+
+      {abaEfetiva === "novo" && podeLancar && (
+        <WizardNovo
+          key={editando?.id || "novo"}
+          rid={rid} me={me} restNome={restNome} catalogo={catalogo} cfg={cfg}
+          edit={editando}
+          onCancelEdit={() => { setEditando(null); }}
+          onSalvo={() => { setEditando(null); setTab("pedidos"); }}
+        />
+      )}
+
+      {abaEfetiva === "pedidos" && podeVer && (
+        <PedidosTab
+          pedidos={pedidos} me={me} restNome={restNome}
+          podeEditar={podeEditar} podeCancelar={podeCancelar} podeExcluir={podeExcluir} podeRelatorios={podeRelatorios}
+          onEditar={abrirEdicao}
+        />
+      )}
+
+      {abaEfetiva === "producao" && podeVer && (
+        <ProducaoTab pedidos={pedidos} restNome={restNome} podeRelatorios={podeRelatorios} />
+      )}
+
+      {abaEfetiva === "catalogo" && podeGerenciar && (
+        <CatalogoTab rid={rid} catalogo={catalogo} />
+      )}
+
+      {abaEfetiva === "config" && podeGerenciar && (
+        <ConfigTab rid={rid} cfg={cfg} />
+      )}
+    </PageContainer>
+  );
+}
+
+type Aba = "novo" | "pedidos" | "producao" | "catalogo" | "config";
+
+function TabBtn({ atual, k, set, icon, label }: { atual: Aba; k: Aba; set: (a: Aba) => void; icon: ReactNode; label: string }) {
+  return (
+    <button type="button" onClick={() => set(k)}
+      className={`px-3 py-2 text-sm font-medium border-b-2 -mb-px inline-flex items-center gap-1.5 ${atual === k ? "border-indigo-600 text-indigo-700 dark:text-indigo-300" : "border-transparent text-gray-500"}`}>
+      {icon} {label}
+    </button>
+  );
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+//  Wizard de novo/editar pedido
+// ════════════════════════════════════════════════════════════════════════════
+function WizardNovo(props: {
+  rid: string; me: Me; restNome: string; catalogo: EncomendaCatalogoItem[]; cfg: EncomendaConfig;
+  edit: Encomenda | null; onCancelEdit: () => void; onSalvo: (p: Encomenda) => void;
+}) {
+  const { rid, me, restNome, catalogo, cfg, edit } = props;
+
+  const [passo, setPasso] = useState(1);
+  const [finalizado, setFinalizado] = useState<Encomenda | null>(null);
+
+  // Cliente
+  const [nome, setNome] = useState(edit?.cliente.nome || "");
+  const [tel, setTel] = useState(edit?.cliente.telefone || "");
+  const [email, setEmail] = useState(edit?.cliente.email || "");
+  const [obs, setObs] = useState(edit?.cliente.obs || "");
+
+  // Carrinho
+  const [cart, setCart] = useState<EncomendaItem[]>(edit?.itens.map(i => ({ ...i })) || []);
+
+  // Entrega
+  const [modo, setModo] = useState<EncomendaModo>(edit?.modo || "retirada");
+  const [data, setData] = useState(edit?.data || DATA_PADRAO);
+  const [hora, setHora] = useState(edit?.hora || "");
+  const [cep, setCep] = useState(edit?.endereco?.cep || "");
+  const [rua, setRua] = useState(edit?.endereco?.rua || "");
+  const [numero, setNumero] = useState(edit?.endereco?.numero || "");
+  const [comp, setComp] = useState(edit?.endereco?.complemento || "");
+  const [bairro, setBairro] = useState(edit?.endereco?.bairro || "");
+  const [cidade, setCidade] = useState(edit?.endereco?.cidade || "");
+  const [uf, setUf] = useState(edit?.endereco?.uf || "");
+
+  // Frete
+  const [kmRota, setKmRota] = useState<number | null>(edit?.frete?.kmRota ?? null);
+  const [freteManual, setFreteManual] = useState<boolean>(edit?.frete?.manual ?? false);
+  const [freteMsg, setFreteMsg] = useState("");
+  const [calculandoFrete, setCalculandoFrete] = useState(false);
+  const [cobradoOverride, setCobradoOverride] = useState<number | null>(edit?.frete?.motivoAjuste ? (edit?.frete?.cobrado ?? null) : null);
+  const [motivoAjuste, setMotivoAjuste] = useState(edit?.frete?.motivoAjuste || "");
+
+  const [busca, setBusca] = useState("");
+  const [catSel, setCatSel] = useState("");
+  const [salvando, setSalvando] = useState(false);
+  const [erro, setErro] = useState("");
+
+  const fcalc = useMemo(() => calcularFrete(kmRota, cfg), [kmRota, cfg]);
+  const freteCobrado = modo === "entrega" ? (cobradoOverride != null ? cobradoOverride : fcalc.valor) : 0;
+  const subtotal = useMemo(() => cart.reduce((s, l) => s + (l.preco || 0) * l.qtd, 0), [cart]);
+  const total = subtotal + freteCobrado;
+
+  // Categorias do catálogo ativo (destaque primeiro — repo já ordena).
+  const categorias = useMemo(() => {
+    const seen = new Set<string>(); const out: string[] = [];
+    for (const i of catalogo) { if (i.ativo && !seen.has(i.categoria)) { seen.add(i.categoria); out.push(i.categoria); } }
+    return out;
+  }, [catalogo]);
+  const catAtiva = catSel || categorias[0] || "";
+
+  const itensVisiveis = useMemo(() => {
+    const q = busca.trim().toLowerCase();
+    const base = catalogo.filter(i => i.ativo);
+    if (q) return base.filter(i => i.nome.toLowerCase().includes(q));
+    return base.filter(i => i.categoria === catAtiva);
+  }, [catalogo, busca, catAtiva]);
+
+  function addItem(i: EncomendaCatalogoItem) {
+    setErro("");
+    setCart(prev => {
+      const ex = prev.find(l => l.itemId === i.id);
+      if (ex) return prev.map(l => l.itemId === i.id ? { ...l, qtd: i.unidade === "kg" ? +(l.qtd + 0.5).toFixed(2) : l.qtd + 1 } : l);
+      return [...prev, { itemId: i.id, nome: i.nome, unidade: i.unidade, qtd: i.unidade === "kg" ? 1 : 1, preco: i.preco, porKg: i.unidade === "kg", destaque: i.destaque }];
+    });
+  }
+  function addAvulso(n: string, p: number | null) {
+    if (!n.trim()) return;
+    setCart(prev => [...prev, { nome: n.trim(), unidade: "un", qtd: 1, preco: p }]);
+  }
+  function setLinha(idx: number, patch: Partial<EncomendaItem>) {
+    setCart(prev => prev.map((l, k) => k === idx ? { ...l, ...patch } : l));
+  }
+  function removeLinha(idx: number) { setCart(prev => prev.filter((_, k) => k !== idx)); }
+
+  async function lookupCep() {
+    const e = await buscarCep(cep);
+    if (!e) { setFreteMsg("CEP não encontrado — preencha o endereço à mão."); return; }
+    setRua(e.logradouro); setBairro(e.bairro); setCidade(e.cidade); setUf(e.uf);
+    setCep(formatarCep(e.cep));
+  }
+
+  async function calcularFreteApi() {
+    setFreteMsg(""); setCalculandoFrete(true);
+    try {
+      const destino = [rua && `${rua}, ${numero}`, bairro, cidade && `${cidade}/${uf}`, cep && `CEP ${cep}`].filter(Boolean).join(", ");
+      const resp = await fetch("/api/encomendas-frete", {
+        method: "POST", headers: { "Content-Type": "application/json", ...(await authHeader()) },
+        body: JSON.stringify({ origem: cfg.origemEndereco, destino }),
+      });
+      const j = await resp.json() as { disponivel?: boolean; km?: number; motivo?: string };
+      if (j.disponivel && typeof j.km === "number") {
+        setKmRota(j.km); setFreteManual(false);
+        setFreteMsg("");
+      } else {
+        setFreteManual(true);
+        setFreteMsg(j.motivo || "Cálculo automático indisponível — informe o km à mão.");
+      }
+    } catch {
+      setFreteManual(true);
+      setFreteMsg("Não deu pra calcular automático — informe o km à mão.");
+    } finally { setCalculandoFrete(false); }
+  }
+
+  function validar(p: number): string {
+    if (p === 1) { if (!nome.trim()) return "Falta o nome do cliente."; if (!tel.trim()) return "Falta o telefone."; }
+    if (p === 2) { if (cart.length === 0) return "Adicione pelo menos um produto."; }
+    if (p === 3) {
+      if (!data || !hora) return "Falta a data ou o horário.";
+      if (modo === "entrega") {
+        if (!cep.trim() || !rua.trim() || !numero.trim()) return "Falta o CEP, a rua ou o número.";
+        if (fcalc.foraDeArea) return `Acima de ${cfg.freteMaxKm} km de rota: combine a entrega com o gerente.`;
+      }
+    }
+    return "";
+  }
+  function ir(p: number) {
+    if (p > passo) { for (let k = passo; k < p; k++) { const e = validar(k); if (e) { setErro(e); setPasso(k); return; } } }
+    setErro(""); setPasso(p);
+    try { window.scrollTo({ top: 0 }); } catch { /* noop */ }
+  }
+
+  async function finalizar() {
+    const e = validar(1) || validar(2) || validar(3);
+    if (e) { setErro(e); return; }
+    setSalvando(true); setErro("");
+    try {
+      const endereco = modo === "entrega"
+        ? { cep, rua, numero, complemento: comp, bairro, cidade, uf }
+        : null;
+      const frete = {
+        kmRota: modo === "entrega" ? fcalc.km : null,
+        kmMargem: modo === "entrega" ? fcalc.kmMargem : null,
+        calculado: modo === "entrega" && !fcalc.pendente ? fcalc.valor : null,
+        cobrado: freteCobrado,
+        motivoAjuste: cobradoOverride != null ? (motivoAjuste || "ajuste manual") : null,
+        manual: modo === "entrega" ? freteManual : false,
+        foraDeArea: fcalc.foraDeArea,
+      };
+      const dados = {
+        cliente: { nome: nome.trim(), telefone: tel.trim(), email: email.trim() || undefined, obs: obs.trim() || undefined },
+        itens: cart.map(l => ({ ...l })),
+        modo, data, hora, endereco, frete, subtotal, total,
+        pago: edit?.pago ?? false, formaPagamento: edit?.formaPagamento ?? null,
+      };
+      if (edit) {
+        await repo.atualizarEncomenda(edit.id, dados, { em: new Date().toISOString(), porId: me.id, porNome: me.nome, acao: "Pedido editado" });
+        props.onSalvo({ ...edit, ...dados } as Encomenda);
+      } else {
+        const ped = await repo.criarEncomenda(rid, dados, me);
+        setFinalizado(ped);
+      }
+    } catch (err) {
+      setErro(err instanceof Error ? `Não deu pra salvar: ${err.message}` : "Não deu pra salvar. Tente de novo.");
+    } finally { setSalvando(false); }
+  }
+
+  // ── Tela de confirmação (só no modo criação) ──────────────────────────
+  if (finalizado) {
+    const p = finalizado;
+    return (
+      <div className="max-w-md mx-auto py-10 text-center space-y-4">
+        <div className="flex justify-center"><div className="h-14 w-14 rounded-full bg-green-100 dark:bg-green-900/40 flex items-center justify-center"><Check size={30} className="text-green-600 dark:text-green-400" /></div></div>
+        <div>
+          <h2 className="text-xl font-bold text-gray-900 dark:text-gray-100">Pedido nº {p.num} registrado</h2>
+          <p className="text-sm text-gray-500 mt-1">{p.cliente.nome} · {fmtData(p.data)} às {p.hora} · {brl(p.total)}</p>
+        </div>
+        <ul className="text-left text-sm text-gray-600 dark:text-gray-400 space-y-1 max-w-xs mx-auto">
+          <li className="flex items-center gap-2"><Check size={14} className="text-green-500" /> Salvo na lista de pedidos</li>
+          <li className="flex items-center gap-2"><Check size={14} className="text-green-500" /> Numeração sequencial garantida</li>
+        </ul>
+        <div className="flex flex-col sm:flex-row gap-2 justify-center pt-2">
+          <Button variant="secondary" onClick={() => void exportarPedidoPDF(p, restNome)}><FileDown size={16} /> Exportar PDF do pedido</Button>
+          <Button onClick={() => props.onSalvo(p)}>Ver pedidos</Button>
+        </div>
+        <button type="button" className="text-sm text-indigo-600 hover:underline" onClick={() => window.location.reload()}>Lançar outro pedido</button>
+      </div>
+    );
+  }
+
+  const passos = [
+    { n: 1, label: "Cliente" }, { n: 2, label: "Produtos" },
+    { n: 3, label: "Retirada/Entrega" }, { n: 4, label: "Resumo" },
+  ];
+
+  return (
+    <div className="space-y-4">
+      {edit && (
+        <div className="flex items-center justify-between text-sm bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-lg px-3 py-2">
+          <span className="text-amber-800 dark:text-amber-300">Editando o pedido nº {edit.num}</span>
+          <button type="button" className="text-amber-700 hover:underline" onClick={props.onCancelEdit}>Cancelar edição</button>
+        </div>
+      )}
+
+      {/* Stepper */}
+      <div className="flex gap-2 flex-wrap">
+        {passos.map(s => (
+          <button key={s.n} type="button" onClick={() => s.n <= passo ? ir(s.n) : undefined}
+            className={`flex-1 min-w-[130px] flex items-center gap-2 border rounded-xl px-3 py-2 text-left text-sm ${passo === s.n ? "border-indigo-500 font-semibold" : "border-gray-200 dark:border-gray-800"} ${s.n > passo ? "opacity-50" : ""}`}>
+            <span className={`h-6 w-6 shrink-0 rounded-full grid place-items-center text-xs font-bold ${s.n < passo ? "bg-green-500 text-white" : passo === s.n ? "bg-indigo-600 text-white" : "bg-gray-100 dark:bg-gray-800"}`}>{s.n < passo ? "✓" : s.n}</span>
+            {s.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-[1.6fr_1fr] gap-5 items-start">
+        {/* ── Coluna do formulário ── */}
+        <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl p-4 space-y-4">
+          {erro && <div className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{erro}</div>}
+
+          {passo === 1 && (
+            <div className="space-y-3">
+              <h3 className="font-bold text-gray-900 dark:text-gray-100">Dados do cliente</h3>
+              <div><label className={LBL}>Nome*</label><input className={INP} value={nome} onChange={e => setNome(e.target.value)} /></div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div><label className={LBL}>Telefone (WhatsApp)*</label><input className={INP} inputMode="tel" value={tel} onChange={e => setTel(e.target.value)} placeholder="11 90000-0000" /></div>
+                <div><label className={LBL}>E-mail</label><input className={INP} type="email" value={email} onChange={e => setEmail(e.target.value)} /></div>
+              </div>
+              <div><label className={LBL}>Observações</label><textarea className={`${INP} h-auto py-2`} rows={2} value={obs} onChange={e => setObs(e.target.value)} placeholder="Alergias, recados, quem retira" /></div>
+              <div className="flex justify-end"><Button onClick={() => ir(2)}>Produtos <ChevronRight size={16} /></Button></div>
+            </div>
+          )}
+
+          {passo === 2 && (
+            <div className="space-y-3">
+              <h3 className="font-bold text-gray-900 dark:text-gray-100">Produtos</h3>
+              {catalogo.length === 0 && <div className="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">Catálogo vazio. Carregue o cardápio na aba <b>Catálogo</b> ou use o item avulso abaixo.</div>}
+              {!busca && categorias.length > 0 && (
+                <div className="flex gap-1.5 overflow-x-auto pb-1">
+                  {categorias.map(c => (
+                    <button key={c} type="button" onClick={() => { setCatSel(c); setBusca(""); }}
+                      className={`shrink-0 px-3 h-9 rounded-full border text-sm whitespace-nowrap ${c === catAtiva ? "bg-indigo-600 text-white border-indigo-600" : "border-gray-300 dark:border-gray-700"}`}>{c}</button>
+                  ))}
+                </div>
+              )}
+              <div className="relative"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" /><input className={`${INP} pl-9`} value={busca} onChange={e => setBusca(e.target.value)} placeholder="Buscar no cardápio" /></div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                {itensVisiveis.map(i => (
+                  <button key={i.id} type="button" onClick={() => addItem(i)}
+                    className={`text-left rounded-lg border p-2.5 min-h-[80px] flex flex-col gap-1 hover:border-indigo-400 ${i.destaque ? "bg-amber-50/60 dark:bg-amber-950/20 border-amber-200 dark:border-amber-900" : "border-gray-200 dark:border-gray-800"}`}>
+                    <span className="font-semibold text-sm leading-tight">{i.nome}</span>
+                    {i.info && <span className="text-[11px] text-gray-500 leading-tight">{i.info}</span>}
+                    <span className="mt-auto text-sm font-bold text-indigo-700 dark:text-indigo-300">{i.preco == null ? "a definir" : brl(i.preco) + (i.unidade === "kg" ? " /kg" : "")}</span>
+                  </button>
+                ))}
+                {itensVisiveis.length === 0 && <div className="col-span-full text-sm text-gray-500 py-3">Nada encontrado. Use o item avulso.</div>}
+              </div>
+              <ItemAvulso onAdd={addAvulso} />
+              <div className="flex justify-between"><Button variant="secondary" onClick={() => ir(1)}><ChevronLeft size={16} /> Voltar</Button><Button onClick={() => ir(3)}>Retirada/Entrega <ChevronRight size={16} /></Button></div>
+            </div>
+          )}
+
+          {passo === 3 && (
+            <div className="space-y-3">
+              <h3 className="font-bold text-gray-900 dark:text-gray-100">Retirada ou entrega</h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <button type="button" onClick={() => setModo("retirada")} className={`text-left rounded-xl border p-3 ${modo === "retirada" ? "border-indigo-500 bg-indigo-50/50 dark:bg-indigo-950/20" : "border-gray-200 dark:border-gray-800"}`}>
+                  <div className="flex items-center gap-2 font-semibold"><Store size={16} /> Retirada</div>
+                  <div className="text-xs text-gray-500 mt-0.5">O cliente busca no restaurante</div>
+                </button>
+                <button type="button" onClick={() => setModo("entrega")} className={`text-left rounded-xl border p-3 ${modo === "entrega" ? "border-indigo-500 bg-indigo-50/50 dark:bg-indigo-950/20" : "border-gray-200 dark:border-gray-800"}`}>
+                  <div className="flex items-center gap-2 font-semibold"><Truck size={16} /> Entrega</div>
+                  <div className="text-xs text-gray-500 mt-0.5">Com frete calculado por rota</div>
+                </button>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div><label className={LBL}>Data*</label><input className={INP} type="date" value={data} onChange={e => setData(e.target.value)} /></div>
+                <div><label className={LBL}>Horário*</label><input className={INP} type="time" step={900} value={hora} onChange={e => setHora(e.target.value)} /></div>
+              </div>
+
+              {modo === "entrega" && (
+                <div className="space-y-3 border-t border-gray-100 dark:border-gray-800 pt-3">
+                  <div className="flex gap-2 items-end">
+                    <div className="flex-1"><label className={LBL}>CEP*</label><input className={INP} inputMode="numeric" value={cep} onChange={e => setCep(formatarCep(e.target.value))} placeholder="00000-000" /></div>
+                    <Button variant="secondary" onClick={() => void lookupCep()}>Buscar</Button>
+                  </div>
+                  <div><label className={LBL}>Rua*</label><input className={INP} value={rua} onChange={e => setRua(e.target.value)} /></div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div><label className={LBL}>Número*</label><input className={INP} value={numero} onChange={e => setNumero(e.target.value)} /></div>
+                    <div><label className={LBL}>Complemento</label><input className={INP} value={comp} onChange={e => setComp(e.target.value)} /></div>
+                    <div><label className={LBL}>Bairro</label><input className={INP} value={bairro} onChange={e => setBairro(e.target.value)} /></div>
+                    <div className="grid grid-cols-[1fr_auto] gap-2">
+                      <div><label className={LBL}>Cidade</label><input className={INP} value={cidade} onChange={e => setCidade(e.target.value)} /></div>
+                      <div><label className={LBL}>UF</label><input className={`${INP} w-16`} value={uf} onChange={e => setUf(e.target.value)} /></div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <Button variant="secondary" onClick={() => void calcularFreteApi()} disabled={calculandoFrete}>{calculandoFrete ? "Calculando…" : "Calcular frete por rota"}</Button>
+                    {!freteManual && kmRota != null && <span className="text-sm text-gray-600">{kmRota.toFixed(1).replace(".", ",")} km de rota</span>}
+                  </div>
+                  {freteMsg && <div className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">{freteMsg}</div>}
+                  {freteManual && (
+                    <div><label className={LBL}>Km de rota (manual)</label><input className={`${INP} max-w-[160px]`} inputMode="decimal" value={kmRota == null ? "" : String(kmRota).replace(".", ",")} onChange={e => setKmRota(parseNum(e.target.value))} placeholder="ex: 6,4" /></div>
+                  )}
+
+                  {!fcalc.pendente && (
+                    <div className="bg-gray-50 dark:bg-gray-800/50 rounded-lg p-3 text-sm space-y-1">
+                      <div className="flex justify-between"><span>Com margem de {Math.round(cfg.freteMargem * 100)}%</span><b>{fcalc.kmMargem?.toFixed(1).replace(".", ",")} km</b></div>
+                      <div className="flex justify-between"><span>{brl(cfg.fretePorKm)} por km</span><b>{brl(fcalc.bruto)}</b></div>
+                      <div className="flex justify-between font-bold border-t border-gray-200 dark:border-gray-700 pt-1">
+                        <span>Frete{fcalc.valor === cfg.freteMinimo ? " (mínimo)" : ""}</span>
+                        <span>{fcalc.foraDeArea ? "combinar c/ gerente" : brl(freteCobrado)}</span>
+                      </div>
+                    </div>
+                  )}
+                  <details className="text-xs text-gray-500">
+                    <summary className="cursor-pointer">Ajustar o frete manualmente</summary>
+                    <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <div><label className={LBL}>Valor cobrado (R$)</label><input className={INP} inputMode="decimal" value={cobradoOverride == null ? "" : String(cobradoOverride)} onChange={e => setCobradoOverride(parseNum(e.target.value))} placeholder={String(fcalc.valor)} /></div>
+                      <div><label className={LBL}>Motivo do ajuste</label><input className={INP} value={motivoAjuste} onChange={e => setMotivoAjuste(e.target.value)} /></div>
+                    </div>
+                  </details>
+                </div>
+              )}
+
+              <div className="flex justify-between"><Button variant="secondary" onClick={() => ir(2)}><ChevronLeft size={16} /> Voltar</Button><Button onClick={() => ir(4)}>Ver resumo <ChevronRight size={16} /></Button></div>
+            </div>
+          )}
+
+          {passo === 4 && (
+            <div className="space-y-3">
+              <h3 className="font-bold text-gray-900 dark:text-gray-100">Resumo do pedido</h3>
+              <p className="text-sm text-gray-500">Confira com o cliente antes de finalizar.</p>
+              <div className="text-sm space-y-2">
+                <div><span className="text-indigo-700 dark:text-indigo-300 font-semibold">Cliente</span><div>{nome} · {tel}{email ? ` · ${email}` : ""}</div>{obs && <div className="text-gray-500">Obs.: {obs}</div>}</div>
+                <div><span className="text-indigo-700 dark:text-indigo-300 font-semibold">Produtos</span>
+                  <ul className="list-disc pl-5">{cart.map((l, k) => <li key={k}>{fq(l.qtd, l.unidade)} × {l.nome} · {l.preco == null ? "a definir" : brl(l.preco * l.qtd)}</li>)}</ul>
+                </div>
+                <div><span className="text-indigo-700 dark:text-indigo-300 font-semibold">{modo === "entrega" ? "Entrega" : "Retirada"}</span>
+                  <div>{fmtData(data)} às {hora}</div>
+                  {modo === "entrega" && <div className="text-gray-500">{[rua && `${rua}, ${numero}`, comp, bairro, cidade && `${cidade}/${uf}`, cep && `CEP ${cep}`].filter(Boolean).join(" · ")}</div>}
+                </div>
+                <div className="border-t border-gray-200 dark:border-gray-700 pt-2 space-y-1">
+                  <div className="flex justify-between"><span>Itens</span><b>{brl(subtotal)}</b></div>
+                  {modo === "entrega" && <div className="flex justify-between"><span>Frete</span><b>{fcalc.pendente ? "a calcular" : brl(freteCobrado)}</b></div>}
+                  <div className="flex justify-between text-lg font-extrabold"><span>Total</span><span>{brl(total)}</span></div>
+                </div>
+              </div>
+              <div className="flex justify-between"><Button variant="secondary" onClick={() => ir(3)}><ChevronLeft size={16} /> Voltar</Button><Button onClick={() => void finalizar()} disabled={salvando}>{salvando ? "Salvando…" : edit ? "Salvar alterações" : "Finalizar pedido"}</Button></div>
+            </div>
+          )}
+        </div>
+
+        {/* ── Comanda lateral ── */}
+        <aside className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl p-4 lg:sticky lg:top-3">
+          <h3 className="font-bold text-gray-900 dark:text-gray-100 mb-1">Comanda</h3>
+          <div className="text-xs text-gray-500 mb-2 min-h-[16px]">{[nome, tel].filter(Boolean).join(" · ")}</div>
+          <div className="divide-y divide-dashed divide-gray-200 dark:divide-gray-800">
+            {cart.length === 0 && <div className="text-sm text-gray-400 py-3">Nenhum produto ainda.</div>}
+            {cart.map((l, k) => (
+              <div key={k} className="py-2.5 flex items-start justify-between gap-2">
+                <div className="min-w-0 flex-1">
+                  <div className="font-medium text-sm">{l.nome}</div>
+                  <div className="flex items-center gap-1.5 flex-wrap text-xs text-gray-500 mt-1">
+                    {l.unidade === "kg" ? (
+                      <input type="number" step="0.1" min="0" value={l.qtd} onChange={e => setLinha(k, { qtd: parseNum(e.target.value) ?? 0.5 })} className="w-16 h-8 px-2 text-right border border-gray-300 dark:border-gray-700 rounded bg-white dark:bg-gray-900" />
+                    ) : (
+                      <span className="inline-flex items-center border border-gray-300 dark:border-gray-700 rounded">
+                        <button type="button" className="w-7 h-8" onClick={() => setLinha(k, { qtd: Math.max(1, l.qtd - 1) })}><Minus size={13} className="mx-auto" /></button>
+                        <span className="w-7 text-center font-semibold text-gray-800 dark:text-gray-200">{l.qtd}</span>
+                        <button type="button" className="w-7 h-8" onClick={() => setLinha(k, { qtd: l.qtd + 1 })}><Plus size={13} className="mx-auto" /></button>
+                      </span>
+                    )}
+                    <span>{l.unidade === "kg" ? "kg ×" : "×"}</span>
+                    R$ <input inputMode="decimal" value={l.preco == null ? "" : String(l.preco).replace(".", ",")} onChange={e => setLinha(k, { preco: parseNum(e.target.value) })} placeholder="preço" className="w-16 h-8 px-2 text-right border border-gray-300 dark:border-gray-700 rounded bg-white dark:bg-gray-900" />
+                    <button type="button" className="text-red-600" onClick={() => removeLinha(k)}>remover</button>
+                  </div>
+                </div>
+                <div className="text-right font-bold text-sm whitespace-nowrap">{l.preco == null ? "a definir" : brl(l.preco * l.qtd)}</div>
+              </div>
+            ))}
+          </div>
+          <div className="mt-3 space-y-1 text-sm">
+            <div className="flex justify-between"><span>Itens</span><span>{brl(subtotal)}</span></div>
+            <div className="flex justify-between"><span>Frete</span><span>{modo === "entrega" ? (fcalc.pendente ? "a calcular" : brl(freteCobrado)) : "retirada"}</span></div>
+            <div className="flex justify-between text-lg font-extrabold"><span>Total</span><span>{brl(total)}</span></div>
+          </div>
+          {(cart.some(l => l.preco == null) || cart.some(l => l.unidade === "kg")) && (
+            <div className="mt-2 text-[11px] text-gray-500">
+              {cart.some(l => l.preco == null) && "Há item sem preço definido. "}
+              {cart.some(l => l.unidade === "kg") && "Itens por kg: valor estimado, final sai depois de pesar."}
+            </div>
+          )}
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+function ItemAvulso({ onAdd }: { onAdd: (nome: string, preco: number | null) => void }) {
+  const [n, setN] = useState(""); const [p, setP] = useState("");
+  return (
+    <div className="flex flex-wrap gap-2 items-end border-t border-gray-100 dark:border-gray-800 pt-3">
+      <div className="flex-1 min-w-[160px]"><label className={LBL}>Item avulso</label><input className={INP} value={n} onChange={e => setN(e.target.value)} placeholder="Nome do item" /></div>
+      <div className="w-24"><label className={LBL}>Preço</label><input className={INP} inputMode="decimal" value={p} onChange={e => setP(e.target.value)} /></div>
+      <Button variant="secondary" onClick={() => { onAdd(n, parseNum(p)); setN(""); setP(""); }}>Adicionar</Button>
+    </div>
+  );
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+//  Aba Pedidos (lista + dashboard + ações)
+// ════════════════════════════════════════════════════════════════════════════
+function PedidosTab(props: {
+  pedidos: Encomenda[]; me: Me; restNome: string;
+  podeEditar: boolean; podeCancelar: boolean; podeExcluir: boolean; podeRelatorios: boolean;
+  onEditar: (p: Encomenda) => void;
+}) {
+  const { pedidos, me, restNome, podeEditar, podeCancelar, podeExcluir, podeRelatorios, onEditar } = props;
+  const [data, setData] = useState(DATA_PADRAO);
+  const [todas, setTodas] = useState(false);
+  const [busca, setBusca] = useState("");
+  const [status, setStatus] = useState<EncomendaStatus | "">("");
+
+  const filtrados = useMemo(() => {
+    const q = busca.trim().toLowerCase();
+    return pedidos.filter(p =>
+      (todas || p.data === data) &&
+      (!status || p.status === status) &&
+      (!q || (p.cliente.nome + " " + (p.cliente.telefone || "") + " nº" + p.num).toLowerCase().includes(q)));
+  }, [pedidos, todas, data, status, busca]);
+
+  const ativos = filtrados.filter(p => p.status !== "cancelado");
+  const faturamento = ativos.reduce((s, p) => s + p.total, 0);
+  const entregas = ativos.filter(p => p.modo === "entrega").length;
+  const semPgto = ativos.filter(p => !p.pago).length;
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap gap-2 items-center">
+        <input type="date" className={`${INP} w-auto`} value={data} onChange={e => setData(e.target.value)} disabled={todas} />
+        <label className="text-sm inline-flex items-center gap-1.5"><input type="checkbox" checked={todas} onChange={e => setTodas(e.target.checked)} /> todas as datas</label>
+        <div className="relative flex-1 min-w-[180px]"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" /><input className={`${INP} pl-9`} value={busca} onChange={e => setBusca(e.target.value)} placeholder="Buscar nome, telefone ou nº" /></div>
+        <select className={`${INP} w-auto`} value={status} onChange={e => setStatus(e.target.value as EncomendaStatus | "")}>
+          <option value="">Todos os status</option>
+          {ENCOMENDA_STATUS.map(s => <option key={s} value={s}>{ENCOMENDA_STATUS_LABEL[s]}</option>)}
+        </select>
+        {podeRelatorios && <Button variant="secondary" onClick={() => void exportarEncomendasXLSX(filtrados, restNome)} disabled={filtrados.length === 0}><Download size={16} /> Exportar</Button>}
+      </div>
+
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        <Stat label="Pedidos" valor={String(ativos.length)} />
+        <Stat label="Faturamento" valor={brl(faturamento)} />
+        <Stat label="Entregas" valor={String(entregas)} />
+        <Stat label="Sem pagamento" valor={String(semPgto)} />
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+        {filtrados.map(p => (
+          <PedidoCard key={p.id} p={p} me={me} restNome={restNome} podeEditar={podeEditar} podeCancelar={podeCancelar} podeExcluir={podeExcluir} podeRelatorios={podeRelatorios} onEditar={onEditar} />
+        ))}
+        {filtrados.length === 0 && <div className="col-span-full text-sm text-gray-500 py-6 text-center">Nenhum pedido {todas ? "ainda" : "nessa data"}.</div>}
+      </div>
+    </div>
+  );
+}
+
+function Stat({ label, valor }: { label: string; valor: string }) {
+  return (
+    <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl px-3 py-2">
+      <div className="text-xs text-gray-500">{label}</div>
+      <div className="text-lg font-extrabold text-gray-900 dark:text-gray-100 tabular-nums">{valor}</div>
+    </div>
+  );
+}
+
+const STATUS_COR: Record<EncomendaStatus, string> = {
+  novo: "bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300",
+  confirmado: "bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300",
+  pronto: "bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300",
+  entregue: "bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300",
+  cancelado: "bg-gray-200 text-gray-500 dark:bg-gray-800 dark:text-gray-500",
+};
+
+function PedidoCard(props: {
+  p: Encomenda; me: Me; restNome: string;
+  podeEditar: boolean; podeCancelar: boolean; podeExcluir: boolean; podeRelatorios: boolean;
+  onEditar: (p: Encomenda) => void;
+}) {
+  const { p, me, restNome, podeEditar, podeCancelar, podeExcluir, podeRelatorios, onEditar } = props;
+  const [confirmarCancel, setConfirmarCancel] = useState(false);
+  const [confirmarExcluir, setConfirmarExcluir] = useState(false);
+  const cancelado = p.status === "cancelado";
+
+  return (
+    <div className={`bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl p-3 flex flex-col gap-2 ${cancelado ? "opacity-60" : ""}`}>
+      <div className="flex items-start justify-between gap-2">
+        <div><span className="font-bold">nº {p.num}</span> · {p.cliente.nome}</div>
+        <span className="font-extrabold text-indigo-700 dark:text-indigo-300 whitespace-nowrap text-sm">{fmtData(p.data)} {p.hora}</span>
+      </div>
+      <div className="text-xs text-gray-500">
+        {p.modo === "entrega" ? `Entrega · ${p.endereco?.rua || ""}${p.endereco?.numero ? ", " + p.endereco.numero : ""}` : "Retirada"}
+        {p.cliente.telefone ? ` · ${p.cliente.telefone}` : ""}
+      </div>
+      <ul className="text-sm list-disc pl-5">{p.itens.map((l, k) => <li key={k}>{fq(l.qtd, l.unidade)} × {l.nome}</li>)}</ul>
+      {p.cliente.obs && <div className="text-xs text-gray-500">Obs.: {p.cliente.obs}</div>}
+      <div className="flex items-center justify-between text-sm">
+        <span className="text-gray-500">Total{p.modo === "entrega" && p.frete?.cobrado ? ` c/ frete ${brl(p.frete.cobrado)}` : ""}</span>
+        <b>{brl(p.total)}</b>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-dashed border-gray-200 dark:border-gray-800">
+        <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${STATUS_COR[p.status]}`}>{ENCOMENDA_STATUS_LABEL[p.status]}</span>
+        {podeEditar && !cancelado && (
+          <select className="h-8 px-2 text-xs border border-gray-300 dark:border-gray-700 rounded bg-white dark:bg-gray-900" value={p.status}
+            onChange={e => void repo.mudarStatus(p.id, e.target.value as EncomendaStatus, me)}>
+            {ENCOMENDA_STATUS.filter(s => s !== "cancelado").map(s => <option key={s} value={s}>{ENCOMENDA_STATUS_LABEL[s]}</option>)}
+          </select>
+        )}
+        {podeEditar && (
+          <label className="text-xs inline-flex items-center gap-1"><input type="checkbox" checked={p.pago} onChange={e => void repo.marcarPago(p.id, e.target.checked, p.formaPagamento ?? null, me)} /> pago</label>
+        )}
+        <div className="ml-auto flex items-center gap-1">
+          {podeRelatorios && <button type="button" title="Exportar PDF" className="h-8 w-8 grid place-items-center rounded border border-gray-200 dark:border-gray-800" onClick={() => void exportarPedidoPDF(p, restNome)}><FileDown size={14} /></button>}
+          {podeEditar && !cancelado && <button type="button" title="Editar" className="h-8 w-8 grid place-items-center rounded border border-gray-200 dark:border-gray-800" onClick={() => onEditar(p)}><Pencil size={14} /></button>}
+          {podeCancelar && !cancelado && <button type="button" title="Cancelar" className="h-8 w-8 grid place-items-center rounded border border-gray-200 dark:border-gray-800 text-amber-600" onClick={() => setConfirmarCancel(true)}><Ban size={14} /></button>}
+          {podeExcluir && <button type="button" title="Excluir" className="h-8 w-8 grid place-items-center rounded border border-gray-200 dark:border-gray-800 text-red-600" onClick={() => setConfirmarExcluir(true)}><Trash2 size={14} /></button>}
+        </div>
+      </div>
+
+      {confirmarCancel && (
+        <Modal title="Cancelar pedido" onClose={() => setConfirmarCancel(false)} maxWidth="max-w-sm">
+          <p className="text-sm text-gray-600 dark:text-gray-300">Cancelar o pedido nº {p.num} de {p.cliente.nome}? Ele sai dos totais mas fica guardado no histórico (filtro "Cancelado").</p>
+          <div className="flex justify-end gap-2 mt-4"><Button variant="secondary" onClick={() => setConfirmarCancel(false)}>Voltar</Button><Button variant="danger" onClick={() => { void repo.cancelarEncomenda(p.id, me); setConfirmarCancel(false); }}>Cancelar pedido</Button></div>
+        </Modal>
+      )}
+      {confirmarExcluir && (
+        <Modal title="Excluir de vez" onClose={() => setConfirmarExcluir(false)} maxWidth="max-w-sm">
+          <p className="text-sm text-gray-600 dark:text-gray-300">Excluir o pedido nº {p.num} definitivamente? Não dá pra desfazer. Prefira <b>cancelar</b> pra manter o registro.</p>
+          <div className="flex justify-end gap-2 mt-4"><Button variant="secondary" onClick={() => setConfirmarExcluir(false)}>Voltar</Button><Button variant="danger" onClick={() => { void repo.excluirEncomenda(p.id); setConfirmarExcluir(false); }}>Excluir</Button></div>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+//  Aba Produção
+// ════════════════════════════════════════════════════════════════════════════
+function ProducaoTab({ pedidos, restNome, podeRelatorios }: { pedidos: Encomenda[]; restNome: string; podeRelatorios: boolean }) {
+  const [data, setData] = useState(DATA_PADRAO);
+  const linhas = useMemo<LinhaProducao[]>(() => {
+    const m = new Map<string, LinhaProducao>();
+    for (const p of pedidos) {
+      if (p.data !== data || p.status === "cancelado") continue;
+      for (const it of p.itens) {
+        const k = it.nome + "|" + it.unidade;
+        const cur = m.get(k) || { nome: it.nome, unidade: it.unidade, qtd: 0, pedidos: 0, destaque: !!it.destaque };
+        cur.qtd += it.qtd; cur.pedidos += 1; cur.destaque = cur.destaque || !!it.destaque;
+        m.set(k, cur);
+      }
+    }
+    return [...m.values()].sort((a, b) => Number(b.destaque) - Number(a.destaque) || a.nome.localeCompare(b.nome));
+  }, [pedidos, data]);
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <input type="date" className={`${INP} w-auto`} value={data} onChange={e => setData(e.target.value)} />
+        <span className="text-sm text-gray-500">Soma dos itens dos pedidos do dia, sem os cancelados.</span>
+        {podeRelatorios && <Button variant="secondary" className="ml-auto" onClick={() => void exportarProducaoPDF(linhas, fmtData(data), restNome)} disabled={linhas.length === 0}><Printer size={16} /> Imprimir ficha</Button>}
+      </div>
+      <div className="overflow-x-auto border border-gray-200 dark:border-gray-800 rounded-xl">
+        <table className="w-full text-sm">
+          <thead><tr className="bg-gray-50 dark:bg-gray-800/60 text-left"><th className="px-3 py-2">Item</th><th className="px-3 py-2 text-right">Quantidade</th><th className="px-3 py-2 text-right">Pedidos</th></tr></thead>
+          <tbody>
+            {linhas.map((l, k) => (
+              <tr key={k} className={`border-t border-gray-100 dark:border-gray-800 ${l.destaque ? "bg-amber-50/40 dark:bg-amber-950/10" : ""}`}>
+                <td className="px-3 py-2">{l.nome}</td>
+                <td className="px-3 py-2 text-right font-semibold tabular-nums">{fq(Number(l.qtd.toFixed(2)), l.unidade)}</td>
+                <td className="px-3 py-2 text-right tabular-nums">{l.pedidos}</td>
+              </tr>
+            ))}
+            {linhas.length === 0 && <tr><td colSpan={3} className="px-3 py-6 text-center text-gray-500">Nenhum pedido nessa data.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+//  Aba Catálogo
+// ════════════════════════════════════════════════════════════════════════════
+function CatalogoTab({ rid, catalogo }: { rid: string; catalogo: EncomendaCatalogoItem[] }) {
+  const [editItem, setEditItem] = useState<EncomendaCatalogoItem | null>(null);
+  const [novo, setNovo] = useState(false);
+  const [semeando, setSemeando] = useState(false);
+
+  const porCategoria = useMemo(() => {
+    const m = new Map<string, EncomendaCatalogoItem[]>();
+    for (const i of catalogo) { const arr = m.get(i.categoria) || []; arr.push(i); m.set(i.categoria, arr); }
+    return [...m.entries()];
+  }, [catalogo]);
+
+  async function semear() {
+    setSemeando(true);
+    try { await repo.semearCatalogo(rid, CATALOGO_SEED); } finally { setSemeando(false); }
+  }
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <Button onClick={() => setNovo(true)}><Plus size={16} /> Novo item</Button>
+        {catalogo.length === 0 && <Button variant="secondary" onClick={() => void semear()} disabled={semeando}>{semeando ? "Carregando…" : "Carregar cardápio do Natal"}</Button>}
+        <span className="text-sm text-gray-500 ml-auto">{catalogo.length} itens</span>
+      </div>
+
+      {porCategoria.map(([cat, itens]) => (
+        <div key={cat} className="border border-gray-200 dark:border-gray-800 rounded-xl overflow-hidden">
+          <div className="px-3 py-2 bg-gray-50 dark:bg-gray-800/60 font-semibold text-sm flex items-center gap-2">{itens[0]?.destaque && <span className="text-amber-500">★</span>}{cat}</div>
+          <div className="divide-y divide-gray-100 dark:divide-gray-800">
+            {itens.map(i => (
+              <div key={i.id} className={`px-3 py-2 flex items-center gap-2 text-sm ${!i.ativo ? "opacity-50" : ""}`}>
+                <div className="flex-1 min-w-0"><div className="font-medium">{i.nome}</div>{i.info && <div className="text-xs text-gray-500">{i.info}</div>}</div>
+                <div className="text-right whitespace-nowrap font-semibold">{i.preco == null ? "a definir" : brl(i.preco)}{i.unidade === "kg" ? " /kg" : ""}</div>
+                <button type="button" className="h-8 w-8 grid place-items-center rounded border border-gray-200 dark:border-gray-800" onClick={() => setEditItem(i)}><Pencil size={14} /></button>
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
+      {catalogo.length === 0 && <div className="text-sm text-gray-500 py-6 text-center">Catálogo vazio. Carregue o cardápio do Natal ou crie itens.</div>}
+
+      {(novo || editItem) && (
+        <CatalogoItemModal rid={rid} item={editItem} categorias={porCategoria.map(([c]) => c)} onClose={() => { setNovo(false); setEditItem(null); }} />
+      )}
+    </div>
+  );
+}
+
+function CatalogoItemModal({ rid, item, categorias, onClose }: { rid: string; item: EncomendaCatalogoItem | null; categorias: string[]; onClose: () => void }) {
+  const [nome, setNome] = useState(item?.nome || "");
+  const [categoria, setCategoria] = useState(item?.categoria || categorias[0] || "");
+  const [novaCat, setNovaCat] = useState("");
+  const [preco, setPreco] = useState(item?.preco == null ? "" : String(item.preco));
+  const [aDefinir, setADefinir] = useState(item ? item.preco == null : false);
+  const [unidade, setUnidade] = useState<"un" | "kg">(item?.unidade || "un");
+  const [info, setInfo] = useState(item?.info || "");
+  const [ativo, setAtivo] = useState(item?.ativo ?? true);
+  const [destaque, setDestaque] = useState(item?.destaque ?? false);
+  const [salvando, setSalvando] = useState(false);
+
+  async function salvar() {
+    const cat = (novaCat.trim() || categoria).trim();
+    if (!nome.trim() || !cat) return;
+    setSalvando(true);
+    try {
+      const it: EncomendaCatalogoItem = {
+        id: item?.id || repo.uid(), restaurantId: rid,
+        nome: nome.trim(), categoria: cat,
+        preco: aDefinir ? null : parseNum(preco),
+        unidade, info: info.trim() || undefined, ativo, destaque,
+        ordem: item?.ordem ?? 999,
+      };
+      await repo.salvarCatalogoItem(it);
+      onClose();
+    } finally { setSalvando(false); }
+  }
+
+  return (
+    <Modal title={item ? "Editar item" : "Novo item"} onClose={onClose} maxWidth="max-w-md">
+      <div className="space-y-3">
+        <div><label className={LBL}>Nome</label><input className={INP} value={nome} onChange={e => setNome(e.target.value)} /></div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div><label className={LBL}>Categoria</label>
+            <select className={INP} value={categoria} onChange={e => setCategoria(e.target.value)}>
+              {categorias.map(c => <option key={c} value={c}>{c}</option>)}
+              {categorias.length === 0 && <option value="">—</option>}
+            </select>
+          </div>
+          <div><label className={LBL}>…ou nova categoria</label><input className={INP} value={novaCat} onChange={e => setNovaCat(e.target.value)} placeholder="deixe vazio pra usar a de cima" /></div>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div><label className={LBL}>Preço (R$)</label><input className={INP} inputMode="decimal" value={preco} disabled={aDefinir} onChange={e => setPreco(e.target.value)} /></div>
+          <div><label className={LBL}>Unidade</label>
+            <select className={INP} value={unidade} onChange={e => setUnidade(e.target.value as "un" | "kg")}><option value="un">Unidade</option><option value="kg">Por kg</option></select>
+          </div>
+        </div>
+        <div><label className={LBL}>Informação curta</label><input className={INP} value={info} onChange={e => setInfo(e.target.value)} placeholder="Serve 3 a 4 pessoas" /></div>
+        <div className="flex flex-wrap gap-4 text-sm">
+          <label className="inline-flex items-center gap-1.5"><input type="checkbox" checked={aDefinir} onChange={e => setADefinir(e.target.checked)} /> preço a definir</label>
+          <label className="inline-flex items-center gap-1.5"><input type="checkbox" checked={destaque} onChange={e => setDestaque(e.target.checked)} /> destaque (Menu de Natal)</label>
+          <label className="inline-flex items-center gap-1.5"><input type="checkbox" checked={ativo} onChange={e => setAtivo(e.target.checked)} /> ativo</label>
+        </div>
+        <div className="flex justify-between gap-2 pt-1">
+          {item ? <Button variant="danger" onClick={() => { void repo.excluirCatalogoItem(item.id); onClose(); }}><Trash2 size={15} /> Excluir</Button> : <span />}
+          <div className="flex gap-2"><Button variant="secondary" onClick={onClose}>Cancelar</Button><Button onClick={() => void salvar()} disabled={salvando}>{salvando ? "Salvando…" : "Salvar"}</Button></div>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+//  Aba Frete (config)
+// ════════════════════════════════════════════════════════════════════════════
+function ConfigTab({ rid, cfg }: { rid: string; cfg: EncomendaConfig }) {
+  const [porKm, setPorKm] = useState(String(cfg.fretePorKm));
+  const [margem, setMargem] = useState(String(Math.round(cfg.freteMargem * 100)));
+  const [minimo, setMinimo] = useState(String(cfg.freteMinimo));
+  const [maxKm, setMaxKm] = useState(String(cfg.freteMaxKm));
+  const [origem, setOrigem] = useState(cfg.origemEndereco || "");
+  const [salvando, setSalvando] = useState(false);
+  const [ok, setOk] = useState(false);
+
+  async function salvar() {
+    setSalvando(true); setOk(false);
+    try {
+      await repo.salvarConfig(rid, {
+        restaurantId: rid,
+        fretePorKm: parseNum(porKm) ?? cfg.fretePorKm,
+        freteMargem: (parseNum(margem) ?? Math.round(cfg.freteMargem * 100)) / 100,
+        freteMinimo: parseNum(minimo) ?? cfg.freteMinimo,
+        freteMaxKm: parseNum(maxKm) ?? cfg.freteMaxKm,
+        origemEndereco: origem.trim(),
+      });
+      setOk(true); setTimeout(() => setOk(false), 2500);
+    } finally { setSalvando(false); }
+  }
+
+  return (
+    <div className="max-w-xl space-y-4">
+      <div className="text-sm text-gray-500">Parâmetros do cálculo de frete por rota de carro. A fórmula é: <b>máximo(mínimo, km × (1 + margem) × R$/km)</b>, arredondado pra cima.</div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div><label className={LBL}>R$ por km</label><input className={INP} inputMode="decimal" value={porKm} onChange={e => setPorKm(e.target.value)} /></div>
+        <div><label className={LBL}>Margem de segurança (%)</label><input className={INP} inputMode="decimal" value={margem} onChange={e => setMargem(e.target.value)} /></div>
+        <div><label className={LBL}>Frete mínimo (R$)</label><input className={INP} inputMode="decimal" value={minimo} onChange={e => setMinimo(e.target.value)} /></div>
+        <div><label className={LBL}>Limite de km (acima: combinar)</label><input className={INP} inputMode="decimal" value={maxKm} onChange={e => setMaxKm(e.target.value)} /></div>
+      </div>
+      <div><label className={LBL}>Endereço de origem (loja)</label><input className={INP} value={origem} onChange={e => setOrigem(e.target.value)} /></div>
+      <div className="text-xs text-gray-500 bg-gray-50 dark:bg-gray-800/50 rounded-lg px-3 py-2">
+        O cálculo automático por rota usa a Google Routes API. Enquanto a chave não estiver configurada no servidor, a equipe informa o km à mão — o automático liga sozinho quando a chave for adicionada.
+      </div>
+      <div className="flex items-center gap-3">
+        <Button onClick={() => void salvar()} disabled={salvando}>{salvando ? "Salvando…" : "Salvar"}</Button>
+        {ok && <span className="text-sm text-green-600 inline-flex items-center gap-1"><Check size={15} /> Salvo</span>}
+      </div>
+    </div>
+  );
+}
