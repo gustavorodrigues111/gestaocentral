@@ -333,7 +333,7 @@ function WizardNovo(props: {
       if (!data || !hora) return "Falta a data ou o horário.";
       if (modo === "entrega") {
         if (!cep.trim() || !rua.trim() || !numero.trim()) return "Falta o CEP, a rua ou o número.";
-        if (fcalc.foraDeArea) return `Acima de ${cfg.freteMaxKm} km de rota: combine a entrega com o gerente.`;
+        if (fcalc.foraDeArea && cobradoOverride == null) return `Acima de ${cfg.freteMaxKm} km de rota: combine a entrega com o gerente ou informe o frete à mão abaixo.`;
       }
     }
     return "";
@@ -517,19 +517,33 @@ function WizardNovo(props: {
                     <div className="bg-gray-50 dark:bg-gray-800/50 rounded-lg p-3 text-sm space-y-1">
                       <div className="flex justify-between"><span>Com margem de {Math.round(cfg.freteMargem * 100)}%</span><b>{fcalc.kmMargem?.toFixed(1).replace(".", ",")} km</b></div>
                       <div className="flex justify-between"><span>{brl(cfg.fretePorKm)} por km</span><b>{brl(fcalc.bruto)}</b></div>
-                      <div className="flex justify-between font-bold border-t border-gray-200 dark:border-gray-700 pt-1">
-                        <span>Frete{fcalc.valor === cfg.freteMinimo ? " (mínimo)" : ""}</span>
-                        <span>{fcalc.foraDeArea ? "combinar c/ gerente" : brl(freteCobrado)}</span>
+                      <div className="flex justify-between text-gray-500 border-t border-gray-200 dark:border-gray-700 pt-1">
+                        <span>Sugerido{fcalc.valor === cfg.freteMinimo ? " (mínimo)" : ""}{fcalc.foraDeArea ? " · acima do limite" : ""}</span>
+                        <span>{brl(fcalc.valor)}</span>
                       </div>
                     </div>
                   )}
-                  <details className="text-xs text-gray-500">
-                    <summary className="cursor-pointer">Ajustar o frete manualmente</summary>
-                    <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      <div><label className={LBL}>Valor cobrado (R$)</label><input className={INP} inputMode="decimal" value={cobradoOverride == null ? "" : String(cobradoOverride)} onChange={e => setCobradoOverride(parseNum(e.target.value))} placeholder={String(fcalc.valor)} /></div>
-                      <div><label className={LBL}>Motivo do ajuste</label><input className={INP} value={motivoAjuste} onChange={e => setMotivoAjuste(e.target.value)} /></div>
+
+                  {/* Frete cobrado — sugerido pelo cálculo, mas editável e zerável */}
+                  <div>
+                    <label className={LBL}>Frete cobrado (R$)</label>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <input className={`${INP} max-w-[140px]`} inputMode="decimal"
+                        value={cobradoOverride != null ? String(cobradoOverride) : (fcalc.pendente ? "" : String(fcalc.valor))}
+                        onChange={e => setCobradoOverride(parseNum(e.target.value))}
+                        placeholder={fcalc.pendente ? "0" : String(fcalc.valor)} />
+                      <button type="button" className="text-xs px-2.5 h-9 rounded-lg border border-gray-300 dark:border-gray-700" onClick={() => setCobradoOverride(0)}>Zerar</button>
+                      {cobradoOverride != null && !fcalc.pendente && (
+                        <button type="button" className="text-xs text-indigo-600 hover:underline" onClick={() => { setCobradoOverride(null); setMotivoAjuste(""); }}>usar sugerido ({brl(fcalc.valor)})</button>
+                      )}
                     </div>
-                  </details>
+                    <div className="text-[11px] text-gray-500 mt-1">
+                      {fcalc.pendente ? "Sem km calculado — digite o valor do frete (ou deixe zerado)." : "Sugerido pelo cálculo acima — você pode editar ou zerar."}
+                    </div>
+                    {cobradoOverride != null && (
+                      <input className={`${INP} mt-2`} value={motivoAjuste} onChange={e => setMotivoAjuste(e.target.value)} placeholder="Motivo do ajuste (opcional)" />
+                    )}
+                  </div>
                 </div>
               )}
 
@@ -552,7 +566,7 @@ function WizardNovo(props: {
                 </div>
                 <div className="border-t border-gray-200 dark:border-gray-700 pt-2 space-y-1">
                   <div className="flex justify-between"><span>Itens</span><b>{brl(subtotal)}</b></div>
-                  {modo === "entrega" && <div className="flex justify-between"><span>Frete</span><b>{fcalc.pendente ? "a calcular" : brl(freteCobrado)}</b></div>}
+                  {modo === "entrega" && <div className="flex justify-between"><span>Frete</span><b>{(cobradoOverride != null || !fcalc.pendente) ? brl(freteCobrado) : "a calcular"}</b></div>}
                   <div className="flex justify-between text-lg font-extrabold"><span>Total</span><span>{brl(total)}</span></div>
                 </div>
               </div>
@@ -591,7 +605,7 @@ function WizardNovo(props: {
           </div>
           <div className="mt-3 space-y-1 text-sm">
             <div className="flex justify-between"><span>Itens</span><span>{brl(subtotal)}</span></div>
-            <div className="flex justify-between"><span>Frete</span><span>{modo === "entrega" ? (fcalc.pendente ? "a calcular" : brl(freteCobrado)) : "retirada"}</span></div>
+            <div className="flex justify-between"><span>Frete</span><span>{modo === "entrega" ? ((cobradoOverride != null || !fcalc.pendente) ? brl(freteCobrado) : "a calcular") : "retirada"}</span></div>
             <div className="flex justify-between text-lg font-extrabold"><span>Total</span><span>{brl(total)}</span></div>
           </div>
           {(cart.some(l => l.preco == null) || cart.some(l => l.unidade === "kg")) && (

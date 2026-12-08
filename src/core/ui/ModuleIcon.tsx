@@ -9,7 +9,7 @@ import {
   // Minhas Informações
   LayoutDashboard, CalendarDays, Clock, HandCoins, Megaphone, MessageCircle,
   // Operação
-  CalendarCheck, PartyPopper, MessagesSquare, ListChecks, Boxes, PackageCheck,
+  CalendarCheck, PartyPopper, MessagesSquare, ListChecks, Boxes, PackageCheck, Package,
   Wallet, ClipboardList, TriangleAlert, Lightbulb, Presentation, UserPlus,
   CalendarClock, ShieldCheck, Globe, BookOpen, Store,
   // Pessoas & DP
@@ -38,7 +38,7 @@ const REGISTRY: Record<string, LucideIcon> = {
   // Operação
   "calendar-check": CalendarCheck, "party-popper": PartyPopper,
   "messages-square": MessagesSquare, "list-checks": ListChecks, "boxes": Boxes,
-  "package-check": PackageCheck, "wallet": Wallet, "clipboard-list": ClipboardList,
+  "package-check": PackageCheck, "package": Package, "wallet": Wallet, "clipboard-list": ClipboardList,
   "triangle-alert": TriangleAlert, "lightbulb": Lightbulb,
   "presentation": Presentation, "user-plus": UserPlus,
   "calendar-clock": CalendarClock, "shield-check": ShieldCheck, "globe": Globe,
