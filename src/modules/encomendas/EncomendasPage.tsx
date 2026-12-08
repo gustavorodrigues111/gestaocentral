@@ -755,11 +755,31 @@ function AddProdutoModal({ item, onAdd, onClose }: {
         {ehKg && (
           <div>
             <label className={LBL}>Quantos kg?</label>
-            <div className="flex items-center gap-2 mt-1">
-              <NumInput value={qtd} onChange={setQtd} className={`${INP} max-w-[140px]`} placeholder="ex: 1,5" />
-              <span className="text-sm text-gray-500">kg {precoRef != null && (qtd ?? 0) > 0 ? `· ${brl(precoRef * (qtd ?? 0))}` : ""}</span>
+            <div className="mt-1.5 flex items-center justify-between gap-2 rounded-xl border border-gray-200 dark:border-gray-800 p-1.5">
+              <button type="button" aria-label="Menos 100 g" disabled={(qtd ?? 0) <= 0.1}
+                className="h-11 w-11 shrink-0 grid place-items-center rounded-lg border border-gray-200 dark:border-gray-800 text-gray-700 dark:text-gray-200 disabled:opacity-40 active:scale-95"
+                onClick={() => setQtd(q => Math.max(0.1, +((q ?? 0) - 0.1).toFixed(2)))}><Minus size={18} /></button>
+              <div className="text-center leading-none">
+                <div className="text-2xl font-extrabold tabular-nums text-gray-900 dark:text-gray-100">{String(+(qtd ?? 0).toFixed(2)).replace(".", ",")}</div>
+                <div className="text-[11px] text-gray-500 mt-0.5">kg{precoRef != null && (qtd ?? 0) > 0 ? ` · ${brl(precoRef * (qtd ?? 0))}` : ""}</div>
+              </div>
+              <button type="button" aria-label="Mais 100 g"
+                className="h-11 w-11 shrink-0 grid place-items-center rounded-lg border border-gray-200 dark:border-gray-800 text-gray-700 dark:text-gray-200 active:scale-95"
+                onClick={() => setQtd(q => +((q ?? 0) + 0.1).toFixed(2))}><Plus size={18} /></button>
             </div>
-            {item.kgSugerido != null && <p className="text-[11px] text-gray-500 mt-1">Sugestão: {String(item.kgSugerido).replace(".", ",")} kg</p>}
+            <div className="flex flex-wrap gap-1.5 mt-2">
+              {[0.5, 1, 1.5, 2, 3].map(v => (
+                <button key={v} type="button" onClick={() => setQtd(v)}
+                  className={`h-8 px-3 rounded-full border text-sm tabular-nums ${+(qtd ?? 0).toFixed(2) === v ? "bg-indigo-600 text-white border-indigo-600" : "border-gray-300 dark:border-gray-700 text-gray-600 dark:text-gray-300"}`}>
+                  {String(v).replace(".", ",")} kg
+                </button>
+              ))}
+              <div className="flex items-center gap-1 ml-auto">
+                <span className="text-[11px] text-gray-500">digitar</span>
+                <NumInput value={qtd} onChange={setQtd} className={`${INP} h-8 w-20 text-right`} placeholder="kg" />
+              </div>
+            </div>
+            {item.kgSugerido != null && <p className="text-[11px] text-gray-500 mt-1.5">Sugestão: {String(item.kgSugerido).replace(".", ",")} kg · ajusta de 100 em 100 g.</p>}
           </div>
         )}
 
