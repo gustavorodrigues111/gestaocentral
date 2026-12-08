@@ -255,6 +255,10 @@ function WizardNovo(props: {
 
   const [passo, setPasso] = useState(1);
   const [finalizado, setFinalizado] = useState<Encomenda | null>(null);
+  const [iniciado, setIniciado] = useState(!!edit);
+  const [telInicial, setTelInicial] = useState("");
+  const [buscandoCliente, setBuscandoCliente] = useState(false);
+  const [clienteOrigem, setClienteOrigem] = useState<"reservas" | "eventos" | null>(null);
 
   // Cliente
   const [nome, setNome] = useState(edit?.cliente.nome || "");
@@ -289,7 +293,7 @@ function WizardNovo(props: {
   const [catSel, setCatSel] = useState("");
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState("");
-  const [opcaoDe, setOpcaoDe] = useState<EncomendaCatalogoItem | null>(null);
+  const [addDe, setAddDe] = useState<EncomendaCatalogoItem | null>(null);
 
   const fcalc = useMemo(() => calcularFrete(kmRota, cfg), [kmRota, cfg]);
   const freteCobrado = modo === "entrega" ? (cobradoOverride != null ? cobradoOverride : fcalc.valor) : 0;
@@ -313,19 +317,21 @@ function WizardNovo(props: {
   function addItem(i: EncomendaCatalogoItem) {
     setErro("");
     const ops = (i.opcoes || []).filter(o => o.nome.trim());
-    if (ops.length > 0) { setOpcaoDe(i); return; }
-    adicionarLinha(i, null);
+    // kg ou com opções → passa pelo modal (escolher opção e/ou kg).
+    if (ops.length > 0 || i.unidade === "kg") { setAddDe(i); return; }
+    adicionarLinha(i, null, 1);
   }
-  function adicionarLinha(i: EncomendaCatalogoItem, opcao: EncomendaOpcaoPreco | null) {
+  function adicionarLinha(i: EncomendaCatalogoItem, opcao: EncomendaOpcaoPreco | null, qtd: number) {
     setErro("");
     const preco = opcao ? opcao.preco : i.preco;
     const opNome = opcao?.nome.trim() || undefined;
     setCart(prev => {
       const ex = prev.find(l => l.itemId === i.id && (l.opcao || undefined) === opNome);
-      if (ex) return prev.map(l => (l.itemId === i.id && (l.opcao || undefined) === opNome) ? { ...l, qtd: i.unidade === "kg" ? +(l.qtd + 0.5).toFixed(2) : l.qtd + 1 } : l);
-      return [...prev, { itemId: i.id, nome: i.nome, opcao: opNome, unidade: i.unidade, qtd: 1, preco, porKg: i.unidade === "kg", destaque: i.destaque }];
+      if (ex) return prev.map(l => (l.itemId === i.id && (l.opcao || undefined) === opNome)
+        ? { ...l, qtd: i.unidade === "kg" ? +(l.qtd + qtd).toFixed(2) : l.qtd + qtd } : l);
+      return [...prev, { itemId: i.id, nome: i.nome, opcao: opNome, unidade: i.unidade, qtd, preco, porKg: i.unidade === "kg", destaque: i.destaque }];
     });
-    setOpcaoDe(null);
+    setAddDe(null);
   }
   function addAvulso(n: string, p: number | null) {
     if (!n.trim()) return;
@@ -430,7 +436,57 @@ function WizardNovo(props: {
           <Button variant="secondary" onClick={() => void exportarPedidoPDF(p, restNome)}><FileDown size={16} /> Exportar PDF do pedido</Button>
           <Button onClick={() => props.onSalvo(p)}>Ver pedidos</Button>
         </div>
-        <button type="button" className="text-sm text-indigo-600 hover:underline" onClick={() => window.location.reload()}>Lançar outro pedido</button>
+        <button type="button" className="text-sm text-indigo-600 hover:underline" onClick={() => {
+          setFinalizado(null); setIniciado(false); setPasso(1);
+          setNome(""); setTel(""); setEmail(""); setObs(""); setCart([]); setTelInicial("");
+          setClienteOrigem(null); setModo("retirada"); setData(dataInicial); setHora("");
+          setCep(""); setRua(""); setNumero(""); setComp(""); setBairro(""); setCidade(""); setUf("");
+          setKmRota(null); setFreteManual(false); setFreteMsg(""); setCobradoOverride(null); setMotivoAjuste(""); setErro("");
+        }}>Lançar outro pedido</button>
+      </div>
+    );
+  }
+
+  async function comecar() {
+    const fone = telInicial.trim();
+    setClienteOrigem(null);
+    if (fone) {
+      setTel(fone);
+      setBuscandoCliente(true);
+      try {
+        const achado = await repo.buscarClientePorTelefone(rid, fone);
+        if (achado) {
+          if (!nome.trim()) setNome(achado.nome);
+          if (achado.email && !email.trim()) setEmail(achado.email);
+          setClienteOrigem(achado.origem);
+        }
+      } finally { setBuscandoCliente(false); }
+    }
+    setPasso(1);
+    setIniciado(true);
+  }
+
+  // Tela inicial: começa com o WhatsApp do cliente (puxa o nome se já existe
+  // em Reservas ou Eventos) e um botão grande de Novo pedido.
+  if (!iniciado) {
+    return (
+      <div className="max-w-md mx-auto py-10 sm:py-14 space-y-5 text-center">
+        <div className="flex justify-center"><div className="h-14 w-14 rounded-2xl bg-indigo-100 dark:bg-indigo-900/40 grid place-items-center"><Package size={28} className="text-indigo-600 dark:text-indigo-300" /></div></div>
+        <div>
+          <h2 className="text-2xl font-bold text-gray-900 dark:text-gray-100">Novo pedido</h2>
+          <p className="text-sm text-gray-500 mt-1">Evento: <b>{evento.nome}</b></p>
+        </div>
+        <div className="text-left space-y-1.5">
+          <label className={LBL}>WhatsApp do cliente</label>
+          <input className={`${INP} h-11 text-base`} inputMode="tel" autoFocus value={telInicial}
+            onChange={e => setTelInicial(e.target.value)}
+            onKeyDown={e => { if (e.key === "Enter") void comecar(); }}
+            placeholder="11 90000-0000" />
+          <p className="text-xs text-gray-500">Se o cliente já reservou ou fez evento, o nome vem preenchido. Pode deixar vazio e preencher depois.</p>
+        </div>
+        <Button className="w-full h-11 text-base justify-center" onClick={() => void comecar()} disabled={buscandoCliente}>
+          {buscandoCliente ? "Buscando cliente…" : <><Plus size={18} /> Começar pedido</>}
+        </Button>
       </div>
     );
   }
@@ -459,18 +515,23 @@ function WizardNovo(props: {
         ))}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-[1.6fr_1fr] gap-5 items-start">
-        <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl p-4 space-y-4">
+      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_340px] gap-5 items-start">
+        <div className="min-w-0 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl p-4 space-y-4">
           {erro && <div className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{erro}</div>}
 
           {passo === 1 && (
             <div className="space-y-3">
               <h3 className="font-bold text-gray-900 dark:text-gray-100">Dados do cliente</h3>
-              <div><label className={LBL}>Nome*</label><input className={INP} value={nome} onChange={e => setNome(e.target.value)} /></div>
+              {clienteOrigem && (
+                <div className="text-sm bg-green-50 dark:bg-green-950/30 border border-green-200 dark:border-green-800 rounded-lg px-3 py-2 text-green-800 dark:text-green-300 inline-flex items-center gap-1.5">
+                  <Check size={15} /> Cliente encontrado em {clienteOrigem === "reservas" ? "Reservas" : "Eventos"} — nome preenchido.
+                </div>
+              )}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div><label className={LBL}>Telefone (WhatsApp)*</label><input className={INP} inputMode="tel" value={tel} onChange={e => setTel(e.target.value)} placeholder="11 90000-0000" /></div>
-                <div><label className={LBL}>E-mail</label><input className={INP} type="email" value={email} onChange={e => setEmail(e.target.value)} /></div>
+                <div><label className={LBL}>Nome*</label><input className={INP} value={nome} onChange={e => setNome(e.target.value)} /></div>
               </div>
+              <div><label className={LBL}>E-mail</label><input className={INP} type="email" value={email} onChange={e => setEmail(e.target.value)} /></div>
               <div><label className={LBL}>Observações</label><textarea className={`${INP} h-auto py-2`} rows={2} value={obs} onChange={e => setObs(e.target.value)} placeholder="Alergias, recados, quem retira" /></div>
               <div className="flex justify-end"><Button onClick={() => ir(2)}>Produtos <ChevronRight size={16} /></Button></div>
             </div>
@@ -611,7 +672,7 @@ function WizardNovo(props: {
           )}
         </div>
 
-        <aside className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl p-4 lg:sticky lg:top-3">
+        <aside className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl p-4 xl:sticky xl:top-3 xl:max-h-[calc(100vh-5rem)] xl:overflow-y-auto">
           <h3 className="font-bold text-gray-900 dark:text-gray-100 mb-1">Comanda</h3>
           <div className="text-xs text-gray-500 mb-2 min-h-[16px]">{[nome, tel].filter(Boolean).join(" · ")}</div>
           <div className="divide-y divide-dashed divide-gray-200 dark:divide-gray-800">
@@ -653,21 +714,61 @@ function WizardNovo(props: {
         </aside>
       </div>
 
-      {opcaoDe && (
-        <Modal title={opcaoDe.nome} onClose={() => setOpcaoDe(null)} maxWidth="max-w-sm">
-          <p className="text-sm text-gray-500 mb-3">Escolha a opção:</p>
+      {addDe && (
+        <AddProdutoModal item={addDe} onClose={() => setAddDe(null)} onAdd={(opcao, qtd) => adicionarLinha(addDe, opcao, qtd)} />
+      )}
+    </div>
+  );
+}
+
+// Modal de adicionar produto: escolhe a opção de preço (se houver) e/ou a
+// quantidade de kg (se for por peso, já sugerindo a qtd pré-cadastrada).
+function AddProdutoModal({ item, onAdd, onClose }: {
+  item: EncomendaCatalogoItem;
+  onAdd: (opcao: EncomendaOpcaoPreco | null, qtd: number) => void;
+  onClose: () => void;
+}) {
+  const ops = (item.opcoes || []).filter(o => o.nome.trim());
+  const ehKg = item.unidade === "kg";
+  const [opcaoId, setOpcaoId] = useState<string>(ops.length === 1 ? ops[0].id : "");
+  const [qtd, setQtd] = useState<number | null>(ehKg ? (item.kgSugerido ?? 1) : 1);
+  const opcaoSel = ops.find(o => o.id === opcaoId) || null;
+  const precoRef = opcaoSel ? opcaoSel.preco : item.preco;
+  const podeAdd = (ops.length === 0 || !!opcaoSel) && (qtd ?? 0) > 0;
+
+  return (
+    <Modal title={item.nome} onClose={onClose} maxWidth="max-w-sm">
+      <div className="space-y-4">
+        {ops.length > 0 && (
           <div className="space-y-2">
-            {(opcaoDe.opcoes || []).filter(o => o.nome.trim()).map(o => (
-              <button key={o.id} type="button" onClick={() => adicionarLinha(opcaoDe, o)}
-                className="w-full flex items-center justify-between gap-3 rounded-lg border border-gray-200 dark:border-gray-800 px-3 py-2.5 text-left hover:border-indigo-400">
+            <span className={LBL}>Opção</span>
+            {ops.map(o => (
+              <button key={o.id} type="button" onClick={() => setOpcaoId(o.id)}
+                className={`w-full flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5 text-left ${o.id === opcaoId ? "border-indigo-500 bg-indigo-50/50 dark:bg-indigo-950/20" : "border-gray-200 dark:border-gray-800 hover:border-indigo-400"}`}>
                 <span className="font-medium text-sm">{o.nome}</span>
-                <span className="font-bold text-sm text-indigo-700 dark:text-indigo-300">{o.preco == null ? "a definir" : brl(o.preco) + (opcaoDe.unidade === "kg" ? " /kg" : "")}</span>
+                <span className="font-bold text-sm text-indigo-700 dark:text-indigo-300">{o.preco == null ? "a definir" : brl(o.preco) + (ehKg ? " /kg" : "")}</span>
               </button>
             ))}
           </div>
-        </Modal>
-      )}
-    </div>
+        )}
+
+        {ehKg && (
+          <div>
+            <label className={LBL}>Quantos kg?</label>
+            <div className="flex items-center gap-2 mt-1">
+              <NumInput value={qtd} onChange={setQtd} className={`${INP} max-w-[140px]`} placeholder="ex: 1,5" />
+              <span className="text-sm text-gray-500">kg {precoRef != null && (qtd ?? 0) > 0 ? `· ${brl(precoRef * (qtd ?? 0))}` : ""}</span>
+            </div>
+            {item.kgSugerido != null && <p className="text-[11px] text-gray-500 mt-1">Sugestão: {String(item.kgSugerido).replace(".", ",")} kg</p>}
+          </div>
+        )}
+
+        <div className="flex justify-end gap-2">
+          <Button variant="secondary" onClick={onClose}>Cancelar</Button>
+          <Button disabled={!podeAdd} onClick={() => onAdd(opcaoSel, ehKg ? (qtd ?? 0) : 1)}>Adicionar</Button>
+        </div>
+      </div>
+    </Modal>
   );
 }
 
@@ -1038,8 +1139,8 @@ function CatalogoItemModal({ rid, eventoId, item, categorias, onClose }: { rid: 
   const [categoria, setCategoria] = useState(item?.categoria || categorias[0] || "");
   const [novaCat, setNovaCat] = useState("");
   const [preco, setPreco] = useState(item?.preco == null ? "" : String(item.preco).replace(".", ","));
-  const [aDefinir, setADefinir] = useState(item ? item.preco == null : false);
   const [unidade, setUnidade] = useState<"un" | "kg">(item?.unidade || "un");
+  const [kgSugerido, setKgSugerido] = useState(item?.kgSugerido == null ? "" : String(item.kgSugerido).replace(".", ","));
   const [info, setInfo] = useState(item?.info || "");
   const [ativo, setAtivo] = useState(item?.ativo ?? true);
   const [destaque, setDestaque] = useState(item?.destaque ?? false);
@@ -1065,9 +1166,10 @@ function CatalogoItemModal({ rid, eventoId, item, categorias, onClose }: { rid: 
       const it: EncomendaCatalogoItem = {
         id: item?.id || repo.uid(), restaurantId: rid, eventoId,
         nome: nome.trim(), categoria: cat,
-        preco: ops.length > 0 ? null : (aDefinir ? null : parseNum(preco)),
+        preco: ops.length > 0 ? null : parseNum(preco),
         opcoes: ops.length > 0 ? ops : undefined,
-        unidade, info: info.trim() || undefined, ativo, destaque,
+        unidade, kgSugerido: unidade === "kg" ? (parseNum(kgSugerido) ?? undefined) : undefined,
+        info: info.trim() || undefined, ativo, destaque,
         ordem: item?.ordem ?? 999,
       };
       await repo.salvarCatalogoItem(it);
@@ -1091,17 +1193,21 @@ function CatalogoItemModal({ rid, eventoId, item, categorias, onClose }: { rid: 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label className={LBL}>Preço (R$)</label>
-            <input className={INP} inputMode="decimal" value={temOpcoes ? "" : preco} disabled={temOpcoes || aDefinir}
-              onChange={e => { setPreco(e.target.value); if (e.target.value.trim()) setADefinir(false); }}
-              placeholder={temOpcoes ? "definido pelas opções" : (aDefinir ? "a definir" : "")} />
+            <input className={INP} inputMode="decimal" value={temOpcoes ? "" : preco} disabled={temOpcoes}
+              onChange={e => setPreco(e.target.value)}
+              placeholder={temOpcoes ? "definido pelas opções" : "deixe vazio = a definir"} />
           </div>
           <div><label className={LBL}>Unidade</label>
             <select className={INP} value={unidade} onChange={e => setUnidade(e.target.value as "un" | "kg")}><option value="un">Unidade</option><option value="kg">Por kg</option></select>
           </div>
         </div>
-        {!temOpcoes && (
-          <label className="inline-flex items-center gap-1.5 text-sm"><input type="checkbox" checked={aDefinir} onChange={e => { setADefinir(e.target.checked); if (e.target.checked) setPreco(""); }} /> preço a definir (equipe acerta depois)</label>
+        {unidade === "kg" && (
+          <div><label className={LBL}>Qtd de kg sugerida (opcional)</label>
+            <input className={`${INP} max-w-[180px]`} inputMode="decimal" value={kgSugerido} onChange={e => setKgSugerido(e.target.value)} placeholder="ex: 1,5" />
+            <p className="text-[11px] text-gray-500 mt-1">Já vem preenchida ao lançar; o atendente ajusta.</p>
+          </div>
         )}
+        {!temOpcoes && <p className="text-[11px] text-gray-500">Preço vazio = "a definir" (a equipe acerta depois).</p>}
 
         {/* Opções de preço (ex.: com panela / sem panela) */}
         <div className="border border-gray-200 dark:border-gray-800 rounded-lg p-3 space-y-2">

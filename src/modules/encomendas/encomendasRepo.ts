@@ -10,7 +10,7 @@
 // realmente gravar.
 
 import {
-  arrayUnion, collection, deleteDoc, doc, onSnapshot, query, runTransaction,
+  arrayUnion, collection, deleteDoc, doc, getDoc, getDocs, limit, onSnapshot, query, runTransaction,
   setDoc, updateDoc, where, type Unsubscribe,
 } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
@@ -18,6 +18,38 @@ import { sanitizeForFirestore } from "../../core/firebase/sanitize";
 import type {
   Encomenda, EncomendaCatalogoItem, EncomendaConfig, EncomendaEvento, EncomendaHistorico, EncomendaStatus,
 } from "../../core/types";
+import { inferirE164, phoneKey } from "../reservas/clienteLookup";
+
+// Reconhece cliente recorrente pelo telefone, de graça/barato quando possível.
+// 1) Reservas: doc determinístico em clientesPublicLookup (1 getDoc, sem list).
+// 2) Eventos: varre os leads do restaurante e casa pelo phoneKey (só se (1)
+//    não achou). Disparado só na ação explícita de começar um pedido.
+export type ClienteEncontrado = { nome: string; email?: string; origem: "reservas" | "eventos" };
+export async function buscarClientePorTelefone(rid: string, telefone: string): Promise<ClienteEncontrado | null> {
+  const e164 = inferirE164(telefone);
+  if (e164) {
+    try {
+      const snap = await getDoc(doc(db, "clientesPublicLookup", `${rid}_${e164.replace(/^\+/, "")}`));
+      if (snap.exists()) {
+        const d = snap.data() as { nome?: string; email?: string };
+        if (d.nome) return { nome: d.nome, email: d.email, origem: "reservas" };
+      }
+    } catch { /* segue pro fallback */ }
+  }
+  const alvo = phoneKey(telefone);
+  if (!alvo) return null;
+  try {
+    const qs = await getDocs(query(collection(db, "leadsEvento"), where("restaurantId", "==", rid), limit(500)));
+    for (const dref of qs.docs) {
+      const l = dref.data() as { cliente?: { nome?: string; whatsapp?: string; email?: string } };
+      const c = l.cliente;
+      if (c?.whatsapp && phoneKey(c.whatsapp) === alvo && c.nome) {
+        return { nome: c.nome, email: c.email || undefined, origem: "eventos" };
+      }
+    }
+  } catch { /* sem acesso a leads → ignora */ }
+  return null;
+}
 import type { SeedCategoria } from "./catalogoSeed";
 
 export const uid = () => {
