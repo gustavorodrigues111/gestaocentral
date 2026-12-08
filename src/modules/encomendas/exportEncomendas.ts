@@ -44,7 +44,7 @@ export async function exportarEncomendasXLSX(itens: Encomenda[], restaurantNome:
         p.eventoNome || "", p.num, statusL, p.pago ? "Sim" : "Não", p.formaPagamento || "",
         p.cliente.nome, p.cliente.telefone || "", p.cliente.email || "",
         fmtData(p.data), p.hora || "", p.modo === "entrega" ? "Entrega" : "Retirada", endereco,
-        it.nome, it.unidade, it.unidade === "kg" ? String(it.qtd).replace(".", ",") : it.qtd,
+        it.nome + (it.opcao ? ` (${it.opcao})` : ""), it.unidade, it.unidade === "kg" ? String(it.qtd).replace(".", ",") : it.qtd,
         it.preco == null ? "a definir" : (it.preco as number),
         it.preco == null ? "a definir" : (it.preco * it.qtd),
         p.modo === "entrega" ? (p.frete?.cobrado ?? 0) : "",
@@ -88,7 +88,7 @@ export async function exportarPedidoPDF(p: Encomenda, restaurantNome: string): P
     head: [["Qtd", "Item", "Valor"]],
     body: p.itens.map((it) => [
       fq(it.qtd, it.unidade),
-      it.nome + (it.porKg ? " (por kg, valor estimado)" : ""),
+      it.nome + (it.opcao ? ` (${it.opcao})` : "") + (it.porKg ? " (por kg, valor estimado)" : ""),
       it.preco == null ? "a definir" : brl(it.preco * it.qtd),
     ]),
     theme: "grid",

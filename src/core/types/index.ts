@@ -7924,6 +7924,7 @@ export type EncomendaUnidade = "un" | "kg";
 export type EncomendaItem = {
   itemId?: string;           // ref ao catálogo; ausente = item avulso
   nome: string;
+  opcao?: string;            // nome da opção escolhida (ex.: "com panela")
   unidade: EncomendaUnidade;
   qtd: number;               // kg aceita decimal
   preco: number | null;      // null = a definir (equipe acerta depois)
@@ -7987,6 +7988,9 @@ export type Encomenda = {
   historico?: EncomendaHistorico[];
 };
 
+// Opção de preço de um produto (ex.: "com panela" / "sem panela").
+export type EncomendaOpcaoPreco = { id: string; nome: string; preco: number | null };
+
 // Catálogo de produtos da encomenda (por empresa E por evento).
 export type EncomendaCatalogoItem = {
   id: string;
@@ -7994,7 +7998,8 @@ export type EncomendaCatalogoItem = {
   eventoId: string;          // produto cadastrado dentro de um evento
   nome: string;
   categoria: string;
-  preco: number | null;      // null = a definir
+  preco: number | null;      // null = a definir (ignorado quando há opções)
+  opcoes?: EncomendaOpcaoPreco[];  // >1 preço por produto; vazio/ausente = preço único
   unidade: EncomendaUnidade;
   info?: string;             // "Serve 3 a 4 pessoas"
   ativo: boolean;

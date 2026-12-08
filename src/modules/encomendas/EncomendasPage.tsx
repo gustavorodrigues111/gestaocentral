@@ -27,7 +27,7 @@ import { Modal } from "../../core/ui/Modal";
 import { authHeader } from "../../core/firebase/idToken";
 import { buscarCep, formatarCep } from "../sites/cepHelper";
 import type {
-  Encomenda, EncomendaCatalogoItem, EncomendaConfig, EncomendaEvento, EncomendaItem, EncomendaModo, EncomendaStatus,
+  Encomenda, EncomendaCatalogoItem, EncomendaConfig, EncomendaEvento, EncomendaItem, EncomendaModo, EncomendaOpcaoPreco, EncomendaStatus,
 } from "../../core/types";
 import { ENCOMENDA_STATUS, ENCOMENDA_STATUS_LABEL } from "../../core/types";
 import * as repo from "./encomendasRepo";
@@ -41,11 +41,40 @@ const fmtData = (s?: string) => s ? s.split("-").reverse().join("/") : "";
 const fq = (q: number, un: string) => un === "kg" ? `${String(q).replace(".", ",")} kg` : String(q);
 const parseNum = (v: string): number | null => { const n = parseFloat(String(v).replace(",", ".")); return Number.isFinite(n) ? n : null; };
 const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+// Rótulo de preço do card do produto (lida com opções de preço).
+function precoCard(i: EncomendaCatalogoItem): string {
+  const ops = (i.opcoes || []).filter(o => o.nome.trim());
+  if (ops.length > 0) {
+    const precos = ops.map(o => o.preco).filter((p): p is number => p != null);
+    if (precos.length === 0) return `${ops.length} opções · a definir`;
+    const min = Math.min(...precos);
+    return `a partir de ${brl(min)}${precos.length < ops.length ? "" : ""}`;
+  }
+  return i.preco == null ? "a definir" : brl(i.preco) + (i.unidade === "kg" ? " /kg" : "");
+}
 
 const INP = "w-full h-9 px-3 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-sm";
 const LBL = "text-xs font-semibold text-gray-600 dark:text-gray-400";
 
 type Me = { id: string; nome?: string };
+
+// Input decimal "à prova de vírgula": mantém o texto digitado (não engole a
+// vírgula ao reconverter o número de volta pra string a cada tecla).
+function NumInput({ value, onChange, className, placeholder }: {
+  value: number | null; onChange: (n: number | null) => void; className?: string; placeholder?: string;
+}) {
+  const [txt, setTxt] = useState(value == null ? "" : String(value).replace(".", ","));
+  useEffect(() => {
+    if (parseNum(txt) !== value && !(value == null && txt.trim() === "")) {
+      setTxt(value == null ? "" : String(value).replace(".", ","));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value]);
+  return (
+    <input inputMode="decimal" className={className} placeholder={placeholder}
+      value={txt} onChange={e => { setTxt(e.target.value); onChange(parseNum(e.target.value)); }} />
+  );
+}
 
 // ════════════════════════════════════════════════════════════════════════════
 //  Página
@@ -65,8 +94,10 @@ export function EncomendasPage() {
   const podeEditar = can("encomendas", "editar");
   const podeCancelar = can("encomendas", "cancelar");
   const podeExcluir = can("encomendas", "excluir");
-  const podeGerenciar = can("encomendas", "gerenciar");
-  const podeRelatorios = can("encomendas", "relatorios") || podeGerenciar;
+  const podeProdutos = can("encomendas", "produtos");
+  const podeFrete = can("encomendas", "frete");
+  const podeConfig = podeProdutos || podeFrete;
+  const podeRelatorios = can("encomendas", "relatorios") || podeProdutos;
 
   const [eventos, setEventos] = useState<EncomendaEvento[]>([]);
   const [pedidos, setPedidos] = useState<Encomenda[]>([]);
@@ -103,10 +134,9 @@ export function EncomendasPage() {
   if (podeLancar) abas.push("novo");
   if (podeVer) abas.push("pedidos");
   if (podeVer) abas.push("producao");
-  if (podeGerenciar) abas.push("catalogo");
-  if (podeGerenciar) abas.push("config");
+  if (podeConfig) abas.push("config");
 
-  const [tab, setTab] = useTabPersistida<Aba>("encomendas", "novo", ["novo", "pedidos", "producao", "catalogo", "config"]);
+  const [tab, setTab] = useTabPersistida<Aba>("encomendas", "novo", ["novo", "pedidos", "producao", "config"]);
   const abaEfetiva = abas.includes(tab) ? tab : (abas[0] || "pedidos");
 
   if (permLoading) {
@@ -132,7 +162,7 @@ export function EncomendasPage() {
     eventos.length === 0 ? (
       <div className="text-sm bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-lg px-3 py-2 flex items-center justify-between gap-2">
         <span className="text-amber-800 dark:text-amber-300">Nenhum evento ainda. Crie um evento (ex.: "Natal 2026") pra cadastrar os produtos e lançar.</span>
-        {podeGerenciar && <Button variant="secondary" onClick={() => setTab("catalogo")}>Criar evento</Button>}
+        {podeConfig && <Button variant="secondary" onClick={() => setTab("config")}>Criar evento</Button>}
       </div>
     ) : (
       <div className="flex items-center gap-2 flex-wrap">
@@ -150,14 +180,13 @@ export function EncomendasPage() {
         {podeLancar && <TabBtn atual={abaEfetiva} k="novo" set={setTab} icon={<Package size={15} />} label={editando ? "Editar pedido" : "Novo pedido"} />}
         {podeVer && <TabBtn atual={abaEfetiva} k="pedidos" set={setTab} icon={<ClipboardList size={15} />} label={`Pedidos${pedCount ? ` (${pedCount})` : ""}`} />}
         {podeVer && <TabBtn atual={abaEfetiva} k="producao" set={setTab} icon={<ChefHat size={15} />} label="Produção" />}
-        {podeGerenciar && <TabBtn atual={abaEfetiva} k="catalogo" set={setTab} icon={<BookOpen size={15} />} label="Catálogo" />}
-        {podeGerenciar && <TabBtn atual={abaEfetiva} k="config" set={setTab} icon={<Settings size={15} />} label="Frete" />}
+        {podeConfig && <TabBtn atual={abaEfetiva} k="config" set={setTab} icon={<Settings size={15} />} label="Config" />}
       </div>
 
       {barraEvento}
 
       {abaEfetiva === "novo" && podeLancar && (
-        !eventoAtivo ? <SemEvento podeGerenciar={podeGerenciar} onIr={() => setTab("catalogo")} /> :
+        !eventoAtivo ? <SemEvento podeConfig={podeConfig} onIr={() => setTab("config")} /> :
         <WizardNovo
           key={editando?.id || `novo-${eventoAtivo.id}`}
           rid={rid} me={me} restNome={restNome} catalogo={catalogoEvento} cfg={cfg} evento={eventoAtivo}
@@ -168,7 +197,7 @@ export function EncomendasPage() {
       )}
 
       {abaEfetiva === "pedidos" && podeVer && (
-        !eventoAtivo ? <SemEvento podeGerenciar={podeGerenciar} onIr={() => setTab("catalogo")} /> :
+        !eventoAtivo ? <SemEvento podeConfig={podeConfig} onIr={() => setTab("config")} /> :
         <PedidosTab
           pedidos={pedidosEvento} me={me} restNome={restNome} dataPadrao={eventoAtivo.dataPadrao || todayIso()}
           podeEditar={podeEditar} podeCancelar={podeCancelar} podeExcluir={podeExcluir} podeRelatorios={podeRelatorios}
@@ -177,25 +206,22 @@ export function EncomendasPage() {
       )}
 
       {abaEfetiva === "producao" && podeVer && (
-        !eventoAtivo ? <SemEvento podeGerenciar={podeGerenciar} onIr={() => setTab("catalogo")} /> :
+        !eventoAtivo ? <SemEvento podeConfig={podeConfig} onIr={() => setTab("config")} /> :
         <ProducaoTab pedidos={pedidosEvento} restNome={restNome} dataPadrao={eventoAtivo.dataPadrao || todayIso()} podeRelatorios={podeRelatorios} />
       )}
 
-      {abaEfetiva === "catalogo" && podeGerenciar && (
-        <CatalogoTab
-          rid={rid} me={me} eventos={eventos} catalogo={catalogo}
+      {abaEfetiva === "config" && podeConfig && (
+        <ConfigHub
+          rid={rid} me={me} eventos={eventos} catalogo={catalogo} cfg={cfg}
           eventoSelId={eventoAtivoId} onSelEvento={setEventoAtivoId}
+          podeProdutos={podeProdutos} podeFrete={podeFrete}
         />
-      )}
-
-      {abaEfetiva === "config" && podeGerenciar && (
-        <ConfigTab rid={rid} cfg={cfg} />
       )}
     </PageContainer>
   );
 }
 
-type Aba = "novo" | "pedidos" | "producao" | "catalogo" | "config";
+type Aba = "novo" | "pedidos" | "producao" | "config";
 
 function TabBtn({ atual, k, set, icon, label }: { atual: Aba; k: Aba; set: (a: Aba) => void; icon: ReactNode; label: string }) {
   return (
@@ -206,13 +232,13 @@ function TabBtn({ atual, k, set, icon, label }: { atual: Aba; k: Aba; set: (a: A
   );
 }
 
-function SemEvento({ podeGerenciar, onIr }: { podeGerenciar: boolean; onIr: () => void }) {
+function SemEvento({ podeConfig, onIr }: { podeConfig: boolean; onIr: () => void }) {
   return (
     <div className="max-w-md mx-auto py-14 text-center space-y-3">
       <div className="flex justify-center text-gray-400"><CalendarDays size={34} /></div>
       <p className="font-medium text-gray-700 dark:text-gray-300">Nenhum evento selecionado</p>
-      <p className="text-sm text-gray-500">Crie um evento (ex.: "Natal 2026") e cadastre os produtos com preço na aba Catálogo.</p>
-      {podeGerenciar && <Button onClick={onIr}>Ir pro Catálogo</Button>}
+      <p className="text-sm text-gray-500">Crie um evento (ex.: "Natal 2026") e cadastre os produtos com preço na aba Config.</p>
+      {podeConfig && <Button onClick={onIr}>Ir pra Config</Button>}
     </div>
   );
 }
@@ -263,6 +289,7 @@ function WizardNovo(props: {
   const [catSel, setCatSel] = useState("");
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState("");
+  const [opcaoDe, setOpcaoDe] = useState<EncomendaCatalogoItem | null>(null);
 
   const fcalc = useMemo(() => calcularFrete(kmRota, cfg), [kmRota, cfg]);
   const freteCobrado = modo === "entrega" ? (cobradoOverride != null ? cobradoOverride : fcalc.valor) : 0;
@@ -285,11 +312,20 @@ function WizardNovo(props: {
 
   function addItem(i: EncomendaCatalogoItem) {
     setErro("");
+    const ops = (i.opcoes || []).filter(o => o.nome.trim());
+    if (ops.length > 0) { setOpcaoDe(i); return; }
+    adicionarLinha(i, null);
+  }
+  function adicionarLinha(i: EncomendaCatalogoItem, opcao: EncomendaOpcaoPreco | null) {
+    setErro("");
+    const preco = opcao ? opcao.preco : i.preco;
+    const opNome = opcao?.nome.trim() || undefined;
     setCart(prev => {
-      const ex = prev.find(l => l.itemId === i.id);
-      if (ex) return prev.map(l => l.itemId === i.id ? { ...l, qtd: i.unidade === "kg" ? +(l.qtd + 0.5).toFixed(2) : l.qtd + 1 } : l);
-      return [...prev, { itemId: i.id, nome: i.nome, unidade: i.unidade, qtd: 1, preco: i.preco, porKg: i.unidade === "kg", destaque: i.destaque }];
+      const ex = prev.find(l => l.itemId === i.id && (l.opcao || undefined) === opNome);
+      if (ex) return prev.map(l => (l.itemId === i.id && (l.opcao || undefined) === opNome) ? { ...l, qtd: i.unidade === "kg" ? +(l.qtd + 0.5).toFixed(2) : l.qtd + 1 } : l);
+      return [...prev, { itemId: i.id, nome: i.nome, opcao: opNome, unidade: i.unidade, qtd: 1, preco, porKg: i.unidade === "kg", destaque: i.destaque }];
     });
+    setOpcaoDe(null);
   }
   function addAvulso(n: string, p: number | null) {
     if (!n.trim()) return;
@@ -459,7 +495,7 @@ function WizardNovo(props: {
                     className={`text-left rounded-lg border p-2.5 min-h-[80px] flex flex-col gap-1 hover:border-indigo-400 ${i.destaque ? "bg-amber-50/60 dark:bg-amber-950/20 border-amber-200 dark:border-amber-900" : "border-gray-200 dark:border-gray-800"}`}>
                     <span className="font-semibold text-sm leading-tight">{i.nome}</span>
                     {i.info && <span className="text-[11px] text-gray-500 leading-tight">{i.info}</span>}
-                    <span className="mt-auto text-sm font-bold text-indigo-700 dark:text-indigo-300">{i.preco == null ? "a definir" : brl(i.preco) + (i.unidade === "kg" ? " /kg" : "")}</span>
+                    <span className="mt-auto text-sm font-bold text-indigo-700 dark:text-indigo-300">{precoCard(i)}</span>
                   </button>
                 ))}
                 {itensVisiveis.length === 0 && <div className="col-span-full text-sm text-gray-500 py-3">Nada encontrado. Use o item avulso.</div>}
@@ -558,7 +594,7 @@ function WizardNovo(props: {
               <div className="text-sm space-y-2">
                 <div><span className="text-indigo-700 dark:text-indigo-300 font-semibold">Cliente</span><div>{nome} · {tel}{email ? ` · ${email}` : ""}</div>{obs && <div className="text-gray-500">Obs.: {obs}</div>}</div>
                 <div><span className="text-indigo-700 dark:text-indigo-300 font-semibold">Produtos</span>
-                  <ul className="list-disc pl-5">{cart.map((l, k) => <li key={k}>{fq(l.qtd, l.unidade)} × {l.nome} · {l.preco == null ? "a definir" : brl(l.preco * l.qtd)}</li>)}</ul>
+                  <ul className="list-disc pl-5">{cart.map((l, k) => <li key={k}>{fq(l.qtd, l.unidade)} × {l.nome}{l.opcao ? ` (${l.opcao})` : ""} · {l.preco == null ? "a definir" : brl(l.preco * l.qtd)}</li>)}</ul>
                 </div>
                 <div><span className="text-indigo-700 dark:text-indigo-300 font-semibold">{modo === "entrega" ? "Entrega" : "Retirada"}</span>
                   <div>{fmtData(data)} às {hora}</div>
@@ -583,10 +619,10 @@ function WizardNovo(props: {
             {cart.map((l, k) => (
               <div key={k} className="py-2.5 flex items-start justify-between gap-2">
                 <div className="min-w-0 flex-1">
-                  <div className="font-medium text-sm">{l.nome}</div>
+                  <div className="font-medium text-sm">{l.nome}{l.opcao ? <span className="text-gray-500 font-normal"> · {l.opcao}</span> : ""}</div>
                   <div className="flex items-center gap-1.5 flex-wrap text-xs text-gray-500 mt-1">
                     {l.unidade === "kg" ? (
-                      <input type="number" step="0.1" min="0" value={l.qtd} onChange={e => setLinha(k, { qtd: parseNum(e.target.value) ?? 0.5 })} className="w-16 h-8 px-2 text-right border border-gray-300 dark:border-gray-700 rounded bg-white dark:bg-gray-900" />
+                      <NumInput value={l.qtd} onChange={n => setLinha(k, { qtd: n ?? 0 })} className="w-16 h-8 px-2 text-right border border-gray-300 dark:border-gray-700 rounded bg-white dark:bg-gray-900" />
                     ) : (
                       <span className="inline-flex items-center border border-gray-300 dark:border-gray-700 rounded">
                         <button type="button" className="w-7 h-8" onClick={() => setLinha(k, { qtd: Math.max(1, l.qtd - 1) })}><Minus size={13} className="mx-auto" /></button>
@@ -595,7 +631,7 @@ function WizardNovo(props: {
                       </span>
                     )}
                     <span>{l.unidade === "kg" ? "kg ×" : "×"}</span>
-                    R$ <input inputMode="decimal" value={l.preco == null ? "" : String(l.preco).replace(".", ",")} onChange={e => setLinha(k, { preco: parseNum(e.target.value) })} placeholder="preço" className="w-16 h-8 px-2 text-right border border-gray-300 dark:border-gray-700 rounded bg-white dark:bg-gray-900" />
+                    R$ <NumInput value={l.preco} onChange={n => setLinha(k, { preco: n })} placeholder="preço" className="w-16 h-8 px-2 text-right border border-gray-300 dark:border-gray-700 rounded bg-white dark:bg-gray-900" />
                     <button type="button" className="text-red-600" onClick={() => removeLinha(k)}>remover</button>
                   </div>
                 </div>
@@ -616,6 +652,21 @@ function WizardNovo(props: {
           )}
         </aside>
       </div>
+
+      {opcaoDe && (
+        <Modal title={opcaoDe.nome} onClose={() => setOpcaoDe(null)} maxWidth="max-w-sm">
+          <p className="text-sm text-gray-500 mb-3">Escolha a opção:</p>
+          <div className="space-y-2">
+            {(opcaoDe.opcoes || []).filter(o => o.nome.trim()).map(o => (
+              <button key={o.id} type="button" onClick={() => adicionarLinha(opcaoDe, o)}
+                className="w-full flex items-center justify-between gap-3 rounded-lg border border-gray-200 dark:border-gray-800 px-3 py-2.5 text-left hover:border-indigo-400">
+                <span className="font-medium text-sm">{o.nome}</span>
+                <span className="font-bold text-sm text-indigo-700 dark:text-indigo-300">{o.preco == null ? "a definir" : brl(o.preco) + (opcaoDe.unidade === "kg" ? " /kg" : "")}</span>
+              </button>
+            ))}
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }
@@ -777,8 +828,9 @@ function ProducaoTab({ pedidos, restNome, dataPadrao, podeRelatorios }: { pedido
     for (const p of pedidos) {
       if (p.data !== data || p.status === "cancelado") continue;
       for (const it of p.itens) {
-        const k = it.nome + "|" + it.unidade;
-        const cur = m.get(k) || { nome: it.nome, unidade: it.unidade, qtd: 0, pedidos: 0, destaque: !!it.destaque };
+        const nomeProd = it.nome + (it.opcao ? ` (${it.opcao})` : "");
+        const k = nomeProd + "|" + it.unidade;
+        const cur = m.get(k) || { nome: nomeProd, unidade: it.unidade, qtd: 0, pedidos: 0, destaque: !!it.destaque };
         cur.qtd += it.qtd; cur.pedidos += 1; cur.destaque = cur.destaque || !!it.destaque;
         m.set(k, cur);
       }
@@ -813,8 +865,43 @@ function ProducaoTab({ pedidos, restNome, dataPadrao, podeRelatorios }: { pedido
 }
 
 // ════════════════════════════════════════════════════════════════════════════
-//  Aba Catálogo (eventos + produtos do evento)
+//  Aba Config (Produtos & eventos + Frete, com permissões granulares)
 // ════════════════════════════════════════════════════════════════════════════
+function ConfigHub(props: {
+  rid: string; me: Me; eventos: EncomendaEvento[]; catalogo: EncomendaCatalogoItem[]; cfg: EncomendaConfig;
+  eventoSelId: string; onSelEvento: (id: string) => void;
+  podeProdutos: boolean; podeFrete: boolean;
+}) {
+  const { rid, me, eventos, catalogo, cfg, eventoSelId, onSelEvento, podeProdutos, podeFrete } = props;
+  type Sub = "produtos" | "frete";
+  const [sub, setSub] = useState<Sub>(podeProdutos ? "produtos" : "frete");
+  const subEfetiva: Sub = sub === "produtos" && !podeProdutos ? "frete" : sub === "frete" && !podeFrete ? "produtos" : sub;
+
+  return (
+    <div className="space-y-4">
+      {podeProdutos && podeFrete && (
+        <div className="inline-flex rounded-lg border border-gray-200 dark:border-gray-800 p-0.5 bg-gray-50 dark:bg-gray-800/40">
+          <button type="button" onClick={() => setSub("produtos")}
+            className={`px-3 h-8 rounded-md text-sm font-medium inline-flex items-center gap-1.5 ${subEfetiva === "produtos" ? "bg-white dark:bg-gray-900 shadow-sm text-indigo-700 dark:text-indigo-300" : "text-gray-500"}`}>
+            <BookOpen size={15} /> Produtos & eventos
+          </button>
+          <button type="button" onClick={() => setSub("frete")}
+            className={`px-3 h-8 rounded-md text-sm font-medium inline-flex items-center gap-1.5 ${subEfetiva === "frete" ? "bg-white dark:bg-gray-900 shadow-sm text-indigo-700 dark:text-indigo-300" : "text-gray-500"}`}>
+            <Truck size={15} /> Frete
+          </button>
+        </div>
+      )}
+
+      {subEfetiva === "produtos" && podeProdutos && (
+        <CatalogoTab rid={rid} me={me} eventos={eventos} catalogo={catalogo} eventoSelId={eventoSelId} onSelEvento={onSelEvento} />
+      )}
+      {subEfetiva === "frete" && podeFrete && (
+        <ConfigTab rid={rid} cfg={cfg} />
+      )}
+    </div>
+  );
+}
+
 function CatalogoTab(props: {
   rid: string; me: Me; eventos: EncomendaEvento[]; catalogo: EncomendaCatalogoItem[];
   eventoSelId: string; onSelEvento: (id: string) => void;
@@ -871,8 +958,8 @@ function CatalogoTab(props: {
               <div className="divide-y divide-gray-100 dark:divide-gray-800">
                 {lista.map(i => (
                   <div key={i.id} className={`px-3 py-2 flex items-center gap-2 text-sm ${!i.ativo ? "opacity-50" : ""}`}>
-                    <div className="flex-1 min-w-0"><div className="font-medium">{i.nome}</div>{i.info && <div className="text-xs text-gray-500">{i.info}</div>}</div>
-                    <div className="text-right whitespace-nowrap font-semibold">{i.preco == null ? "a definir" : brl(i.preco)}{i.unidade === "kg" ? " /kg" : ""}</div>
+                    <div className="flex-1 min-w-0"><div className="font-medium">{i.nome}</div>{i.info && <div className="text-xs text-gray-500">{i.info}</div>}{(i.opcoes || []).filter(o => o.nome.trim()).length > 0 && <div className="text-xs text-gray-500">{(i.opcoes || []).filter(o => o.nome.trim()).map(o => `${o.nome}: ${o.preco == null ? "a definir" : brl(o.preco)}`).join(" · ")}</div>}</div>
+                    <div className="text-right whitespace-nowrap font-semibold">{precoCard(i)}</div>
                     <button type="button" className="h-8 w-8 grid place-items-center rounded border border-gray-200 dark:border-gray-800" onClick={() => setEditItem(i)}><Pencil size={14} /></button>
                   </div>
                 ))}
@@ -944,27 +1031,42 @@ function EventoModal({ rid, me, evento, onClose, onSalvou }: { rid: string; me: 
   );
 }
 
+type OpcaoDraft = { id: string; nome: string; preco: string };
+
 function CatalogoItemModal({ rid, eventoId, item, categorias, onClose }: { rid: string; eventoId: string; item: EncomendaCatalogoItem | null; categorias: string[]; onClose: () => void }) {
   const [nome, setNome] = useState(item?.nome || "");
   const [categoria, setCategoria] = useState(item?.categoria || categorias[0] || "");
   const [novaCat, setNovaCat] = useState("");
-  const [preco, setPreco] = useState(item?.preco == null ? "" : String(item.preco));
+  const [preco, setPreco] = useState(item?.preco == null ? "" : String(item.preco).replace(".", ","));
   const [aDefinir, setADefinir] = useState(item ? item.preco == null : false);
   const [unidade, setUnidade] = useState<"un" | "kg">(item?.unidade || "un");
   const [info, setInfo] = useState(item?.info || "");
   const [ativo, setAtivo] = useState(item?.ativo ?? true);
   const [destaque, setDestaque] = useState(item?.destaque ?? false);
+  const [opcoes, setOpcoes] = useState<OpcaoDraft[]>(
+    (item?.opcoes || []).map(o => ({ id: o.id, nome: o.nome, preco: o.preco == null ? "" : String(o.preco).replace(".", ",") }))
+  );
   const [salvando, setSalvando] = useState(false);
+
+  const temOpcoes = opcoes.length > 0;
+
+  function addOpcao() { setOpcoes(prev => [...prev, { id: repo.uid(), nome: "", preco: "" }]); }
+  function setOpcao(id: string, patch: Partial<OpcaoDraft>) { setOpcoes(prev => prev.map(o => o.id === id ? { ...o, ...patch } : o)); }
+  function removeOpcao(id: string) { setOpcoes(prev => prev.filter(o => o.id !== id)); }
 
   async function salvar() {
     const cat = (novaCat.trim() || categoria).trim();
     if (!nome.trim() || !cat) return;
+    const ops: EncomendaOpcaoPreco[] = opcoes
+      .filter(o => o.nome.trim())
+      .map(o => ({ id: o.id, nome: o.nome.trim(), preco: parseNum(o.preco) }));
     setSalvando(true);
     try {
       const it: EncomendaCatalogoItem = {
         id: item?.id || repo.uid(), restaurantId: rid, eventoId,
         nome: nome.trim(), categoria: cat,
-        preco: aDefinir ? null : parseNum(preco),
+        preco: ops.length > 0 ? null : (aDefinir ? null : parseNum(preco)),
+        opcoes: ops.length > 0 ? ops : undefined,
         unidade, info: info.trim() || undefined, ativo, destaque,
         ordem: item?.ordem ?? 999,
       };
@@ -987,14 +1089,47 @@ function CatalogoItemModal({ rid, eventoId, item, categorias, onClose }: { rid: 
           <div><label className={LBL}>…ou nova categoria</label><input className={INP} value={novaCat} onChange={e => setNovaCat(e.target.value)} placeholder="deixe vazio pra usar a de cima" /></div>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div><label className={LBL}>Preço (R$)</label><input className={INP} inputMode="decimal" value={preco} disabled={aDefinir} onChange={e => setPreco(e.target.value)} /></div>
+          <div>
+            <label className={LBL}>Preço (R$)</label>
+            <input className={INP} inputMode="decimal" value={temOpcoes ? "" : preco} disabled={temOpcoes || aDefinir}
+              onChange={e => { setPreco(e.target.value); if (e.target.value.trim()) setADefinir(false); }}
+              placeholder={temOpcoes ? "definido pelas opções" : (aDefinir ? "a definir" : "")} />
+          </div>
           <div><label className={LBL}>Unidade</label>
             <select className={INP} value={unidade} onChange={e => setUnidade(e.target.value as "un" | "kg")}><option value="un">Unidade</option><option value="kg">Por kg</option></select>
           </div>
         </div>
+        {!temOpcoes && (
+          <label className="inline-flex items-center gap-1.5 text-sm"><input type="checkbox" checked={aDefinir} onChange={e => { setADefinir(e.target.checked); if (e.target.checked) setPreco(""); }} /> preço a definir (equipe acerta depois)</label>
+        )}
+
+        {/* Opções de preço (ex.: com panela / sem panela) */}
+        <div className="border border-gray-200 dark:border-gray-800 rounded-lg p-3 space-y-2">
+          <div className="flex items-center justify-between">
+            <span className={LBL}>Opções de preço</span>
+            <Button variant="secondary" onClick={addOpcao}><Plus size={14} /> Adicionar opção</Button>
+          </div>
+          {temOpcoes ? (
+            <>
+              <p className="text-[11px] text-gray-500">Com opções, o preço único acima é ignorado — o atendente escolhe uma opção ao lançar.</p>
+              {opcoes.map(o => (
+                <div key={o.id} className="flex items-center gap-2">
+                  <input className={`${INP} flex-1`} value={o.nome} onChange={e => setOpcao(o.id, { nome: e.target.value })} placeholder="Nome (ex.: com panela)" />
+                  <div className="relative w-28">
+                    <span className="absolute left-2 top-1/2 -translate-y-1/2 text-xs text-gray-400">R$</span>
+                    <input className={`${INP} pl-7`} inputMode="decimal" value={o.preco} onChange={e => setOpcao(o.id, { preco: e.target.value })} placeholder="preço" />
+                  </div>
+                  <button type="button" className="h-9 w-9 grid place-items-center rounded border border-gray-200 dark:border-gray-800 text-red-600" onClick={() => removeOpcao(o.id)}><Trash2 size={14} /></button>
+                </div>
+              ))}
+            </>
+          ) : (
+            <p className="text-[11px] text-gray-500">Use quando o mesmo produto tem mais de um preço (ex.: peixe "com panela" / "sem panela"). Deixe vazio pra preço único.</p>
+          )}
+        </div>
+
         <div><label className={LBL}>Informação curta</label><input className={INP} value={info} onChange={e => setInfo(e.target.value)} placeholder="Serve 3 a 4 pessoas" /></div>
         <div className="flex flex-wrap gap-4 text-sm">
-          <label className="inline-flex items-center gap-1.5"><input type="checkbox" checked={aDefinir} onChange={e => setADefinir(e.target.checked)} /> preço a definir</label>
           <label className="inline-flex items-center gap-1.5"><input type="checkbox" checked={destaque} onChange={e => setDestaque(e.target.checked)} /> destaque</label>
           <label className="inline-flex items-center gap-1.5"><input type="checkbox" checked={ativo} onChange={e => setAtivo(e.target.checked)} /> ativo</label>
         </div>
