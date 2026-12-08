@@ -30,7 +30,7 @@ function slug(nome: string, fallback: string): string {
 const COLS = [
   "Evento", "Nº", "Status", "Pago", "Forma pgto", "Pago em", "Cliente", "Telefone", "E-mail",
   "Data", "Hora", "Modo", "Endereço", "Item", "Unid", "Qtd", "Preço unit",
-  "Subtotal item", "Frete", "Total pedido", "Obs",
+  "Subtotal item", "Desconto", "Frete", "Total pedido", "Obs",
 ];
 
 export async function exportarEncomendasXLSX(itens: Encomenda[], restaurantNome: string): Promise<void> {
@@ -47,6 +47,7 @@ export async function exportarEncomendasXLSX(itens: Encomenda[], restaurantNome:
         it.nome + (it.opcao ? ` (${it.opcao})` : ""), it.unidade, it.unidade === "kg" ? String(it.qtd).replace(".", ",") : it.qtd,
         it.preco == null ? "a definir" : (it.preco as number),
         it.preco == null ? "a definir" : (it.preco * it.qtd),
+        p.desconto && p.desconto > 0 ? p.desconto : "",
         p.modo === "entrega" ? (p.frete?.cobrado ?? 0) : "",
         p.total, p.cliente.obs || "",
       ]);
@@ -107,6 +108,7 @@ export async function exportarPedidoPDF(p: Encomenda, restaurantNome: string): P
     doc.text(rot, pageW - M - 60, ty); doc.text(val, pageW - M, ty, { align: "right" }); ty += 6;
   };
   linhaTotal("Itens", brl(p.subtotal));
+  if (p.desconto && p.desconto > 0) linhaTotal("Desconto", `− ${brl(p.desconto)}`);
   if (p.modo === "entrega") linhaTotal("Frete", brl(p.frete?.cobrado ?? 0));
   doc.setFontSize(13);
   linhaTotal("Total", brl(p.total), true);

@@ -7978,7 +7978,10 @@ export type Encomenda = {
   endereco?: EncomendaEndereco | null;
   frete: EncomendaFrete;
   subtotal: number;          // só itens
-  total: number;             // itens + frete
+  descontoTipo?: EncomendaDescontoTipo | null;  // percent | valor
+  descontoInput?: number | null;                // o que foi digitado (% ou R$)
+  desconto?: number | null;                     // desconto efetivo em R$ (congelado)
+  total: number;             // subtotal − desconto + frete
   status: EncomendaStatus;
   pago: boolean;
   formaPagamento?: EncomendaFormaPagamento | string | null;
@@ -7990,6 +7993,9 @@ export type Encomenda = {
   canceladoEm?: string | null; canceladoPor?: string | null;
   historico?: EncomendaHistorico[];
 };
+
+// Tipo de desconto aplicado ao pedido.
+export type EncomendaDescontoTipo = "percent" | "valor";
 
 // Formas de pagamento aceitas numa encomenda.
 export type EncomendaFormaPagamento = "credito" | "debito" | "pix" | "dinheiro";
@@ -8013,6 +8019,8 @@ export type EncomendaRascunho = {
   hora?: string;
   endereco?: EncomendaEndereco | null;
   frete?: { kmRota?: number | null; manual?: boolean; cobradoOverride?: number | null; motivoAjuste?: string };
+  descontoTipo?: EncomendaDescontoTipo | null;
+  descontoInput?: number | null;
   passo?: number;
   criadoEm: string; criadoPor: string; criadoPorNome?: string;
   atualizadoEm: string;

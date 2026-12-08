@@ -30,7 +30,7 @@ import type {
   Encomenda, EncomendaCatalogoItem, EncomendaConfig, EncomendaEvento, EncomendaItem, EncomendaModo, EncomendaOpcaoPreco, EncomendaRascunho, EncomendaStatus,
 } from "../../core/types";
 import { ENCOMENDA_STATUS, ENCOMENDA_STATUS_LABEL, ENCOMENDA_FORMA_PAGAMENTO, ENCOMENDA_FORMA_PAGAMENTO_LABEL } from "../../core/types";
-import type { EncomendaFormaPagamento } from "../../core/types";
+import type { EncomendaFormaPagamento, EncomendaDescontoTipo } from "../../core/types";
 import { ref as storageRef, uploadBytesResumable, getDownloadURL } from "firebase/storage";
 import { storage } from "../../core/firebase/config";
 import * as repo from "./encomendasRepo";
@@ -76,6 +76,27 @@ function NumInput({ value, onChange, className, placeholder }: {
   return (
     <input inputMode="decimal" className={className} placeholder={placeholder}
       value={txt} onChange={e => { setTxt(e.target.value); onChange(parseNum(e.target.value)); }} />
+  );
+}
+
+// Linha de desconto (percentual ou R$) usada na comanda e no resumo.
+function DescontoRow({ tipo, setTipo, input, setInput, desconto }: {
+  tipo: EncomendaDescontoTipo; setTipo: (t: EncomendaDescontoTipo) => void;
+  input: number | null; setInput: (n: number | null) => void; desconto: number;
+}) {
+  const btn = (t: EncomendaDescontoTipo, label: string) => (
+    <button type="button" onClick={() => setTipo(t)}
+      className={`px-2 h-7 text-xs font-semibold ${tipo === t ? "bg-indigo-600 text-white" : "text-gray-500"}`}>{label}</button>
+  );
+  return (
+    <div className="flex items-center justify-between gap-2">
+      <span className="inline-flex items-center gap-1.5 text-gray-600 dark:text-gray-300">
+        Desconto
+        <span className="inline-flex rounded-md border border-gray-300 dark:border-gray-700 overflow-hidden">{btn("valor", "R$")}{btn("percent", "%")}</span>
+        <NumInput value={input} onChange={setInput} className="h-7 w-16 px-2 text-right border border-gray-300 dark:border-gray-700 rounded bg-white dark:bg-gray-900" placeholder={tipo === "percent" ? "0" : "0,00"} />
+      </span>
+      <b className={desconto > 0 ? "text-red-600" : ""}>{desconto > 0 ? `− ${brl(desconto)}` : brl(0)}</b>
+    </div>
   );
 }
 
@@ -325,6 +346,10 @@ function WizardNovo(props: {
     edit?.frete?.motivoAjuste ? (edit?.frete?.cobrado ?? null) : (draft?.frete?.cobradoOverride ?? null));
   const [motivoAjuste, setMotivoAjuste] = useState(edit?.frete?.motivoAjuste || draft?.frete?.motivoAjuste || "");
 
+  // Desconto (percentual ou valor)
+  const [descontoTipo, setDescontoTipo] = useState<EncomendaDescontoTipo>(edit?.descontoTipo || draft?.descontoTipo || "valor");
+  const [descontoInput, setDescontoInput] = useState<number | null>(edit?.descontoInput ?? draft?.descontoInput ?? null);
+
   const [busca, setBusca] = useState("");
   const [catSel, setCatSel] = useState("");
   const [salvando, setSalvando] = useState(false);
@@ -344,6 +369,7 @@ function WizardNovo(props: {
         modo, data, hora: hora || undefined,
         endereco: modo === "entrega" ? { cep, rua, numero, complemento: comp, bairro, cidade, uf } : null,
         frete: { kmRota, manual: freteManual, cobradoOverride, motivoAjuste: motivoAjuste || undefined },
+        descontoTipo, descontoInput,
         passo,
         criadoEm: draft?.criadoEm || new Date().toISOString(),
         criadoPor: draft?.criadoPor || me.id, criadoPorNome: draft?.criadoPorNome || me.nome,
@@ -352,12 +378,18 @@ function WizardNovo(props: {
     }, 1200);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [nome, tel, email, obs, cart, modo, data, hora, cep, rua, numero, comp, bairro, cidade, uf, kmRota, freteManual, cobradoOverride, motivoAjuste, passo, iniciado, finalizado]);
+  }, [nome, tel, email, obs, cart, modo, data, hora, cep, rua, numero, comp, bairro, cidade, uf, kmRota, freteManual, cobradoOverride, motivoAjuste, descontoTipo, descontoInput, passo, iniciado, finalizado]);
 
   const fcalc = useMemo(() => calcularFrete(kmRota, cfg), [kmRota, cfg]);
   const freteCobrado = modo === "entrega" ? (cobradoOverride != null ? cobradoOverride : fcalc.valor) : 0;
   const subtotal = useMemo(() => cart.reduce((s, l) => s + (l.preco || 0) * l.qtd, 0), [cart]);
-  const total = subtotal + freteCobrado;
+  const desconto = useMemo(() => {
+    const v = descontoInput ?? 0;
+    if (v <= 0) return 0;
+    const bruto = descontoTipo === "percent" ? subtotal * (v / 100) : v;
+    return Math.min(Math.max(0, +bruto.toFixed(2)), subtotal);
+  }, [descontoInput, descontoTipo, subtotal]);
+  const total = Math.max(0, subtotal - desconto) + freteCobrado;
 
   const categorias = useMemo(() => {
     const seen = new Set<string>(); const out: string[] = [];
@@ -463,7 +495,11 @@ function WizardNovo(props: {
       const dados = {
         cliente: { nome: nome.trim(), telefone: tel.trim(), email: email.trim() || undefined, obs: obs.trim() || undefined },
         itens: cart.map(l => ({ ...l })),
-        modo, data, hora, endereco, frete, subtotal, total,
+        modo, data, hora, endereco, frete, subtotal,
+        descontoTipo: desconto > 0 ? descontoTipo : null,
+        descontoInput: desconto > 0 ? (descontoInput ?? null) : null,
+        desconto: desconto > 0 ? desconto : null,
+        total,
         pago: edit?.pago ?? false, formaPagamento: edit?.formaPagamento ?? null,
       };
       if (edit) {
@@ -723,6 +759,7 @@ function WizardNovo(props: {
                 </div>
                 <div className="border-t border-gray-200 dark:border-gray-700 pt-2 space-y-1">
                   <div className="flex justify-between"><span>Itens</span><b>{brl(subtotal)}</b></div>
+                  <DescontoRow tipo={descontoTipo} setTipo={setDescontoTipo} input={descontoInput} setInput={setDescontoInput} desconto={desconto} />
                   {modo === "entrega" && <div className="flex justify-between"><span>Frete</span><b>{(cobradoOverride != null || !fcalc.pendente) ? brl(freteCobrado) : "a calcular"}</b></div>}
                   <div className="flex justify-between text-lg font-extrabold"><span>Total</span><span>{brl(total)}</span></div>
                 </div>
@@ -762,6 +799,7 @@ function WizardNovo(props: {
           </div>
           <div className="mt-3 space-y-1 text-sm">
             <div className="flex justify-between"><span>Itens</span><span>{brl(subtotal)}</span></div>
+            <DescontoRow tipo={descontoTipo} setTipo={setDescontoTipo} input={descontoInput} setInput={setDescontoInput} desconto={desconto} />
             <div className="flex justify-between"><span>Frete</span><span>{modo === "entrega" ? ((cobradoOverride != null || !fcalc.pendente) ? brl(freteCobrado) : "a calcular") : "retirada"}</span></div>
             <div className="flex justify-between text-lg font-extrabold"><span>Total</span><span>{brl(total)}</span></div>
           </div>
