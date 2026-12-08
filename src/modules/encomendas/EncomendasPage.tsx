@@ -380,6 +380,16 @@ function WizardNovo(props: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nome, tel, email, obs, cart, modo, data, hora, cep, rua, numero, comp, bairro, cidade, uf, kmRota, freteManual, cobradoOverride, motivoAjuste, descontoTipo, descontoInput, passo, iniciado, finalizado]);
 
+  // Calcula o frete por rota AUTOMATICAMENTE assim que o endereço de entrega
+  // tem CEP + rua + número — sem botão. Re-calcula (debounce) quando o endereço muda.
+  useEffect(() => {
+    if (modo !== "entrega") return;
+    if (!(cep.trim() && rua.trim() && numero.trim())) return;
+    const t = setTimeout(() => { void calcularFreteApi(); }, 700);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [modo, cep, rua, numero, bairro, cidade, uf]);
+
   const fcalc = useMemo(() => calcularFrete(kmRota, cfg), [kmRota, cfg]);
   const freteCobrado = modo === "entrega" ? (cobradoOverride != null ? cobradoOverride : fcalc.valor) : 0;
   const subtotal = useMemo(() => cart.reduce((s, l) => s + (l.preco || 0) * l.qtd, 0), [cart]);
@@ -697,9 +707,12 @@ function WizardNovo(props: {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2">
-                    <Button variant="secondary" onClick={() => void calcularFreteApi()} disabled={calculandoFrete}>{calculandoFrete ? "Calculando…" : "Calcular frete por rota"}</Button>
-                    {!freteManual && kmRota != null && <span className="text-sm text-gray-600">{kmRota.toFixed(1).replace(".", ",")} km de rota</span>}
+                  <div className="flex items-center gap-2 text-sm min-h-[20px]">
+                    {calculandoFrete
+                      ? <span className="text-gray-500">Calculando frete por rota…</span>
+                      : (!freteManual && kmRota != null)
+                        ? <span className="text-gray-600">Rota: <b>{kmRota.toFixed(1).replace(".", ",")} km</b></span>
+                        : null}
                   </div>
                   {freteMsg && <div className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">{freteMsg}</div>}
                   {freteManual && (
@@ -721,10 +734,10 @@ function WizardNovo(props: {
                   <div>
                     <label className={LBL}>Frete cobrado (R$)</label>
                     <div className="flex items-center gap-2 flex-wrap">
-                      <input className={`${INP} max-w-[140px]`} inputMode="decimal"
-                        value={cobradoOverride != null ? String(cobradoOverride) : (fcalc.pendente ? "" : String(fcalc.valor))}
-                        onChange={e => setCobradoOverride(parseNum(e.target.value))}
-                        placeholder={fcalc.pendente ? "0" : String(fcalc.valor)} />
+                      <NumInput className={`${INP} max-w-[140px]`}
+                        value={cobradoOverride != null ? cobradoOverride : (fcalc.pendente ? null : fcalc.valor)}
+                        onChange={n => setCobradoOverride(n)}
+                        placeholder={fcalc.pendente ? "0,00" : String(fcalc.valor).replace(".", ",")} />
                       <button type="button" className="text-xs px-2.5 h-9 rounded-lg border border-gray-300 dark:border-gray-700" onClick={() => setCobradoOverride(0)}>Zerar</button>
                       {cobradoOverride != null && !fcalc.pendente && (
                         <button type="button" className="text-xs text-indigo-600 hover:underline" onClick={() => { setCobradoOverride(null); setMotivoAjuste(""); }}>usar sugerido ({brl(fcalc.valor)})</button>
