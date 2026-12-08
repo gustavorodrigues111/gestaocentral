@@ -1,18 +1,21 @@
 // ════════════════════════════════════════════════════════════════════════════
-//  Encomendas — PDV em etapas pra lançar encomendas (1º uso: Menu de Natal do
-//  Lobozó). Cliente → Produtos → Retirada/Entrega (frete por rota) → Resumo →
-//  Confirmação. A comanda fica visível ao lado em todas as etapas.
+//  Encomendas — PDV em etapas pra lançar encomendas, genérico por restaurante.
+//  Os produtos e os pedidos são organizados por EVENTO (ex.: "Natal 2026",
+//  "Páscoa 2027"): cria o evento, cadastra os produtos com preço, e lança.
 //
-//  Fonte da verdade no Firestore (encomendasRepo), numeração sequencial por
-//  empresa+ano em transação (não perde nem duplica). Sem PDF no Drive e sem
-//  e-mail — só registra; exportação é botão (PDF da comanda / XLSX / produção).
+//  Cliente → Produtos → Retirada/Entrega (frete por rota) → Resumo →
+//  Confirmação, com a comanda sempre visível ao lado.
+//
+//  Fonte da verdade no Firestore (encomendasRepo); numeração sequencial por
+//  EVENTO em transação (não perde nem duplica). Sem PDF no Drive e sem e-mail —
+//  só registra; exportação é botão (PDF da comanda / XLSX / produção).
 // ════════════════════════════════════════════════════════════════════════════
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useParams } from "react-router-dom";
 import {
   Package, ClipboardList, ChefHat, BookOpen, Settings, Plus, Minus, Trash2,
   Download, Search, Pencil, Ban, FileDown, Printer, Truck, Store, Check,
-  ChevronLeft, ChevronRight, Lock,
+  ChevronLeft, ChevronRight, Lock, CalendarDays,
 } from "lucide-react";
 import { useAuth } from "../../core/auth/AuthContext";
 import { useRestaurant } from "../../core/restaurant/RestaurantContext";
@@ -24,7 +27,7 @@ import { Modal } from "../../core/ui/Modal";
 import { authHeader } from "../../core/firebase/idToken";
 import { buscarCep, formatarCep } from "../sites/cepHelper";
 import type {
-  Encomenda, EncomendaCatalogoItem, EncomendaConfig, EncomendaItem, EncomendaModo, EncomendaStatus,
+  Encomenda, EncomendaCatalogoItem, EncomendaConfig, EncomendaEvento, EncomendaItem, EncomendaModo, EncomendaStatus,
 } from "../../core/types";
 import { ENCOMENDA_STATUS, ENCOMENDA_STATUS_LABEL } from "../../core/types";
 import * as repo from "./encomendasRepo";
@@ -37,7 +40,7 @@ const brl = (v?: number | null) => v == null ? "—" : v.toLocaleString("pt-BR",
 const fmtData = (s?: string) => s ? s.split("-").reverse().join("/") : "";
 const fq = (q: number, un: string) => un === "kg" ? `${String(q).replace(".", ",")} kg` : String(q);
 const parseNum = (v: string): number | null => { const n = parseFloat(String(v).replace(",", ".")); return Number.isFinite(n) ? n : null; };
-const DATA_PADRAO = "2026-12-24";
+const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 
 const INP = "w-full h-9 px-3 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-sm";
 const LBL = "text-xs font-semibold text-gray-600 dark:text-gray-400";
@@ -65,20 +68,36 @@ export function EncomendasPage() {
   const podeGerenciar = can("encomendas", "gerenciar");
   const podeRelatorios = can("encomendas", "relatorios") || podeGerenciar;
 
+  const [eventos, setEventos] = useState<EncomendaEvento[]>([]);
   const [pedidos, setPedidos] = useState<Encomenda[]>([]);
   const [catalogo, setCatalogo] = useState<EncomendaCatalogoItem[]>([]);
   const [cfgRaw, setCfgRaw] = useState<EncomendaConfig | null>(null);
   const [editando, setEditando] = useState<Encomenda | null>(null);
+  const [eventoAtivoId, setEventoAtivoId] = useState<string>(() => { try { return localStorage.getItem(`encomendas:evt:${rid}`) || ""; } catch { return ""; } });
 
   useEffect(() => {
     if (!rid) return;
+    const u0 = repo.ouvirEventos(rid, setEventos);
     const u1 = repo.ouvirEncomendas(rid, setPedidos);
     const u2 = repo.ouvirCatalogo(rid, setCatalogo);
     const u3 = repo.ouvirConfig(rid, setCfgRaw);
-    return () => { u1(); u2(); u3(); };
+    return () => { u0(); u1(); u2(); u3(); };
   }, [rid]);
 
+  // Garante um evento ativo selecionado (default: 1º evento ativo).
+  useEffect(() => {
+    if (!eventos.length) { if (eventoAtivoId) setEventoAtivoId(""); return; }
+    if (!eventos.find(e => e.id === eventoAtivoId)) {
+      const first = eventos.find(e => e.status === "ativo") || eventos[0];
+      setEventoAtivoId(first?.id || "");
+    }
+  }, [eventos, eventoAtivoId]);
+  useEffect(() => { try { if (eventoAtivoId) localStorage.setItem(`encomendas:evt:${rid}`, eventoAtivoId); } catch { /* noop */ } }, [eventoAtivoId, rid]);
+
   const cfg = useMemo(() => configComDefaults(cfgRaw, rid), [cfgRaw, rid]);
+  const eventoAtivo = eventos.find(e => e.id === eventoAtivoId) || null;
+  const catalogoEvento = useMemo(() => catalogo.filter(c => c.eventoId === eventoAtivoId), [catalogo, eventoAtivoId]);
+  const pedidosEvento = useMemo(() => pedidos.filter(p => p.eventoId === eventoAtivoId), [pedidos, eventoAtivoId]);
 
   const abas: Aba[] = [];
   if (podeLancar) abas.push("novo");
@@ -106,21 +125,42 @@ export function EncomendasPage() {
   }
 
   const abrirEdicao = (p: Encomenda) => { setEditando(p); setTab("novo"); };
+  const pedCount = pedidosEvento.filter(p => p.status !== "cancelado").length;
+
+  // Barra de evento (nas abas de operação). Catálogo tem a própria gestão.
+  const barraEvento = (abaEfetiva === "novo" || abaEfetiva === "pedidos" || abaEfetiva === "producao") && (
+    eventos.length === 0 ? (
+      <div className="text-sm bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-lg px-3 py-2 flex items-center justify-between gap-2">
+        <span className="text-amber-800 dark:text-amber-300">Nenhum evento ainda. Crie um evento (ex.: "Natal 2026") pra cadastrar os produtos e lançar.</span>
+        {podeGerenciar && <Button variant="secondary" onClick={() => setTab("catalogo")}>Criar evento</Button>}
+      </div>
+    ) : (
+      <div className="flex items-center gap-2 flex-wrap">
+        <span className={`${LBL} inline-flex items-center gap-1.5`}><CalendarDays size={14} /> Evento</span>
+        <select className={`${INP} w-auto min-w-[200px]`} value={eventoAtivoId} onChange={e => setEventoAtivoId(e.target.value)}>
+          {eventos.map(ev => <option key={ev.id} value={ev.id}>{ev.nome}{ev.status === "arquivado" ? " (arquivado)" : ""}</option>)}
+        </select>
+      </div>
+    )
+  );
 
   return (
     <PageContainer className="space-y-4">
       <div className="flex items-center gap-1 border-b border-gray-200 dark:border-gray-800 overflow-x-auto overflow-y-hidden whitespace-nowrap">
         {podeLancar && <TabBtn atual={abaEfetiva} k="novo" set={setTab} icon={<Package size={15} />} label={editando ? "Editar pedido" : "Novo pedido"} />}
-        {podeVer && <TabBtn atual={abaEfetiva} k="pedidos" set={setTab} icon={<ClipboardList size={15} />} label={`Pedidos${pedidos.filter(p => p.status !== "cancelado").length ? ` (${pedidos.filter(p => p.status !== "cancelado").length})` : ""}`} />}
+        {podeVer && <TabBtn atual={abaEfetiva} k="pedidos" set={setTab} icon={<ClipboardList size={15} />} label={`Pedidos${pedCount ? ` (${pedCount})` : ""}`} />}
         {podeVer && <TabBtn atual={abaEfetiva} k="producao" set={setTab} icon={<ChefHat size={15} />} label="Produção" />}
         {podeGerenciar && <TabBtn atual={abaEfetiva} k="catalogo" set={setTab} icon={<BookOpen size={15} />} label="Catálogo" />}
         {podeGerenciar && <TabBtn atual={abaEfetiva} k="config" set={setTab} icon={<Settings size={15} />} label="Frete" />}
       </div>
 
+      {barraEvento}
+
       {abaEfetiva === "novo" && podeLancar && (
+        !eventoAtivo ? <SemEvento podeGerenciar={podeGerenciar} onIr={() => setTab("catalogo")} /> :
         <WizardNovo
-          key={editando?.id || "novo"}
-          rid={rid} me={me} restNome={restNome} catalogo={catalogo} cfg={cfg}
+          key={editando?.id || `novo-${eventoAtivo.id}`}
+          rid={rid} me={me} restNome={restNome} catalogo={catalogoEvento} cfg={cfg} evento={eventoAtivo}
           edit={editando}
           onCancelEdit={() => { setEditando(null); }}
           onSalvo={() => { setEditando(null); setTab("pedidos"); }}
@@ -128,19 +168,24 @@ export function EncomendasPage() {
       )}
 
       {abaEfetiva === "pedidos" && podeVer && (
+        !eventoAtivo ? <SemEvento podeGerenciar={podeGerenciar} onIr={() => setTab("catalogo")} /> :
         <PedidosTab
-          pedidos={pedidos} me={me} restNome={restNome}
+          pedidos={pedidosEvento} me={me} restNome={restNome} dataPadrao={eventoAtivo.dataPadrao || todayIso()}
           podeEditar={podeEditar} podeCancelar={podeCancelar} podeExcluir={podeExcluir} podeRelatorios={podeRelatorios}
           onEditar={abrirEdicao}
         />
       )}
 
       {abaEfetiva === "producao" && podeVer && (
-        <ProducaoTab pedidos={pedidos} restNome={restNome} podeRelatorios={podeRelatorios} />
+        !eventoAtivo ? <SemEvento podeGerenciar={podeGerenciar} onIr={() => setTab("catalogo")} /> :
+        <ProducaoTab pedidos={pedidosEvento} restNome={restNome} dataPadrao={eventoAtivo.dataPadrao || todayIso()} podeRelatorios={podeRelatorios} />
       )}
 
       {abaEfetiva === "catalogo" && podeGerenciar && (
-        <CatalogoTab rid={rid} catalogo={catalogo} />
+        <CatalogoTab
+          rid={rid} me={me} eventos={eventos} catalogo={catalogo}
+          eventoSelId={eventoAtivoId} onSelEvento={setEventoAtivoId}
+        />
       )}
 
       {abaEfetiva === "config" && podeGerenciar && (
@@ -161,14 +206,26 @@ function TabBtn({ atual, k, set, icon, label }: { atual: Aba; k: Aba; set: (a: A
   );
 }
 
+function SemEvento({ podeGerenciar, onIr }: { podeGerenciar: boolean; onIr: () => void }) {
+  return (
+    <div className="max-w-md mx-auto py-14 text-center space-y-3">
+      <div className="flex justify-center text-gray-400"><CalendarDays size={34} /></div>
+      <p className="font-medium text-gray-700 dark:text-gray-300">Nenhum evento selecionado</p>
+      <p className="text-sm text-gray-500">Crie um evento (ex.: "Natal 2026") e cadastre os produtos com preço na aba Catálogo.</p>
+      {podeGerenciar && <Button onClick={onIr}>Ir pro Catálogo</Button>}
+    </div>
+  );
+}
+
 // ════════════════════════════════════════════════════════════════════════════
 //  Wizard de novo/editar pedido
 // ════════════════════════════════════════════════════════════════════════════
 function WizardNovo(props: {
-  rid: string; me: Me; restNome: string; catalogo: EncomendaCatalogoItem[]; cfg: EncomendaConfig;
+  rid: string; me: Me; restNome: string; catalogo: EncomendaCatalogoItem[]; cfg: EncomendaConfig; evento: EncomendaEvento;
   edit: Encomenda | null; onCancelEdit: () => void; onSalvo: (p: Encomenda) => void;
 }) {
-  const { rid, me, restNome, catalogo, cfg, edit } = props;
+  const { rid, me, restNome, catalogo, cfg, evento, edit } = props;
+  const dataInicial = edit?.data || evento.dataPadrao || todayIso();
 
   const [passo, setPasso] = useState(1);
   const [finalizado, setFinalizado] = useState<Encomenda | null>(null);
@@ -184,7 +241,7 @@ function WizardNovo(props: {
 
   // Entrega
   const [modo, setModo] = useState<EncomendaModo>(edit?.modo || "retirada");
-  const [data, setData] = useState(edit?.data || DATA_PADRAO);
+  const [data, setData] = useState(dataInicial);
   const [hora, setHora] = useState(edit?.hora || "");
   const [cep, setCep] = useState(edit?.endereco?.cep || "");
   const [rua, setRua] = useState(edit?.endereco?.rua || "");
@@ -212,7 +269,6 @@ function WizardNovo(props: {
   const subtotal = useMemo(() => cart.reduce((s, l) => s + (l.preco || 0) * l.qtd, 0), [cart]);
   const total = subtotal + freteCobrado;
 
-  // Categorias do catálogo ativo (destaque primeiro — repo já ordena).
   const categorias = useMemo(() => {
     const seen = new Set<string>(); const out: string[] = [];
     for (const i of catalogo) { if (i.ativo && !seen.has(i.categoria)) { seen.add(i.categoria); out.push(i.categoria); } }
@@ -232,7 +288,7 @@ function WizardNovo(props: {
     setCart(prev => {
       const ex = prev.find(l => l.itemId === i.id);
       if (ex) return prev.map(l => l.itemId === i.id ? { ...l, qtd: i.unidade === "kg" ? +(l.qtd + 0.5).toFixed(2) : l.qtd + 1 } : l);
-      return [...prev, { itemId: i.id, nome: i.nome, unidade: i.unidade, qtd: i.unidade === "kg" ? 1 : 1, preco: i.preco, porKg: i.unidade === "kg", destaque: i.destaque }];
+      return [...prev, { itemId: i.id, nome: i.nome, unidade: i.unidade, qtd: 1, preco: i.preco, porKg: i.unidade === "kg", destaque: i.destaque }];
     });
   }
   function addAvulso(n: string, p: number | null) {
@@ -261,15 +317,12 @@ function WizardNovo(props: {
       });
       const j = await resp.json() as { disponivel?: boolean; km?: number; motivo?: string };
       if (j.disponivel && typeof j.km === "number") {
-        setKmRota(j.km); setFreteManual(false);
-        setFreteMsg("");
+        setKmRota(j.km); setFreteManual(false); setFreteMsg("");
       } else {
-        setFreteManual(true);
-        setFreteMsg(j.motivo || "Cálculo automático indisponível — informe o km à mão.");
+        setFreteManual(true); setFreteMsg(j.motivo || "Cálculo automático indisponível — informe o km à mão.");
       }
     } catch {
-      setFreteManual(true);
-      setFreteMsg("Não deu pra calcular automático — informe o km à mão.");
+      setFreteManual(true); setFreteMsg("Não deu pra calcular automático — informe o km à mão.");
     } finally { setCalculandoFrete(false); }
   }
 
@@ -296,9 +349,7 @@ function WizardNovo(props: {
     if (e) { setErro(e); return; }
     setSalvando(true); setErro("");
     try {
-      const endereco = modo === "entrega"
-        ? { cep, rua, numero, complemento: comp, bairro, cidade, uf }
-        : null;
+      const endereco = modo === "entrega" ? { cep, rua, numero, complemento: comp, bairro, cidade, uf } : null;
       const frete = {
         kmRota: modo === "entrega" ? fcalc.km : null,
         kmMargem: modo === "entrega" ? fcalc.kmMargem : null,
@@ -318,7 +369,7 @@ function WizardNovo(props: {
         await repo.atualizarEncomenda(edit.id, dados, { em: new Date().toISOString(), porId: me.id, porNome: me.nome, acao: "Pedido editado" });
         props.onSalvo({ ...edit, ...dados } as Encomenda);
       } else {
-        const ped = await repo.criarEncomenda(rid, dados, me);
+        const ped = await repo.criarEncomenda(rid, { id: evento.id, nome: evento.nome }, dados, me);
         setFinalizado(ped);
       }
     } catch (err) {
@@ -326,7 +377,6 @@ function WizardNovo(props: {
     } finally { setSalvando(false); }
   }
 
-  // ── Tela de confirmação (só no modo criação) ──────────────────────────
   if (finalizado) {
     const p = finalizado;
     return (
@@ -334,7 +384,7 @@ function WizardNovo(props: {
         <div className="flex justify-center"><div className="h-14 w-14 rounded-full bg-green-100 dark:bg-green-900/40 flex items-center justify-center"><Check size={30} className="text-green-600 dark:text-green-400" /></div></div>
         <div>
           <h2 className="text-xl font-bold text-gray-900 dark:text-gray-100">Pedido nº {p.num} registrado</h2>
-          <p className="text-sm text-gray-500 mt-1">{p.cliente.nome} · {fmtData(p.data)} às {p.hora} · {brl(p.total)}</p>
+          <p className="text-sm text-gray-500 mt-1">{evento.nome} · {p.cliente.nome} · {fmtData(p.data)} às {p.hora} · {brl(p.total)}</p>
         </div>
         <ul className="text-left text-sm text-gray-600 dark:text-gray-400 space-y-1 max-w-xs mx-auto">
           <li className="flex items-center gap-2"><Check size={14} className="text-green-500" /> Salvo na lista de pedidos</li>
@@ -363,7 +413,6 @@ function WizardNovo(props: {
         </div>
       )}
 
-      {/* Stepper */}
       <div className="flex gap-2 flex-wrap">
         {passos.map(s => (
           <button key={s.n} type="button" onClick={() => s.n <= passo ? ir(s.n) : undefined}
@@ -375,7 +424,6 @@ function WizardNovo(props: {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-[1.6fr_1fr] gap-5 items-start">
-        {/* ── Coluna do formulário ── */}
         <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl p-4 space-y-4">
           {erro && <div className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{erro}</div>}
 
@@ -395,7 +443,7 @@ function WizardNovo(props: {
           {passo === 2 && (
             <div className="space-y-3">
               <h3 className="font-bold text-gray-900 dark:text-gray-100">Produtos</h3>
-              {catalogo.length === 0 && <div className="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">Catálogo vazio. Carregue o cardápio na aba <b>Catálogo</b> ou use o item avulso abaixo.</div>}
+              {catalogo.length === 0 && <div className="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">Este evento ainda não tem produtos. Cadastre na aba <b>Catálogo</b> ou use o item avulso abaixo.</div>}
               {!busca && categorias.length > 0 && (
                 <div className="flex gap-1.5 overflow-x-auto pb-1">
                   {categorias.map(c => (
@@ -492,7 +540,7 @@ function WizardNovo(props: {
           {passo === 4 && (
             <div className="space-y-3">
               <h3 className="font-bold text-gray-900 dark:text-gray-100">Resumo do pedido</h3>
-              <p className="text-sm text-gray-500">Confira com o cliente antes de finalizar.</p>
+              <p className="text-sm text-gray-500">Evento: <b>{evento.nome}</b>. Confira com o cliente antes de finalizar.</p>
               <div className="text-sm space-y-2">
                 <div><span className="text-indigo-700 dark:text-indigo-300 font-semibold">Cliente</span><div>{nome} · {tel}{email ? ` · ${email}` : ""}</div>{obs && <div className="text-gray-500">Obs.: {obs}</div>}</div>
                 <div><span className="text-indigo-700 dark:text-indigo-300 font-semibold">Produtos</span>
@@ -513,7 +561,6 @@ function WizardNovo(props: {
           )}
         </div>
 
-        {/* ── Comanda lateral ── */}
         <aside className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl p-4 lg:sticky lg:top-3">
           <h3 className="font-bold text-gray-900 dark:text-gray-100 mb-1">Comanda</h3>
           <div className="text-xs text-gray-500 mb-2 min-h-[16px]">{[nome, tel].filter(Boolean).join(" · ")}</div>
@@ -571,15 +618,15 @@ function ItemAvulso({ onAdd }: { onAdd: (nome: string, preco: number | null) => 
 }
 
 // ════════════════════════════════════════════════════════════════════════════
-//  Aba Pedidos (lista + dashboard + ações)
+//  Aba Pedidos
 // ════════════════════════════════════════════════════════════════════════════
 function PedidosTab(props: {
-  pedidos: Encomenda[]; me: Me; restNome: string;
+  pedidos: Encomenda[]; me: Me; restNome: string; dataPadrao: string;
   podeEditar: boolean; podeCancelar: boolean; podeExcluir: boolean; podeRelatorios: boolean;
   onEditar: (p: Encomenda) => void;
 }) {
-  const { pedidos, me, restNome, podeEditar, podeCancelar, podeExcluir, podeRelatorios, onEditar } = props;
-  const [data, setData] = useState(DATA_PADRAO);
+  const { pedidos, me, restNome, dataPadrao, podeEditar, podeCancelar, podeExcluir, podeRelatorios, onEditar } = props;
+  const [data, setData] = useState(dataPadrao);
   const [todas, setTodas] = useState(false);
   const [busca, setBusca] = useState("");
   const [status, setStatus] = useState<EncomendaStatus | "">("");
@@ -709,8 +756,8 @@ function PedidoCard(props: {
 // ════════════════════════════════════════════════════════════════════════════
 //  Aba Produção
 // ════════════════════════════════════════════════════════════════════════════
-function ProducaoTab({ pedidos, restNome, podeRelatorios }: { pedidos: Encomenda[]; restNome: string; podeRelatorios: boolean }) {
-  const [data, setData] = useState(DATA_PADRAO);
+function ProducaoTab({ pedidos, restNome, dataPadrao, podeRelatorios }: { pedidos: Encomenda[]; restNome: string; dataPadrao: string; podeRelatorios: boolean }) {
+  const [data, setData] = useState(dataPadrao);
   const linhas = useMemo<LinhaProducao[]>(() => {
     const m = new Map<string, LinhaProducao>();
     for (const p of pedidos) {
@@ -752,56 +799,138 @@ function ProducaoTab({ pedidos, restNome, podeRelatorios }: { pedidos: Encomenda
 }
 
 // ════════════════════════════════════════════════════════════════════════════
-//  Aba Catálogo
+//  Aba Catálogo (eventos + produtos do evento)
 // ════════════════════════════════════════════════════════════════════════════
-function CatalogoTab({ rid, catalogo }: { rid: string; catalogo: EncomendaCatalogoItem[] }) {
+function CatalogoTab(props: {
+  rid: string; me: Me; eventos: EncomendaEvento[]; catalogo: EncomendaCatalogoItem[];
+  eventoSelId: string; onSelEvento: (id: string) => void;
+}) {
+  const { rid, me, eventos, catalogo, eventoSelId, onSelEvento } = props;
   const [editItem, setEditItem] = useState<EncomendaCatalogoItem | null>(null);
-  const [novo, setNovo] = useState(false);
+  const [novoItem, setNovoItem] = useState(false);
+  const [editEvento, setEditEvento] = useState<EncomendaEvento | null>(null);
+  const [novoEvento, setNovoEvento] = useState(false);
   const [semeando, setSemeando] = useState(false);
 
+  const eventoSel = eventos.find(e => e.id === eventoSelId) || null;
+  const itens = useMemo(() => catalogo.filter(c => c.eventoId === eventoSelId), [catalogo, eventoSelId]);
   const porCategoria = useMemo(() => {
     const m = new Map<string, EncomendaCatalogoItem[]>();
-    for (const i of catalogo) { const arr = m.get(i.categoria) || []; arr.push(i); m.set(i.categoria, arr); }
+    for (const i of itens) { const arr = m.get(i.categoria) || []; arr.push(i); m.set(i.categoria, arr); }
     return [...m.entries()];
-  }, [catalogo]);
+  }, [itens]);
 
   async function semear() {
+    if (!eventoSel) return;
     setSemeando(true);
-    try { await repo.semearCatalogo(rid, CATALOGO_SEED); } finally { setSemeando(false); }
+    try { await repo.semearCatalogo(rid, eventoSel.id, CATALOGO_SEED); } finally { setSemeando(false); }
   }
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
+      {/* Gestão de eventos */}
       <div className="flex flex-wrap items-center gap-2">
-        <Button onClick={() => setNovo(true)}><Plus size={16} /> Novo item</Button>
-        {catalogo.length === 0 && <Button variant="secondary" onClick={() => void semear()} disabled={semeando}>{semeando ? "Carregando…" : "Carregar cardápio do Natal"}</Button>}
-        <span className="text-sm text-gray-500 ml-auto">{catalogo.length} itens</span>
+        <span className={`${LBL} inline-flex items-center gap-1.5`}><CalendarDays size={14} /> Evento</span>
+        <select className={`${INP} w-auto min-w-[200px]`} value={eventoSelId} onChange={e => onSelEvento(e.target.value)}>
+          {eventos.length === 0 && <option value="">— nenhum —</option>}
+          {eventos.map(ev => <option key={ev.id} value={ev.id}>{ev.nome}{ev.status === "arquivado" ? " (arquivado)" : ""}</option>)}
+        </select>
+        {eventoSel && <Button variant="secondary" onClick={() => setEditEvento(eventoSel)}><Pencil size={15} /> Editar evento</Button>}
+        <Button onClick={() => setNovoEvento(true)}><Plus size={16} /> Novo evento</Button>
       </div>
 
-      {porCategoria.map(([cat, itens]) => (
-        <div key={cat} className="border border-gray-200 dark:border-gray-800 rounded-xl overflow-hidden">
-          <div className="px-3 py-2 bg-gray-50 dark:bg-gray-800/60 font-semibold text-sm flex items-center gap-2">{itens[0]?.destaque && <span className="text-amber-500">★</span>}{cat}</div>
-          <div className="divide-y divide-gray-100 dark:divide-gray-800">
-            {itens.map(i => (
-              <div key={i.id} className={`px-3 py-2 flex items-center gap-2 text-sm ${!i.ativo ? "opacity-50" : ""}`}>
-                <div className="flex-1 min-w-0"><div className="font-medium">{i.nome}</div>{i.info && <div className="text-xs text-gray-500">{i.info}</div>}</div>
-                <div className="text-right whitespace-nowrap font-semibold">{i.preco == null ? "a definir" : brl(i.preco)}{i.unidade === "kg" ? " /kg" : ""}</div>
-                <button type="button" className="h-8 w-8 grid place-items-center rounded border border-gray-200 dark:border-gray-800" onClick={() => setEditItem(i)}><Pencil size={14} /></button>
-              </div>
-            ))}
-          </div>
+      {!eventoSel ? (
+        <div className="text-sm text-gray-500 py-10 text-center border border-dashed border-gray-300 dark:border-gray-700 rounded-xl">
+          Crie um evento (ex.: "Natal 2026") pra começar a cadastrar os produtos.
         </div>
-      ))}
-      {catalogo.length === 0 && <div className="text-sm text-gray-500 py-6 text-center">Catálogo vazio. Carregue o cardápio do Natal ou crie itens.</div>}
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button onClick={() => setNovoItem(true)}><Plus size={16} /> Novo produto</Button>
+            {itens.length === 0 && <Button variant="secondary" onClick={() => void semear()} disabled={semeando}>{semeando ? "Carregando…" : "Importar modelo do Menu de Natal"}</Button>}
+            <span className="text-sm text-gray-500 ml-auto">{itens.length} produtos em {eventoSel.nome}</span>
+          </div>
 
-      {(novo || editItem) && (
-        <CatalogoItemModal rid={rid} item={editItem} categorias={porCategoria.map(([c]) => c)} onClose={() => { setNovo(false); setEditItem(null); }} />
+          {porCategoria.map(([cat, lista]) => (
+            <div key={cat} className="border border-gray-200 dark:border-gray-800 rounded-xl overflow-hidden">
+              <div className="px-3 py-2 bg-gray-50 dark:bg-gray-800/60 font-semibold text-sm flex items-center gap-2">{lista[0]?.destaque && <span className="text-amber-500">★</span>}{cat}</div>
+              <div className="divide-y divide-gray-100 dark:divide-gray-800">
+                {lista.map(i => (
+                  <div key={i.id} className={`px-3 py-2 flex items-center gap-2 text-sm ${!i.ativo ? "opacity-50" : ""}`}>
+                    <div className="flex-1 min-w-0"><div className="font-medium">{i.nome}</div>{i.info && <div className="text-xs text-gray-500">{i.info}</div>}</div>
+                    <div className="text-right whitespace-nowrap font-semibold">{i.preco == null ? "a definir" : brl(i.preco)}{i.unidade === "kg" ? " /kg" : ""}</div>
+                    <button type="button" className="h-8 w-8 grid place-items-center rounded border border-gray-200 dark:border-gray-800" onClick={() => setEditItem(i)}><Pencil size={14} /></button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+          {itens.length === 0 && <div className="text-sm text-gray-500 py-6 text-center">Nenhum produto neste evento. Crie produtos ou importe o modelo do Natal.</div>}
+        </>
+      )}
+
+      {(novoItem || editItem) && eventoSel && (
+        <CatalogoItemModal rid={rid} eventoId={eventoSel.id} item={editItem} categorias={porCategoria.map(([c]) => c)} onClose={() => { setNovoItem(false); setEditItem(null); }} />
+      )}
+      {(novoEvento || editEvento) && (
+        <EventoModal rid={rid} me={me} evento={editEvento} onClose={() => { setNovoEvento(false); setEditEvento(null); }} onSalvou={(id) => { onSelEvento(id); setNovoEvento(false); setEditEvento(null); }} />
       )}
     </div>
   );
 }
 
-function CatalogoItemModal({ rid, item, categorias, onClose }: { rid: string; item: EncomendaCatalogoItem | null; categorias: string[]; onClose: () => void }) {
+function EventoModal({ rid, me, evento, onClose, onSalvou }: { rid: string; me: Me; evento: EncomendaEvento | null; onClose: () => void; onSalvou: (id: string) => void }) {
+  const [nome, setNome] = useState(evento?.nome || "");
+  const [dataPadrao, setDataPadrao] = useState(evento?.dataPadrao || "");
+  const [status, setStatus] = useState<EncomendaEvento["status"]>(evento?.status || "ativo");
+  const [salvando, setSalvando] = useState(false);
+  const [confirmarExcluir, setConfirmarExcluir] = useState(false);
+
+  async function salvar() {
+    if (!nome.trim()) return;
+    setSalvando(true);
+    try {
+      const ev: EncomendaEvento = {
+        id: evento?.id || repo.uid(), restaurantId: rid,
+        nome: nome.trim(), status,
+        dataPadrao: dataPadrao || undefined,
+        criadoEm: evento?.criadoEm || new Date().toISOString(),
+        criadoPor: evento?.criadoPor || me.id,
+      };
+      await repo.salvarEvento(ev);
+      onSalvou(ev.id);
+    } finally { setSalvando(false); }
+  }
+
+  return (
+    <Modal title={evento ? "Editar evento" : "Novo evento"} onClose={onClose} maxWidth="max-w-md">
+      <div className="space-y-3">
+        <div><label className={LBL}>Nome do evento</label><input className={INP} value={nome} onChange={e => setNome(e.target.value)} placeholder="Natal 2026" /></div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div><label className={LBL}>Data padrão (retirada/entrega)</label><input className={INP} type="date" value={dataPadrao} onChange={e => setDataPadrao(e.target.value)} /></div>
+          <div><label className={LBL}>Situação</label>
+            <select className={INP} value={status} onChange={e => setStatus(e.target.value as EncomendaEvento["status"])}>
+              <option value="ativo">Ativo</option><option value="arquivado">Arquivado</option>
+            </select>
+          </div>
+        </div>
+        <p className="text-xs text-gray-500">A data padrão já vem preenchida no lançamento (o cliente pode mudar). Arquivar tira o evento da frente sem apagar os pedidos.</p>
+        <div className="flex justify-between gap-2 pt-1">
+          {evento ? <Button variant="danger" onClick={() => setConfirmarExcluir(true)}><Trash2 size={15} /> Excluir</Button> : <span />}
+          <div className="flex gap-2"><Button variant="secondary" onClick={onClose}>Cancelar</Button><Button onClick={() => void salvar()} disabled={salvando}>{salvando ? "Salvando…" : "Salvar"}</Button></div>
+        </div>
+      </div>
+      {confirmarExcluir && evento && (
+        <Modal title="Excluir evento" onClose={() => setConfirmarExcluir(false)} maxWidth="max-w-sm">
+          <p className="text-sm text-gray-600 dark:text-gray-300">Excluir o evento "{evento.nome}"? Os produtos e pedidos dele deixam de aparecer. Prefira <b>arquivar</b> pra manter o histórico. Não dá pra desfazer.</p>
+          <div className="flex justify-end gap-2 mt-4"><Button variant="secondary" onClick={() => setConfirmarExcluir(false)}>Voltar</Button><Button variant="danger" onClick={() => { void repo.excluirEvento(evento.id); setConfirmarExcluir(false); onClose(); }}>Excluir</Button></div>
+        </Modal>
+      )}
+    </Modal>
+  );
+}
+
+function CatalogoItemModal({ rid, eventoId, item, categorias, onClose }: { rid: string; eventoId: string; item: EncomendaCatalogoItem | null; categorias: string[]; onClose: () => void }) {
   const [nome, setNome] = useState(item?.nome || "");
   const [categoria, setCategoria] = useState(item?.categoria || categorias[0] || "");
   const [novaCat, setNovaCat] = useState("");
@@ -819,7 +948,7 @@ function CatalogoItemModal({ rid, item, categorias, onClose }: { rid: string; it
     setSalvando(true);
     try {
       const it: EncomendaCatalogoItem = {
-        id: item?.id || repo.uid(), restaurantId: rid,
+        id: item?.id || repo.uid(), restaurantId: rid, eventoId,
         nome: nome.trim(), categoria: cat,
         preco: aDefinir ? null : parseNum(preco),
         unidade, info: info.trim() || undefined, ativo, destaque,
@@ -831,7 +960,7 @@ function CatalogoItemModal({ rid, item, categorias, onClose }: { rid: string; it
   }
 
   return (
-    <Modal title={item ? "Editar item" : "Novo item"} onClose={onClose} maxWidth="max-w-md">
+    <Modal title={item ? "Editar produto" : "Novo produto"} onClose={onClose} maxWidth="max-w-md">
       <div className="space-y-3">
         <div><label className={LBL}>Nome</label><input className={INP} value={nome} onChange={e => setNome(e.target.value)} /></div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -852,7 +981,7 @@ function CatalogoItemModal({ rid, item, categorias, onClose }: { rid: string; it
         <div><label className={LBL}>Informação curta</label><input className={INP} value={info} onChange={e => setInfo(e.target.value)} placeholder="Serve 3 a 4 pessoas" /></div>
         <div className="flex flex-wrap gap-4 text-sm">
           <label className="inline-flex items-center gap-1.5"><input type="checkbox" checked={aDefinir} onChange={e => setADefinir(e.target.checked)} /> preço a definir</label>
-          <label className="inline-flex items-center gap-1.5"><input type="checkbox" checked={destaque} onChange={e => setDestaque(e.target.checked)} /> destaque (Menu de Natal)</label>
+          <label className="inline-flex items-center gap-1.5"><input type="checkbox" checked={destaque} onChange={e => setDestaque(e.target.checked)} /> destaque</label>
           <label className="inline-flex items-center gap-1.5"><input type="checkbox" checked={ativo} onChange={e => setAtivo(e.target.checked)} /> ativo</label>
         </div>
         <div className="flex justify-between gap-2 pt-1">
@@ -900,7 +1029,7 @@ function ConfigTab({ rid, cfg }: { rid: string; cfg: EncomendaConfig }) {
         <div><label className={LBL}>Frete mínimo (R$)</label><input className={INP} inputMode="decimal" value={minimo} onChange={e => setMinimo(e.target.value)} /></div>
         <div><label className={LBL}>Limite de km (acima: combinar)</label><input className={INP} inputMode="decimal" value={maxKm} onChange={e => setMaxKm(e.target.value)} /></div>
       </div>
-      <div><label className={LBL}>Endereço de origem (loja)</label><input className={INP} value={origem} onChange={e => setOrigem(e.target.value)} /></div>
+      <div><label className={LBL}>Endereço de origem (loja)</label><input className={INP} value={origem} onChange={e => setOrigem(e.target.value)} placeholder="Rua, número, bairro, cidade/UF" /></div>
       <div className="text-xs text-gray-500 bg-gray-50 dark:bg-gray-800/50 rounded-lg px-3 py-2">
         O cálculo automático por rota usa a Google Routes API. Enquanto a chave não estiver configurada no servidor, a equipe informa o km à mão — o automático liga sozinho quando a chave for adicionada.
       </div>

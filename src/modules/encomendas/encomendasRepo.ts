@@ -16,7 +16,7 @@ import {
 import { db } from "../../core/firebase/config";
 import { sanitizeForFirestore } from "../../core/firebase/sanitize";
 import type {
-  Encomenda, EncomendaCatalogoItem, EncomendaConfig, EncomendaHistorico, EncomendaStatus,
+  Encomenda, EncomendaCatalogoItem, EncomendaConfig, EncomendaEvento, EncomendaHistorico, EncomendaStatus,
 } from "../../core/types";
 import type { SeedCategoria } from "./catalogoSeed";
 
@@ -28,6 +28,28 @@ const COL = "encomendas";
 const COL_CAT = "encomendasCatalogo";
 const COL_CFG = "encomendasConfig";
 const COL_SEQ = "encomendasContador";
+const COL_EVT = "encomendasEventos";
+
+// ── Eventos ────────────────────────────────────────────────────────────
+export function ouvirEventos(rid: string, cb: (l: EncomendaEvento[]) => void): Unsubscribe {
+  const q = query(collection(db, COL_EVT), where("restaurantId", "==", rid));
+  return onSnapshot(q, (snap) => {
+    const l = snap.docs.map((d) => ({ id: d.id, ...d.data() }) as EncomendaEvento);
+    // Ativos primeiro; dentro disso, mais recentes no topo.
+    l.sort((a, b) =>
+      Number(a.status === "arquivado") - Number(b.status === "arquivado") ||
+      String(b.criadoEm || "").localeCompare(String(a.criadoEm || "")));
+    cb(l);
+  }, (e) => console.error("[encomendas] eventos", e));
+}
+
+export async function salvarEvento(ev: EncomendaEvento): Promise<void> {
+  await setDoc(doc(db, COL_EVT, ev.id), sanitizeForFirestore(ev), { merge: true });
+}
+
+export async function excluirEvento(id: string): Promise<void> {
+  await deleteDoc(doc(db, COL_EVT, id));
+}
 
 // ── Pedidos ────────────────────────────────────────────────────────────
 export function ouvirEncomendas(rid: string, cb: (l: Encomenda[]) => void): Unsubscribe {
@@ -41,21 +63,22 @@ export function ouvirEncomendas(rid: string, cb: (l: Encomenda[]) => void): Unsu
   }, (e) => console.error("[encomendas] ouvir", e));
 }
 
-export type NovaEncomenda = Omit<Encomenda, "id" | "num" | "ano" | "restaurantId" | "criadoEm" | "criadoPor" | "status" | "historico">;
+export type NovaEncomenda = Omit<Encomenda, "id" | "num" | "ano" | "restaurantId" | "eventoId" | "eventoNome" | "criadoEm" | "criadoPor" | "status" | "historico">;
 
 /**
- * Cria um pedido alocando o número sequencial na MESMA transação.
+ * Cria um pedido alocando o número sequencial do EVENTO na MESMA transação.
  * Retorna o pedido gravado (com id e num). `me` identifica quem lançou.
  */
 export async function criarEncomenda(
   rid: string,
+  evento: { id: string; nome?: string },
   dados: NovaEncomenda,
   me: { id: string; nome?: string },
 ): Promise<Encomenda> {
   const ano = Number((dados.data || "").slice(0, 4)) || new Date().getFullYear();
   const id = uid();
   const agora = new Date().toISOString();
-  const seqRef = doc(db, COL_SEQ, `${rid}_${ano}`);
+  const seqRef = doc(db, COL_SEQ, evento.id);   // contador por evento
   const pedRef = doc(db, COL, id);
 
   let num = 0;
@@ -63,11 +86,11 @@ export async function criarEncomenda(
     const s = await tx.get(seqRef);
     const atual = s.exists() ? Number((s.data() as { seq?: number }).seq || 0) : 0;
     num = atual + 1;
-    tx.set(seqRef, { restaurantId: rid, ano, seq: num, atualizadoEm: agora }, { merge: true });
+    tx.set(seqRef, { restaurantId: rid, eventoId: evento.id, seq: num, atualizadoEm: agora }, { merge: true });
 
     const pedido: Encomenda = {
       ...dados,
-      id, restaurantId: rid, num, ano,
+      id, restaurantId: rid, eventoId: evento.id, eventoNome: evento.nome, num, ano,
       status: "novo",
       criadoEm: agora, criadoPor: me.id, criadoPorNome: me.nome,
       historico: [{ em: agora, porId: me.id, porNome: me.nome, acao: `Pedido criado (nº ${num})` }],
@@ -75,7 +98,7 @@ export async function criarEncomenda(
     tx.set(pedRef, sanitizeForFirestore(pedido));
   });
 
-  return { ...dados, id, restaurantId: rid, num, ano, status: "novo", criadoEm: agora, criadoPor: me.id, criadoPorNome: me.nome };
+  return { ...dados, id, restaurantId: rid, eventoId: evento.id, eventoNome: evento.nome, num, ano, status: "novo", criadoEm: agora, criadoPor: me.id, criadoPorNome: me.nome };
 }
 
 /** Atualiza campos do pedido + adiciona uma entrada de histórico. */
@@ -139,14 +162,14 @@ export async function excluirCatalogoItem(id: string): Promise<void> {
   await deleteDoc(doc(db, COL_CAT, id));
 }
 
-/** Semeia o catálogo a partir do seed do protótipo (só quando está vazio). */
-export async function semearCatalogo(rid: string, seed: SeedCategoria[]): Promise<number> {
+/** Semeia o catálogo de um EVENTO a partir do seed do protótipo (modelo Natal). */
+export async function semearCatalogo(rid: string, eventoId: string, seed: SeedCategoria[]): Promise<number> {
   let ordem = 0;
   const gravacoes: Promise<void>[] = [];
   for (const cat of seed) {
     for (const it of cat.itens) {
       const item: EncomendaCatalogoItem = {
-        id: uid(), restaurantId: rid,
+        id: uid(), restaurantId: rid, eventoId,
         nome: it.nome, categoria: cat.categoria, preco: it.preco, unidade: it.unidade,
         info: it.info, ativo: true, ordem: ordem++, destaque: !!cat.destaque,
       };

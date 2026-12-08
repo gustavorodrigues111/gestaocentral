@@ -14,7 +14,7 @@ export const FRETE_DEFAULT: Omit<EncomendaConfig, "restaurantId"> = {
   freteMargem: 0.15,
   freteMinimo: 20,
   freteMaxKm: 15,
-  origemEndereco: "Rua Medeiros de Albuquerque, 436, Vila Madalena, São Paulo/SP",
+  origemEndereco: "",   // cada restaurante informa o endereço da loja na aba Frete
 };
 
 export function configComDefaults(c: EncomendaConfig | null, rid: string): EncomendaConfig {

@@ -130,6 +130,7 @@ service cloud.firestore {
     // a UI gateia por permissão (encomendas.lancar / editar / gerenciar). O
     // contador é incrementado em transação pela própria app.
     match /encomendas/{id}          { allow read, write: if authed(); }
+    match /encomendasEventos/{id}   { allow read, write: if authed(); }
     match /encomendasCatalogo/{id}  { allow read, write: if authed(); }
     match /encomendasConfig/{id}    { allow read, write: if authed(); }
     match /encomendasContador/{id}  { allow read, write: if authed(); }

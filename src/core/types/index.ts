@@ -7950,10 +7950,24 @@ export type EncomendaHistorico = {
   em: string; porId: string; porNome?: string; acao: string;
 };
 
+// Evento de encomendas (ex.: "Natal 2026", "Páscoa 2027"). O catálogo e os
+// pedidos são amarrados a um evento; a numeração é sequencial por evento.
+export type EncomendaEventoStatus = "ativo" | "arquivado";
+export type EncomendaEvento = {
+  id: string;
+  restaurantId: string;
+  nome: string;
+  status: EncomendaEventoStatus;
+  dataPadrao?: string;       // yyyy-mm-dd sugerido pra retirada/entrega
+  criadoEm: string; criadoPor: string;
+};
+
 export type Encomenda = {
   id: string;
   restaurantId: string;
-  num: number;               // sequencial por empresa+ano
+  eventoId: string;          // evento ao qual o pedido pertence
+  eventoNome?: string;       // snapshot do nome do evento (pra listagem/export)
+  num: number;               // sequencial por evento
   ano: number;
   cliente: { nome: string; telefone: string; email?: string; obs?: string };
   itens: EncomendaItem[];
@@ -7973,10 +7987,11 @@ export type Encomenda = {
   historico?: EncomendaHistorico[];
 };
 
-// Catálogo de produtos da encomenda (por empresa). Carga inicial = seed do protótipo.
+// Catálogo de produtos da encomenda (por empresa E por evento).
 export type EncomendaCatalogoItem = {
   id: string;
   restaurantId: string;
+  eventoId: string;          // produto cadastrado dentro de um evento
   nome: string;
   categoria: string;
   preco: number | null;      // null = a definir
