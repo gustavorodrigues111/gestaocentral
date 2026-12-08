@@ -7988,6 +7988,26 @@ export type Encomenda = {
   historico?: EncomendaHistorico[];
 };
 
+// Rascunho de pedido — salvo automaticamente enquanto o atendente preenche o
+// wizard. NÃO consome número sequencial (só o pedido finalizado consome). Some
+// quando o pedido é finalizado (vira Encomenda) ou descartado.
+export type EncomendaRascunho = {
+  id: string;
+  restaurantId: string;
+  eventoId: string;
+  eventoNome?: string;
+  cliente: { nome?: string; telefone?: string; email?: string; obs?: string };
+  itens: EncomendaItem[];
+  modo?: EncomendaModo;
+  data?: string;
+  hora?: string;
+  endereco?: EncomendaEndereco | null;
+  frete?: { kmRota?: number | null; manual?: boolean; cobradoOverride?: number | null; motivoAjuste?: string };
+  passo?: number;
+  criadoEm: string; criadoPor: string; criadoPorNome?: string;
+  atualizadoEm: string;
+};
+
 // Opção de preço de um produto (ex.: "com panela" / "sem panela").
 export type EncomendaOpcaoPreco = { id: string; nome: string; preco: number | null };
 

@@ -134,6 +134,7 @@ service cloud.firestore {
     match /encomendasCatalogo/{id}  { allow read, write: if authed(); }
     match /encomendasConfig/{id}    { allow read, write: if authed(); }
     match /encomendasContador/{id}  { allow read, write: if authed(); }
+    match /encomendasRascunhos/{id} { allow read, write: if authed(); }
 
     // ── /pessoas ── identidades + permissões ─────────────────────────────
     match /pessoas/{id} {

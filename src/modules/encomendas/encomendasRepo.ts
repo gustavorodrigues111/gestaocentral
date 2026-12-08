@@ -16,7 +16,7 @@ import {
 import { db } from "../../core/firebase/config";
 import { sanitizeForFirestore } from "../../core/firebase/sanitize";
 import type {
-  Encomenda, EncomendaCatalogoItem, EncomendaConfig, EncomendaEvento, EncomendaHistorico, EncomendaStatus,
+  Encomenda, EncomendaCatalogoItem, EncomendaConfig, EncomendaEvento, EncomendaHistorico, EncomendaRascunho, EncomendaStatus,
 } from "../../core/types";
 import { inferirE164, phoneKey } from "../reservas/clienteLookup";
 
@@ -61,6 +61,7 @@ const COL_CAT = "encomendasCatalogo";
 const COL_CFG = "encomendasConfig";
 const COL_SEQ = "encomendasContador";
 const COL_EVT = "encomendasEventos";
+const COL_RASC = "encomendasRascunhos";
 
 // ── Eventos ────────────────────────────────────────────────────────────
 export function ouvirEventos(rid: string, cb: (l: EncomendaEvento[]) => void): Unsubscribe {
@@ -81,6 +82,24 @@ export async function salvarEvento(ev: EncomendaEvento): Promise<void> {
 
 export async function excluirEvento(id: string): Promise<void> {
   await deleteDoc(doc(db, COL_EVT, id));
+}
+
+// ── Rascunhos (pedidos abandonados no meio) ────────────────────────────────
+export function ouvirRascunhos(rid: string, cb: (l: EncomendaRascunho[]) => void): Unsubscribe {
+  const q = query(collection(db, COL_RASC), where("restaurantId", "==", rid));
+  return onSnapshot(q, (snap) => {
+    const l = snap.docs.map((d) => ({ id: d.id, ...d.data() }) as EncomendaRascunho);
+    l.sort((a, b) => String(b.atualizadoEm || "").localeCompare(String(a.atualizadoEm || "")));
+    cb(l);
+  }, (e) => console.error("[encomendas] rascunhos", e));
+}
+
+export async function salvarRascunho(r: EncomendaRascunho): Promise<void> {
+  await setDoc(doc(db, COL_RASC, r.id), sanitizeForFirestore(r), { merge: true });
+}
+
+export async function excluirRascunho(id: string): Promise<void> {
+  try { await deleteDoc(doc(db, COL_RASC, id)); } catch (e) { console.error("[encomendas] excluirRascunho", e); }
 }
 
 // ── Pedidos ────────────────────────────────────────────────────────────

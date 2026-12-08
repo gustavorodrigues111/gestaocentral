@@ -14,7 +14,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useParams } from "react-router-dom";
 import {
   Package, ClipboardList, ChefHat, BookOpen, Settings, Plus, Minus, Trash2,
-  Download, Search, Pencil, Ban, FileDown, Printer, Truck, Store, Check,
+  Download, Search, Pencil, Ban, FileDown, FileText, Printer, Truck, Store, Check,
   ChevronLeft, ChevronRight, Lock, CalendarDays,
 } from "lucide-react";
 import { useAuth } from "../../core/auth/AuthContext";
@@ -27,7 +27,7 @@ import { Modal } from "../../core/ui/Modal";
 import { authHeader } from "../../core/firebase/idToken";
 import { buscarCep, formatarCep } from "../sites/cepHelper";
 import type {
-  Encomenda, EncomendaCatalogoItem, EncomendaConfig, EncomendaEvento, EncomendaItem, EncomendaModo, EncomendaOpcaoPreco, EncomendaStatus,
+  Encomenda, EncomendaCatalogoItem, EncomendaConfig, EncomendaEvento, EncomendaItem, EncomendaModo, EncomendaOpcaoPreco, EncomendaRascunho, EncomendaStatus,
 } from "../../core/types";
 import { ENCOMENDA_STATUS, ENCOMENDA_STATUS_LABEL } from "../../core/types";
 import * as repo from "./encomendasRepo";
@@ -101,9 +101,14 @@ export function EncomendasPage() {
 
   const [eventos, setEventos] = useState<EncomendaEvento[]>([]);
   const [pedidos, setPedidos] = useState<Encomenda[]>([]);
+  const [rascunhos, setRascunhos] = useState<EncomendaRascunho[]>([]);
   const [catalogo, setCatalogo] = useState<EncomendaCatalogoItem[]>([]);
   const [cfgRaw, setCfgRaw] = useState<EncomendaConfig | null>(null);
   const [editando, setEditando] = useState<Encomenda | null>(null);
+  const [rascunhoEditando, setRascunhoEditando] = useState<EncomendaRascunho | null>(null);
+  const [wizardAberto, setWizardAberto] = useState(false);
+  const [eventoDoPedido, setEventoDoPedido] = useState<EncomendaEvento | null>(null);
+  const [escolhendoEvento, setEscolhendoEvento] = useState(false);
   const [eventoAtivoId, setEventoAtivoId] = useState<string>(() => { try { return localStorage.getItem(`encomendas:evt:${rid}`) || ""; } catch { return ""; } });
 
   useEffect(() => {
@@ -112,7 +117,8 @@ export function EncomendasPage() {
     const u1 = repo.ouvirEncomendas(rid, setPedidos);
     const u2 = repo.ouvirCatalogo(rid, setCatalogo);
     const u3 = repo.ouvirConfig(rid, setCfgRaw);
-    return () => { u0(); u1(); u2(); u3(); };
+    const u4 = repo.ouvirRascunhos(rid, setRascunhos);
+    return () => { u0(); u1(); u2(); u3(); u4(); };
   }, [rid]);
 
   // Garante um evento ativo selecionado (default: 1º evento ativo).
@@ -126,17 +132,17 @@ export function EncomendasPage() {
   useEffect(() => { try { if (eventoAtivoId) localStorage.setItem(`encomendas:evt:${rid}`, eventoAtivoId); } catch { /* noop */ } }, [eventoAtivoId, rid]);
 
   const cfg = useMemo(() => configComDefaults(cfgRaw, rid), [cfgRaw, rid]);
+  const eventosAtivos = useMemo(() => eventos.filter(e => e.status === "ativo"), [eventos]);
   const eventoAtivo = eventos.find(e => e.id === eventoAtivoId) || null;
-  const catalogoEvento = useMemo(() => catalogo.filter(c => c.eventoId === eventoAtivoId), [catalogo, eventoAtivoId]);
   const pedidosEvento = useMemo(() => pedidos.filter(p => p.eventoId === eventoAtivoId), [pedidos, eventoAtivoId]);
+  const rascunhosEvento = useMemo(() => rascunhos.filter(r => r.eventoId === eventoAtivoId), [rascunhos, eventoAtivoId]);
 
   const abas: Aba[] = [];
-  if (podeLancar) abas.push("novo");
   if (podeVer) abas.push("pedidos");
   if (podeVer) abas.push("producao");
   if (podeConfig) abas.push("config");
 
-  const [tab, setTab] = useTabPersistida<Aba>("encomendas", "novo", ["novo", "pedidos", "producao", "config"]);
+  const [tab, setTab] = useTabPersistida<Aba>("encomendas", "pedidos", ["pedidos", "producao", "config"]);
   const abaEfetiva = abas.includes(tab) ? tab : (abas[0] || "pedidos");
 
   if (permLoading) {
@@ -154,55 +160,63 @@ export function EncomendasPage() {
     );
   }
 
-  const abrirEdicao = (p: Encomenda) => { setEditando(p); setTab("novo"); };
   const pedCount = pedidosEvento.filter(p => p.status !== "cancelado").length;
+  const catForEvento = (evId: string) => catalogo.filter(c => c.eventoId === evId);
 
-  // Barra de evento (nas abas de operação). Catálogo tem a própria gestão.
-  const barraEvento = (abaEfetiva === "novo" || abaEfetiva === "pedidos" || abaEfetiva === "producao") && (
-    eventos.length === 0 ? (
-      <div className="text-sm bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-lg px-3 py-2 flex items-center justify-between gap-2">
-        <span className="text-amber-800 dark:text-amber-300">Nenhum evento ainda. Crie um evento (ex.: "Natal 2026") pra cadastrar os produtos e lançar.</span>
-        {podeConfig && <Button variant="secondary" onClick={() => setTab("config")}>Criar evento</Button>}
-      </div>
-    ) : (
-      <div className="flex items-center gap-2 flex-wrap">
-        <span className={`${LBL} inline-flex items-center gap-1.5`}><CalendarDays size={14} /> Evento</span>
-        <select className={`${INP} w-auto min-w-[200px]`} value={eventoAtivoId} onChange={e => setEventoAtivoId(e.target.value)}>
-          {eventos.map(ev => <option key={ev.id} value={ev.id}>{ev.nome}{ev.status === "arquivado" ? " (arquivado)" : ""}</option>)}
-        </select>
-      </div>
-    )
-  );
+  const fecharWizard = () => { setWizardAberto(false); setEditando(null); setRascunhoEditando(null); setEventoDoPedido(null); };
+  const abrirEdicao = (p: Encomenda) => {
+    const ev = eventos.find(e => e.id === p.eventoId) || eventoAtivo;
+    if (!ev) return;
+    setEditando(p); setRascunhoEditando(null); setEventoDoPedido(ev); setWizardAberto(true);
+  };
+  const abrirRascunho = (r: EncomendaRascunho) => {
+    const ev = eventos.find(e => e.id === r.eventoId);
+    if (!ev) return;
+    setEventoAtivoId(ev.id);
+    setRascunhoEditando(r); setEditando(null); setEventoDoPedido(ev); setWizardAberto(true);
+  };
+  const iniciarNovo = () => {
+    setEditando(null); setRascunhoEditando(null);
+    if (eventosAtivos.length > 1) { setEscolhendoEvento(true); return; }
+    const ev = eventosAtivos[0] || eventoAtivo;
+    if (!ev) return;
+    setEventoAtivoId(ev.id); setEventoDoPedido(ev); setWizardAberto(true);
+  };
+  const escolherEventoPedido = (ev: EncomendaEvento) => {
+    setEscolhendoEvento(false); setEventoAtivoId(ev.id); setEventoDoPedido(ev); setWizardAberto(true);
+  };
 
   return (
     <PageContainer className="space-y-4">
       <div className="flex items-center gap-1 border-b border-gray-200 dark:border-gray-800 overflow-x-auto overflow-y-hidden whitespace-nowrap">
-        {podeLancar && <TabBtn atual={abaEfetiva} k="novo" set={setTab} icon={<Package size={15} />} label={editando ? "Editar pedido" : "Novo pedido"} />}
         {podeVer && <TabBtn atual={abaEfetiva} k="pedidos" set={setTab} icon={<ClipboardList size={15} />} label={`Pedidos${pedCount ? ` (${pedCount})` : ""}`} />}
         {podeVer && <TabBtn atual={abaEfetiva} k="producao" set={setTab} icon={<ChefHat size={15} />} label="Produção" />}
         {podeConfig && <TabBtn atual={abaEfetiva} k="config" set={setTab} icon={<Settings size={15} />} label="Config" />}
       </div>
 
-      {barraEvento}
-
-      {abaEfetiva === "novo" && podeLancar && (
-        !eventoAtivo ? <SemEvento podeConfig={podeConfig} onIr={() => setTab("config")} /> :
-        <WizardNovo
-          key={editando?.id || `novo-${eventoAtivo.id}`}
-          rid={rid} me={me} restNome={restNome} catalogo={catalogoEvento} cfg={cfg} evento={eventoAtivo}
-          edit={editando}
-          onCancelEdit={() => { setEditando(null); }}
-          onSalvo={() => { setEditando(null); setTab("pedidos"); }}
-        />
-      )}
-
       {abaEfetiva === "pedidos" && podeVer && (
-        !eventoAtivo ? <SemEvento podeConfig={podeConfig} onIr={() => setTab("config")} /> :
-        <PedidosTab
-          pedidos={pedidosEvento} me={me} restNome={restNome} dataPadrao={eventoAtivo.dataPadrao || todayIso()}
-          podeEditar={podeEditar} podeCancelar={podeCancelar} podeExcluir={podeExcluir} podeRelatorios={podeRelatorios}
-          onEditar={abrirEdicao}
-        />
+        wizardAberto && eventoDoPedido ? (
+          <div className="space-y-3">
+            <button type="button" className="text-sm text-gray-500 hover:text-indigo-600 inline-flex items-center gap-1" onClick={fecharWizard}>
+              <ChevronLeft size={16} /> Voltar pros pedidos
+            </button>
+            <WizardNovo
+              key={editando?.id || rascunhoEditando?.id || `novo-${eventoDoPedido.id}`}
+              rid={rid} me={me} restNome={restNome} catalogo={catForEvento(eventoDoPedido.id)} cfg={cfg} evento={eventoDoPedido}
+              edit={editando} draft={rascunhoEditando}
+              onCancelEdit={fecharWizard}
+              onSalvo={fecharWizard}
+            />
+          </div>
+        ) : (
+          <HomePedidos
+            rid={rid} me={me} restNome={restNome}
+            eventos={eventos} eventosAtivos={eventosAtivos} eventoAtivo={eventoAtivo} eventoAtivoId={eventoAtivoId} onSelEvento={setEventoAtivoId}
+            pedidos={pedidosEvento} rascunhos={rascunhosEvento}
+            podeLancar={podeLancar} podeEditar={podeEditar} podeCancelar={podeCancelar} podeExcluir={podeExcluir} podeRelatorios={podeRelatorios} podeProdutos={podeProdutos} podeConfig={podeConfig}
+            onNovo={iniciarNovo} onEditar={abrirEdicao} onAbrirRascunho={abrirRascunho} onIrConfig={() => setTab("config")}
+          />
+        )
       )}
 
       {abaEfetiva === "producao" && podeVer && (
@@ -217,11 +231,25 @@ export function EncomendasPage() {
           podeProdutos={podeProdutos} podeFrete={podeFrete}
         />
       )}
+
+      {escolhendoEvento && (
+        <Modal title="Para qual evento?" onClose={() => setEscolhendoEvento(false)} maxWidth="max-w-sm">
+          <p className="text-sm text-gray-500 mb-3">Há mais de um evento em andamento. Escolha onde lançar este pedido:</p>
+          <div className="space-y-2">
+            {eventosAtivos.map(ev => (
+              <button key={ev.id} type="button" onClick={() => escolherEventoPedido(ev)}
+                className="w-full flex items-center gap-2 rounded-lg border border-gray-200 dark:border-gray-800 px-3 py-2.5 text-left hover:border-indigo-400">
+                <CalendarDays size={16} className="text-indigo-500" /> <span className="font-medium text-sm">{ev.nome}</span>
+              </button>
+            ))}
+          </div>
+        </Modal>
+      )}
     </PageContainer>
   );
 }
 
-type Aba = "novo" | "pedidos" | "producao" | "config";
+type Aba = "pedidos" | "producao" | "config";
 
 function TabBtn({ atual, k, set, icon, label }: { atual: Aba; k: Aba; set: (a: Aba) => void; icon: ReactNode; label: string }) {
   return (
@@ -248,52 +276,79 @@ function SemEvento({ podeConfig, onIr }: { podeConfig: boolean; onIr: () => void
 // ════════════════════════════════════════════════════════════════════════════
 function WizardNovo(props: {
   rid: string; me: Me; restNome: string; catalogo: EncomendaCatalogoItem[]; cfg: EncomendaConfig; evento: EncomendaEvento;
-  edit: Encomenda | null; onCancelEdit: () => void; onSalvo: (p: Encomenda) => void;
+  edit: Encomenda | null; draft?: EncomendaRascunho | null; onCancelEdit: () => void; onSalvo: (p: Encomenda) => void;
 }) {
   const { rid, me, restNome, catalogo, cfg, evento, edit } = props;
-  const dataInicial = edit?.data || evento.dataPadrao || todayIso();
+  const draft = edit ? null : (props.draft || null);
+  const dataInicial = edit?.data || draft?.data || evento.dataPadrao || todayIso();
+  // id do rascunho desta sessão de wizard (não usado quando editando pedido real)
+  const [draftId] = useState<string>(() => edit ? "" : (draft?.id || repo.uid()));
 
-  const [passo, setPasso] = useState(1);
+  const [passo, setPasso] = useState(draft?.passo || 1);
   const [finalizado, setFinalizado] = useState<Encomenda | null>(null);
-  const [iniciado, setIniciado] = useState(!!edit);
+  const [iniciado, setIniciado] = useState(!!edit || !!draft);
   const [telInicial, setTelInicial] = useState("");
   const [buscandoCliente, setBuscandoCliente] = useState(false);
   const [clienteOrigem, setClienteOrigem] = useState<"reservas" | "eventos" | null>(null);
 
   // Cliente
-  const [nome, setNome] = useState(edit?.cliente.nome || "");
-  const [tel, setTel] = useState(edit?.cliente.telefone || "");
-  const [email, setEmail] = useState(edit?.cliente.email || "");
-  const [obs, setObs] = useState(edit?.cliente.obs || "");
+  const [nome, setNome] = useState(edit?.cliente.nome || draft?.cliente?.nome || "");
+  const [tel, setTel] = useState(edit?.cliente.telefone || draft?.cliente?.telefone || "");
+  const [email, setEmail] = useState(edit?.cliente.email || draft?.cliente?.email || "");
+  const [obs, setObs] = useState(edit?.cliente.obs || draft?.cliente?.obs || "");
 
   // Carrinho
-  const [cart, setCart] = useState<EncomendaItem[]>(edit?.itens.map(i => ({ ...i })) || []);
+  const [cart, setCart] = useState<EncomendaItem[]>((edit?.itens || draft?.itens || []).map(i => ({ ...i })));
 
   // Entrega
-  const [modo, setModo] = useState<EncomendaModo>(edit?.modo || "retirada");
+  const [modo, setModo] = useState<EncomendaModo>(edit?.modo || draft?.modo || "retirada");
   const [data, setData] = useState(dataInicial);
-  const [hora, setHora] = useState(edit?.hora || "");
-  const [cep, setCep] = useState(edit?.endereco?.cep || "");
-  const [rua, setRua] = useState(edit?.endereco?.rua || "");
-  const [numero, setNumero] = useState(edit?.endereco?.numero || "");
-  const [comp, setComp] = useState(edit?.endereco?.complemento || "");
-  const [bairro, setBairro] = useState(edit?.endereco?.bairro || "");
-  const [cidade, setCidade] = useState(edit?.endereco?.cidade || "");
-  const [uf, setUf] = useState(edit?.endereco?.uf || "");
+  const [hora, setHora] = useState(edit?.hora || draft?.hora || "");
+  const [cep, setCep] = useState(edit?.endereco?.cep || draft?.endereco?.cep || "");
+  const [rua, setRua] = useState(edit?.endereco?.rua || draft?.endereco?.rua || "");
+  const [numero, setNumero] = useState(edit?.endereco?.numero || draft?.endereco?.numero || "");
+  const [comp, setComp] = useState(edit?.endereco?.complemento || draft?.endereco?.complemento || "");
+  const [bairro, setBairro] = useState(edit?.endereco?.bairro || draft?.endereco?.bairro || "");
+  const [cidade, setCidade] = useState(edit?.endereco?.cidade || draft?.endereco?.cidade || "");
+  const [uf, setUf] = useState(edit?.endereco?.uf || draft?.endereco?.uf || "");
 
   // Frete
-  const [kmRota, setKmRota] = useState<number | null>(edit?.frete?.kmRota ?? null);
-  const [freteManual, setFreteManual] = useState<boolean>(edit?.frete?.manual ?? false);
+  const [kmRota, setKmRota] = useState<number | null>(edit?.frete?.kmRota ?? draft?.frete?.kmRota ?? null);
+  const [freteManual, setFreteManual] = useState<boolean>(edit?.frete?.manual ?? draft?.frete?.manual ?? false);
   const [freteMsg, setFreteMsg] = useState("");
   const [calculandoFrete, setCalculandoFrete] = useState(false);
-  const [cobradoOverride, setCobradoOverride] = useState<number | null>(edit?.frete?.motivoAjuste ? (edit?.frete?.cobrado ?? null) : null);
-  const [motivoAjuste, setMotivoAjuste] = useState(edit?.frete?.motivoAjuste || "");
+  const [cobradoOverride, setCobradoOverride] = useState<number | null>(
+    edit?.frete?.motivoAjuste ? (edit?.frete?.cobrado ?? null) : (draft?.frete?.cobradoOverride ?? null));
+  const [motivoAjuste, setMotivoAjuste] = useState(edit?.frete?.motivoAjuste || draft?.frete?.motivoAjuste || "");
 
   const [busca, setBusca] = useState("");
   const [catSel, setCatSel] = useState("");
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState("");
   const [addDe, setAddDe] = useState<EncomendaCatalogoItem | null>(null);
+
+  // Auto-salva o rascunho (debounce) enquanto houver algo digitado e o pedido
+  // não tiver sido finalizado — assim nada se perde se o atendente sair no meio.
+  useEffect(() => {
+    if (!draftId || finalizado || !iniciado) return;
+    if (!(nome.trim() || tel.trim() || cart.length > 0)) return;
+    const t = setTimeout(() => {
+      void repo.salvarRascunho({
+        id: draftId, restaurantId: rid, eventoId: evento.id, eventoNome: evento.nome,
+        cliente: { nome: nome.trim() || undefined, telefone: tel.trim() || undefined, email: email.trim() || undefined, obs: obs.trim() || undefined },
+        itens: cart,
+        modo, data, hora: hora || undefined,
+        endereco: modo === "entrega" ? { cep, rua, numero, complemento: comp, bairro, cidade, uf } : null,
+        frete: { kmRota, manual: freteManual, cobradoOverride, motivoAjuste: motivoAjuste || undefined },
+        passo,
+        criadoEm: draft?.criadoEm || new Date().toISOString(),
+        criadoPor: draft?.criadoPor || me.id, criadoPorNome: draft?.criadoPorNome || me.nome,
+        atualizadoEm: new Date().toISOString(),
+      });
+    }, 1200);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nome, tel, email, obs, cart, modo, data, hora, cep, rua, numero, comp, bairro, cidade, uf, kmRota, freteManual, cobradoOverride, motivoAjuste, passo, iniciado, finalizado]);
 
   const fcalc = useMemo(() => calcularFrete(kmRota, cfg), [kmRota, cfg]);
   const freteCobrado = modo === "entrega" ? (cobradoOverride != null ? cobradoOverride : fcalc.valor) : 0;
@@ -412,6 +467,7 @@ function WizardNovo(props: {
         props.onSalvo({ ...edit, ...dados } as Encomenda);
       } else {
         const ped = await repo.criarEncomenda(rid, { id: evento.id, nome: evento.nome }, dados, me);
+        if (draftId) void repo.excluirRascunho(draftId);
         setFinalizado(ped);
       }
     } catch (err) {
@@ -806,6 +862,126 @@ function ItemAvulso({ onAdd }: { onAdd: (nome: string, preco: number | null) => 
 // ════════════════════════════════════════════════════════════════════════════
 //  Aba Pedidos
 // ════════════════════════════════════════════════════════════════════════════
+// ════════════════════════════════════════════════════════════════════════════
+//  Home (botão Novo pedido + rascunhos + lista de pedidos do evento)
+// ════════════════════════════════════════════════════════════════════════════
+function HomePedidos(props: {
+  rid: string; me: Me; restNome: string;
+  eventos: EncomendaEvento[]; eventosAtivos: EncomendaEvento[]; eventoAtivo: EncomendaEvento | null; eventoAtivoId: string; onSelEvento: (id: string) => void;
+  pedidos: Encomenda[]; rascunhos: EncomendaRascunho[];
+  podeLancar: boolean; podeEditar: boolean; podeCancelar: boolean; podeExcluir: boolean; podeRelatorios: boolean; podeProdutos: boolean; podeConfig: boolean;
+  onNovo: () => void; onEditar: (p: Encomenda) => void; onAbrirRascunho: (r: EncomendaRascunho) => void; onIrConfig: () => void;
+}) {
+  const {
+    me, restNome, eventos, eventosAtivos, eventoAtivo, eventoAtivoId, onSelEvento, pedidos, rascunhos,
+    podeLancar, podeEditar, podeCancelar, podeExcluir, podeRelatorios, podeProdutos, podeConfig,
+    onNovo, onEditar, onAbrirRascunho, onIrConfig,
+  } = props;
+  const [encerrar, setEncerrar] = useState(false);
+
+  if (eventos.length === 0) {
+    return (
+      <div className="max-w-md mx-auto py-14 text-center space-y-3">
+        <div className="flex justify-center text-gray-400"><CalendarDays size={34} /></div>
+        <p className="font-medium text-gray-700 dark:text-gray-300">Nenhum evento ainda</p>
+        <p className="text-sm text-gray-500">Crie um evento (ex.: "Natal 2026") e cadastre os produtos com preço pra começar a lançar pedidos.</p>
+        {podeConfig && <Button onClick={onIrConfig}>Criar evento</Button>}
+      </div>
+    );
+  }
+
+  // Seletor de evento só aparece quando faz sentido escolher (2+ em andamento,
+  // ou o selecionado está arquivado e há outros). Caso comum (1 evento) é limpo.
+  const mostraSeletor = eventosAtivos.length > 1 || (eventoAtivo?.status === "arquivado" && eventos.length > 1);
+
+  return (
+    <div className="space-y-4">
+      {/* Cabeçalho do evento */}
+      <div className="flex flex-wrap items-center gap-2">
+        {mostraSeletor ? (
+          <>
+            <span className={`${LBL} inline-flex items-center gap-1.5`}><CalendarDays size={14} /> Evento</span>
+            <select className={`${INP} w-auto min-w-[200px]`} value={eventoAtivoId} onChange={e => onSelEvento(e.target.value)}>
+              {eventos.map(ev => <option key={ev.id} value={ev.id}>{ev.nome}{ev.status === "arquivado" ? " (encerrado)" : ""}</option>)}
+            </select>
+          </>
+        ) : (
+          <div className="inline-flex items-center gap-1.5 font-semibold text-gray-900 dark:text-gray-100">
+            <CalendarDays size={16} className="text-indigo-500" /> {eventoAtivo?.nome}
+            {eventoAtivo?.status === "arquivado" && <span className="text-xs font-medium text-gray-500 bg-gray-100 dark:bg-gray-800 rounded-full px-2 py-0.5">encerrado</span>}
+          </div>
+        )}
+        {podeProdutos && eventoAtivo?.status === "ativo" && (
+          <Button variant="secondary" className="ml-auto" onClick={() => setEncerrar(true)}><Check size={15} /> Encerrar evento</Button>
+        )}
+      </div>
+
+      {/* Botão grande de Novo pedido */}
+      {podeLancar && eventoAtivo && (
+        <button type="button" onClick={onNovo}
+          className="w-full flex items-center justify-center gap-2 h-14 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-base shadow-sm active:scale-[0.99] transition">
+          <Plus size={22} /> Novo pedido
+        </button>
+      )}
+
+      {/* Rascunhos (pedidos abandonados no meio) */}
+      {rascunhos.length > 0 && (
+        <div className="space-y-2">
+          <div className="flex items-center gap-2 text-sm font-semibold text-gray-700 dark:text-gray-300">
+            <FileText size={15} className="text-amber-500" /> Rascunhos ({rascunhos.length})
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2">
+            {rascunhos.map(r => <RascunhoCard key={r.id} r={r} podeLancar={podeLancar} onAbrir={() => onAbrirRascunho(r)} />)}
+          </div>
+        </div>
+      )}
+
+      {/* Lista de pedidos do evento */}
+      <PedidosTab
+        pedidos={pedidos} me={me} restNome={restNome} dataPadrao={eventoAtivo?.dataPadrao || todayIso()}
+        podeEditar={podeEditar} podeCancelar={podeCancelar} podeExcluir={podeExcluir} podeRelatorios={podeRelatorios}
+        onEditar={onEditar}
+      />
+
+      {encerrar && eventoAtivo && (
+        <Modal title="Encerrar evento" onClose={() => setEncerrar(false)} maxWidth="max-w-sm">
+          <p className="text-sm text-gray-600 dark:text-gray-300">Encerrar o evento "{eventoAtivo.nome}"? Os pedidos ficam guardados e o evento sai da frente (pode ser reaberto na aba Config). Novos pedidos deixam de ser lançados nele.</p>
+          <div className="flex justify-end gap-2 mt-4">
+            <Button variant="secondary" onClick={() => setEncerrar(false)}>Voltar</Button>
+            <Button onClick={() => { void repo.salvarEvento({ ...eventoAtivo, status: "arquivado" }); setEncerrar(false); }}>Encerrar</Button>
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+function RascunhoCard({ r, podeLancar, onAbrir }: { r: EncomendaRascunho; podeLancar: boolean; onAbrir: () => void }) {
+  const [confirmarExcluir, setConfirmarExcluir] = useState(false);
+  const nItens = r.itens?.length || 0;
+  const subtotal = (r.itens || []).reduce((s, l) => s + (l.preco || 0) * l.qtd, 0);
+  const quando = r.atualizadoEm ? new Date(r.atualizadoEm).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
+  return (
+    <div className="bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900 rounded-xl p-3 flex flex-col gap-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <span className="font-medium text-sm truncate">{r.cliente?.nome?.trim() || r.cliente?.telefone?.trim() || "Sem nome ainda"}</span>
+        <span className="shrink-0 text-[11px] font-semibold text-amber-700 dark:text-amber-300 bg-amber-100 dark:bg-amber-900/50 rounded-full px-2 py-0.5">Rascunho</span>
+      </div>
+      <div className="text-xs text-gray-500">{nItens ? `${nItens} ${nItens === 1 ? "item" : "itens"} · ${brl(subtotal)}` : "Sem itens ainda"}{quando ? ` · ${quando}` : ""}</div>
+      <div className="flex items-center gap-1.5 pt-1">
+        {podeLancar && <Button variant="secondary" className="h-8 text-xs" onClick={onAbrir}>Retomar</Button>}
+        <button type="button" className="ml-auto h-8 w-8 grid place-items-center rounded border border-amber-200 dark:border-amber-900 text-red-600" title="Descartar rascunho" onClick={() => setConfirmarExcluir(true)}><Trash2 size={14} /></button>
+      </div>
+      {confirmarExcluir && (
+        <Modal title="Descartar rascunho" onClose={() => setConfirmarExcluir(false)} maxWidth="max-w-sm">
+          <p className="text-sm text-gray-600 dark:text-gray-300">Descartar este rascunho? O que foi digitado será perdido.</p>
+          <div className="flex justify-end gap-2 mt-4"><Button variant="secondary" onClick={() => setConfirmarExcluir(false)}>Voltar</Button><Button variant="danger" onClick={() => { void repo.excluirRascunho(r.id); setConfirmarExcluir(false); }}>Descartar</Button></div>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
 function PedidosTab(props: {
   pedidos: Encomenda[]; me: Me; restNome: string; dataPadrao: string;
   podeEditar: boolean; podeCancelar: boolean; podeExcluir: boolean; podeRelatorios: boolean;
