@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Building2, CalendarDays, Package, Banknote, Send, TriangleAlert, FolderOpen, FileText, Check, CheckCheck, X, Copy, Plus, Pencil, Trash2, Sparkles, Minus, Clock, Store, ChevronDown, ChevronRight, MoreHorizontal, Mail, Phone, ExternalLink, Users, MessageSquare, RefreshCw, Loader2, Radio, LayoutGrid, List, Hand, type LucideIcon } from "lucide-react";
-import { collection, deleteDoc, doc, onSnapshot, query, updateDoc, where } from "firebase/firestore";
+import { collection, doc, onSnapshot, query, updateDoc, where } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
 import { useAuth } from "../../core/auth/AuthContext";
 import { authHeader } from "../../core/firebase/idToken";
@@ -897,9 +897,9 @@ function PedidoKanbanCard({ pedido, fornecedor, monitoravel, podeConfig, insumos
       await updateDoc(doc(db, "pedidos", pedido.id), sanitizeForFirestore(patch));
     } catch (e) { alert(e instanceof Error ? e.message : "Erro"); } finally { setBusy(false); }
   }
-  async function excluir() {
-    if (!confirm(`Excluir o pedido pra "${pedido.fornecedorNomeSnapshot}"? Não dá pra desfazer.`)) return;
-    setBusy(true); try { await deleteDoc(doc(db, "pedidos", pedido.id)); } finally { setBusy(false); }
+  async function cancelar(msg = `Cancelar o pedido pra "${pedido.fornecedorNomeSnapshot}"? Ele sai da board e fica guardado no filtro "Cancelado".`) {
+    if (!me || !confirm(msg)) return;
+    await setStatus("cancelado", { canceladoEm: new Date().toISOString(), canceladoPor: me.id });
   }
   async function verificarConf() {
     setConfBusy(true);
@@ -923,21 +923,21 @@ function PedidoKanbanCard({ pedido, fornecedor, monitoravel, podeConfig, insumos
       acoes.push({ label: "Editar", icon: Pencil, onClick: () => setEditarOpen(true) });
       acoes.push({ label: "Receber (conferir)", icon: Package, onClick: onReceber });
       acoes.push({ label: "Já foi recebido", icon: CheckCheck, onClick: () => void jaFoiRecebido() });
-      acoes.push({ label: "Excluir", icon: Trash2, onClick: () => void excluir(), danger: true });
+      acoes.push({ label: "Cancelar", icon: X, onClick: () => void cancelar(), danger: true });
     } else if (pedido.status === "enviado") {
       acoes.push({ label: "Reenviar", icon: Send, onClick: () => setEnviarOpen(true) });
       acoes.push({ label: "Receber (conferir)", icon: Package, onClick: onReceber });
       acoes.push({ label: "Já foi recebido", icon: CheckCheck, onClick: () => void jaFoiRecebido() });
       if (comRessalva) acoes.push({ label: "Remarcar entrega", icon: CalendarDays, onClick: () => setRemarcarOpen(true) });
-      acoes.push({ label: comRessalva ? "Cancelar (sem estoque)" : "Cancelar", icon: X, onClick: () => { if (confirm(comRessalva ? "Cancelar este pedido? Use quando o fornecedor não tem o produto." : "Cancelar este pedido?")) void setStatus("cancelado"); }, danger: true });
+      acoes.push({ label: comRessalva ? "Cancelar (sem estoque)" : "Cancelar", icon: X, onClick: () => void cancelar(comRessalva ? "Cancelar este pedido? Use quando o fornecedor não tem o produto." : "Cancelar este pedido?"), danger: true });
     } else if (pendenteVinculo) {
       acoes.push({ label: "Vincular recebimento", icon: Package, onClick: onReceber });
       acoes.push({ label: "Desfazer recebido", icon: Send, onClick: () => void desfazerRecebido() });
-      acoes.push({ label: "Excluir", icon: Trash2, onClick: () => void excluir(), danger: true });
+      acoes.push({ label: "Cancelar", icon: X, onClick: () => void cancelar(), danger: true });
     } else {
       // recebido-completo (seção abaixo do board)
       if (recebido && !pedido.recebimentoNotaId) acoes.push({ label: "Vincular nota (NF)", icon: Package, onClick: onReceber });
-      acoes.push({ label: "Excluir", icon: Trash2, onClick: () => void excluir(), danger: true });
+      acoes.push({ label: "Cancelar", icon: X, onClick: () => void cancelar(), danger: true });
     }
   }
 
@@ -1237,10 +1237,9 @@ function PedidoCard({ pedido, podeConfig, insumos, fornecedor, monitoravel, linh
     } finally { setBusy(false); }
   }
 
-  async function excluir() {
-    if (!confirm(`Excluir o pedido pra "${pedido.fornecedorNomeSnapshot}"? Não dá pra desfazer.`)) return;
-    setBusy(true);
-    try { await deleteDoc(doc(db, "pedidos", pedido.id)); } finally { setBusy(false); }
+  async function cancelar(msg = `Cancelar o pedido pra "${pedido.fornecedorNomeSnapshot}"? Ele sai da board e fica guardado no filtro "Cancelado".`) {
+    if (!me || !confirm(msg)) return;
+    await setStatus("cancelado", { canceladoEm: new Date().toISOString(), canceladoPor: me.id });
   }
 
   const naoEnviado = pedido.status === "rascunho" || pedido.status === "aprovado";
@@ -1279,12 +1278,12 @@ function PedidoCard({ pedido, podeConfig, insumos, fornecedor, monitoravel, linh
     if (naoEnviado) {
       acoes.push({ label: "Editar", icon: Pencil, onClick: () => setEditarOpen(true) });
       acoes.push({ label: "Vincular recebimento", icon: Package, onClick: onVincularReceb });
-      acoes.push({ label: "Excluir", icon: Trash2, onClick: () => void excluir(), danger: true });
+      acoes.push({ label: "Cancelar", icon: X, onClick: () => void cancelar(), danger: true });
     } else if (pedido.status === "enviado") {
       acoes.push({ label: "Vincular recebimento", icon: Package, onClick: onVincularReceb });
-      acoes.push({ label: "Cancelar pedido", icon: X, onClick: () => { if (confirm("Cancelar este pedido?")) void setStatus("cancelado"); }, danger: true });
+      acoes.push({ label: "Cancelar pedido", icon: X, onClick: () => void cancelar("Cancelar este pedido?"), danger: true });
     } else {
-      acoes.push({ label: "Excluir", icon: Trash2, onClick: () => void excluir(), danger: true });
+      acoes.push({ label: "Cancelar", icon: X, onClick: () => void cancelar(), danger: true });
     }
   }
 

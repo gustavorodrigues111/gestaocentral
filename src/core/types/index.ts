@@ -3186,6 +3186,9 @@ export type Pedido = {
   enviadoPor?: string | null;
   recebidoEm?: string | null;
   recebidoPor?: string | null;
+  // ─ Cancelamento (soft; nunca apagamos o pedido — ele some da board e fica no filtro "Cancelado") ─
+  canceladoEm?: string | null;
+  canceladoPor?: string | null;
   observacaoGeral?: string;
   observacaoRecebimento?: string;
   atualizadoEm: string;
