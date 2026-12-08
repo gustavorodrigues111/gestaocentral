@@ -2652,14 +2652,14 @@ function NumeroConfigCard({ numero, estado, pessoas, restaurants, onQr, onLogout
     } catch (e) { alert("Falha ao reparar: " + (e instanceof Error ? e.message : "?")); }
     finally { setReparando(false); }
   }
-  const [draft, setDraft] = useState(() => ({ nome: numero.nome, descricao: numero.descricao || "", restaurantIds: numero.restaurantIds || [], usuariosIds: numero.usuariosIds || [], apelidos: numero.apelidos || {}, regras: numero.regras || "", modo: numero.modo || "atribuicao", ativo: numero.ativo !== false, linhaFornecedores: !!numero.linhaFornecedores }));
+  const [draft, setDraft] = useState(() => ({ nome: numero.nome, descricao: numero.descricao || "", restaurantIds: numero.restaurantIds || [], usuariosIds: numero.usuariosIds || [], apelidos: numero.apelidos || {}, regras: numero.regras || "", modo: numero.modo || "atribuicao", ativo: numero.ativo !== false }));
   // Ressincroniza o rascunho quando o doc muda (ex.: depois de salvar).
-  useEffect(() => { setDraft({ nome: numero.nome, descricao: numero.descricao || "", restaurantIds: numero.restaurantIds || [], usuariosIds: numero.usuariosIds || [], apelidos: numero.apelidos || {}, regras: numero.regras || "", modo: numero.modo || "atribuicao", ativo: numero.ativo !== false, linhaFornecedores: !!numero.linhaFornecedores });
+  useEffect(() => { setDraft({ nome: numero.nome, descricao: numero.descricao || "", restaurantIds: numero.restaurantIds || [], usuariosIds: numero.usuariosIds || [], apelidos: numero.apelidos || {}, regras: numero.regras || "", modo: numero.modo || "atribuicao", ativo: numero.ativo !== false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [numero.id, numero.nome, numero.descricao, (numero.restaurantIds || []).join(","), (numero.usuariosIds || []).join(","), JSON.stringify(numero.apelidos || {}), numero.regras, numero.modo, numero.ativo]);
 
   const eqArr = (a: string[], b: string[]) => a.length === b.length && [...a].sort().join(",") === [...b].sort().join(",");
-  const dirty = draft.nome !== numero.nome || draft.descricao !== (numero.descricao || "") || !eqArr(draft.restaurantIds, numero.restaurantIds || []) || !eqArr(draft.usuariosIds, numero.usuariosIds || []) || JSON.stringify(draft.apelidos) !== JSON.stringify(numero.apelidos || {}) || draft.regras !== (numero.regras || "") || draft.modo !== (numero.modo || "atribuicao") || draft.ativo !== (numero.ativo !== false) || draft.linhaFornecedores !== !!numero.linhaFornecedores;
+  const dirty = draft.nome !== numero.nome || draft.descricao !== (numero.descricao || "") || !eqArr(draft.restaurantIds, numero.restaurantIds || []) || !eqArr(draft.usuariosIds, numero.usuariosIds || []) || JSON.stringify(draft.apelidos) !== JSON.stringify(numero.apelidos || {}) || draft.regras !== (numero.regras || "") || draft.modo !== (numero.modo || "atribuicao") || draft.ativo !== (numero.ativo !== false);
 
   const em = ESTADO_META[estado] || { label: "…", cls: "bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400" };
   const cor = estado === "open" ? "border-emerald-300 dark:border-emerald-800 bg-emerald-50/40 dark:bg-emerald-900/10"
@@ -2682,8 +2682,8 @@ function NumeroConfigCard({ numero, estado, pessoas, restaurants, onQr, onLogout
     // Só guarda apelidos de quem tem acesso e com valor preenchido.
     const apelidosLimpo: { [id: string]: string } = {};
     for (const uid of draft.usuariosIds) { const a = (draft.apelidos[uid] || "").trim(); if (a) apelidosLimpo[uid] = a; }
-    await setDoc(doc(db, "whatsappNumeros", numero.id), sanitizeForFirestore({ nome: draft.nome.trim() || numero.nome, descricao: draft.descricao.trim() || null, restaurantIds: draft.restaurantIds, usuariosIds: draft.usuariosIds, apelidos: apelidosLimpo, regras: draft.regras.trim() || null, modo: draft.modo, ativo: draft.ativo, linhaFornecedores: draft.linhaFornecedores, atualizadoEm: new Date().toISOString() }), { merge: true }); } catch (e) { alert("Erro ao salvar: " + (e instanceof Error ? e.message : "?")); } finally { setSalvando(false); } }
-  const cancelar = () => setDraft({ nome: numero.nome, descricao: numero.descricao || "", restaurantIds: numero.restaurantIds || [], usuariosIds: numero.usuariosIds || [], apelidos: numero.apelidos || {}, regras: numero.regras || "", modo: numero.modo || "atribuicao", ativo: numero.ativo !== false, linhaFornecedores: !!numero.linhaFornecedores });
+    await setDoc(doc(db, "whatsappNumeros", numero.id), sanitizeForFirestore({ nome: draft.nome.trim() || numero.nome, descricao: draft.descricao.trim() || null, restaurantIds: draft.restaurantIds, usuariosIds: draft.usuariosIds, apelidos: apelidosLimpo, regras: draft.regras.trim() || null, modo: draft.modo, ativo: draft.ativo, atualizadoEm: new Date().toISOString() }), { merge: true }); } catch (e) { alert("Erro ao salvar: " + (e instanceof Error ? e.message : "?")); } finally { setSalvando(false); } }
+  const cancelar = () => setDraft({ nome: numero.nome, descricao: numero.descricao || "", restaurantIds: numero.restaurantIds || [], usuariosIds: numero.usuariosIds || [], apelidos: numero.apelidos || {}, regras: numero.regras || "", modo: numero.modo || "atribuicao", ativo: numero.ativo !== false });
 
   return (
     <div className={`rounded-xl border ${cor}`}>
@@ -2744,10 +2744,6 @@ function NumeroConfigCard({ numero, estado, pessoas, restaurants, onQr, onLogout
               <input value={draft.descricao} onChange={e => setDraft(d => ({ ...d, descricao: e.target.value }))} className={inp} placeholder="Ex.: atendimento a clientes" /></div>
             <label className="flex items-center gap-2 text-xs text-gray-600 dark:text-gray-300 pt-0.5">
               <input type="checkbox" checked={draft.ativo} onChange={e => setDraft(d => ({ ...d, ativo: e.target.checked }))} /> Ativo (aparece no inbox)
-            </label>
-            <label className="flex items-start gap-2 text-xs text-gray-600 dark:text-gray-300 pt-0.5">
-              <input type="checkbox" className="mt-0.5" checked={draft.linhaFornecedores} onChange={e => setDraft(d => ({ ...d, linhaFornecedores: e.target.checked }))} />
-              <span>Linha de <b>pedidos a fornecedores</b> — é por esta linha que o módulo Abastecimento envia pedidos no WhatsApp individual do fornecedor e a IA acompanha a resposta. (Use 1 por empresa.)</span>
             </label>
           </SecaoCfg>
 

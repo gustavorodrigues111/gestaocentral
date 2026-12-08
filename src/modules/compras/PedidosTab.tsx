@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Building2, CalendarDays, Package, Banknote, Send, TriangleAlert, FolderOpen, FileText, Check, CheckCheck, X, Copy, Plus, Pencil, Trash2, Sparkles, Minus, Clock, Store, ChevronDown, ChevronRight, MoreHorizontal, Mail, Phone, ExternalLink, Users, MessageSquare, RefreshCw, Loader2, Radio, LayoutGrid, List, Hand, type LucideIcon } from "lucide-react";
-import { collection, deleteDoc, doc, onSnapshot, query, updateDoc, where } from "firebase/firestore";
+import { deleteDoc, doc, onSnapshot, updateDoc } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
 import { useAuth } from "../../core/auth/AuthContext";
 import { authHeader } from "../../core/firebase/idToken";
@@ -166,15 +166,14 @@ export function PedidosTab({ pedidos, podeConfig, insumos = [], recebimentos = [
 
   // rid do restaurante (derivado dos dados — PedidosTab não recebe rid direto).
   const rid = fornecedores[0]?.restaurantId || pedidos[0]?.restaurantId || "";
-  // Linha de WhatsApp marcada como "linha de fornecedores" (config do módulo
-  // WhatsApp): é por ela que os pedidos INDIVIDUAIS são enviados e monitorados.
+  // Linha do papel "Fornecedores" (WhatsApp › Configuração › Números por papel,
+  // doc whatsappRoteios/{rid}.fornecedores): é por ela que os pedidos INDIVIDUAIS
+  // são enviados e monitorados.
   const [linhaFornId, setLinhaFornId] = useState("");
   useEffect(() => {
     if (!rid) { setLinhaFornId(""); return; }
-    return onSnapshot(query(collection(db, "whatsappNumeros"), where("linhaFornecedores", "==", true)), (s) => {
-      const docs = s.docs.map(d => ({ id: d.id, ...(d.data() as { restaurantIds?: string[]; ativo?: boolean }) }));
-      const alvo = docs.find(d => d.ativo !== false && (!(d.restaurantIds?.length) || d.restaurantIds!.includes(rid))) || docs[0];
-      setLinhaFornId(alvo?.id || "");
+    return onSnapshot(doc(db, "whatsappRoteios", rid), (s) => {
+      setLinhaFornId(s.exists() ? String((s.data() as Record<string, unknown>).fornecedores || "") : "");
     }, () => setLinhaFornId(""));
   }, [rid]);
 
