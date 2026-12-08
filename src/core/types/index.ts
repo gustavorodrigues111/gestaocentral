@@ -3208,9 +3208,12 @@ export type Pedido = {
   remarcadoPara?: string | null;      // nova data prevista (yyyy-mm-dd)
   remarcadoEm?: string | null;        // ISO de quando foi remarcado
   remarcadoPor?: string | null;       // quem remarcou
-  // ─ Confirmação do fornecedor (IA lê a resposta no grupo de WhatsApp) ─
-  // Só faz sentido quando o pedido foi postado num GRUPO (canal monitorável):
-  // o número do Evolution está no grupo, recebe as respostas, e a IA classifica.
+  // ─ Confirmação do fornecedor (IA lê a resposta no WhatsApp) ─
+  // Faz sentido quando o pedido foi enviado por um canal monitorável — GRUPO ou
+  // conversa INDIVIDUAL — pela linha conectada: o número do Evolution recebe as
+  // respostas e a IA classifica. `monitorWaId` guarda a conversa onde monitorar
+  // (gravado no envio): grupo = "g:<id>"; individual = dígitos do nº do fornecedor.
+  monitorWaId?: string;
   confirmacao?: PedidoConfirmacao;
 };
 
@@ -7799,6 +7802,7 @@ export type WhatsappNumero = {
   usuariosIds?: string[];     // pessoas que podem usar/ver este número (vazio = ninguém além do master)
   apelidos?: { [pessoaId: string]: string };  // apelido usado no prefixo enviado ao cliente (só p/ o cliente; interno segue nome real)
   modo?: "atribuicao" | "livre";  // "atribuicao" (padrão): conversas têm dono, tela Início. "livre": quem vê responde, lista única lido/não lido.
+  linhaFornecedores?: boolean;    // marca esta linha como a que envia pedidos a fornecedores (individual) e monitora respostas. 1 por restaurante.
   regras?: string;            // regras de uso (texto livre, exibido aos atendentes)
   roteamento?: WhatsappRoteamento;   // menu automático de áreas (bot de triagem)
   criadoEm?: string;

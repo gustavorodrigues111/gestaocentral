@@ -30,7 +30,7 @@ type Msg = { direcao?: string; texto?: string; timestamp?: string; autorNome?: s
 type Classificacao = { estado: Estado; resumo: string; itensAfetados: string[] };
 type Pedido = {
   id: string; restaurantId?: string; fornecedorId?: string; fornecedorNomeSnapshot?: string;
-  status?: string; enviadoEm?: string | null; criadoEm?: string;
+  status?: string; enviadoEm?: string | null; criadoEm?: string; monitorWaId?: string;
   itens?: Array<{ insumoNomeSnapshot?: string; qtdPedida?: number; unidadeSnapshot?: string }>;
   confirmacao?: { estado?: Estado; porIA?: boolean; analisadoAteTs?: string | null };
 };
@@ -45,7 +45,7 @@ async function classificar(key: string, pedido: Pedido, fornecedorNome: string, 
   const itensTxt = (pedido.itens || [])
     .map(it => `• ${it.insumoNomeSnapshot}: ${it.qtdPedida ?? ""} ${it.unidadeSnapshot || ""}`.trim())
     .join("\n");
-  const system = `Você lê a conversa de um GRUPO DE WHATSAPP onde um restaurante faz PEDIDOS de compra ao fornecedor "${fornecedorNome}". O restaurante ACABOU de enviar um pedido (a lista de itens vem abaixo). Sua tarefa: classificar a RESPOSTA DO FORNECEDOR a esse pedido.
+  const system = `Você lê uma conversa de WHATSAPP (grupo ou conversa direta) onde um restaurante faz PEDIDOS de compra ao fornecedor "${fornecedorNome}". O restaurante ACABOU de enviar um pedido (a lista de itens vem abaixo). Sua tarefa: classificar a RESPOSTA DO FORNECEDOR a esse pedido.
 
 Estados possíveis:
 - "confirmado": o fornecedor aceitou/confirmou o pedido sem ressalvas ("ok", "anotado", "fechado", "sai amanhã", "pode deixar", 👍).
@@ -94,15 +94,18 @@ async function analisarPedido(key: string, pedido: Pedido, force: boolean): Prom
     if (!force && pedido.confirmacao && pedido.confirmacao.porIA === false) return { pedidoId: pedido.id, skip: "corrigido à mão" };
 
     const forn = pedido.fornecedorId ? await firestoreLer("fornecedores", pedido.fornecedorId) : null;
+    // Conversa a monitorar: preferir o waId gravado NO ENVIO (grupo "g:<id>" ou
+    // número individual em dígitos); senão cai no grupo do fornecedor (retrocompat).
     const grupoWa = String((forn as { whatsappGrupoWaId?: unknown } | null)?.whatsappGrupoWaId || "");
-    if (!grupoWa) return { pedidoId: pedido.id, skip: "fornecedor sem grupo (não monitorável)" };
+    const waId = String(pedido.monitorWaId || grupoWa || "");
+    if (!waId) return { pedidoId: pedido.id, skip: "sem conversa monitorável (grupo/linha não configurada)" };
     const fornNome = pedido.fornecedorNomeSnapshot || String((forn as { nome?: unknown } | null)?.nome || "fornecedor");
 
-    // Mensagens do grupo (equality em waId → índice automático, sem composto).
+    // Mensagens da conversa (equality em waId → índice automático, sem composto).
     // Sem orderBy: filtra e ordena em memória. Teto defensivo de mensagens.
     const todas = await firestoreRunQuery({
       from: [{ collectionId: "whatsappMensagens" }],
-      where: fEq("waId", grupoWa),
+      where: fEq("waId", waId),
       limit: TETO_MSGS_GRUPO,
     }) as Msg[];
     const apos = todas

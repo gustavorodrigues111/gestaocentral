@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Building2, CalendarDays, Package, Banknote, Send, TriangleAlert, FolderOpen, FileText, Check, CheckCheck, X, Copy, Plus, Pencil, Trash2, Sparkles, Minus, Clock, Store, ChevronDown, ChevronRight, MoreHorizontal, Mail, Phone, ExternalLink, Users, MessageSquare, RefreshCw, Loader2, Radio, LayoutGrid, List, Hand, type LucideIcon } from "lucide-react";
-import { deleteDoc, doc, updateDoc } from "firebase/firestore";
+import { collection, deleteDoc, doc, onSnapshot, query, updateDoc, where } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
 import { useAuth } from "../../core/auth/AuthContext";
 import { authHeader } from "../../core/firebase/idToken";
@@ -57,9 +57,73 @@ const CONF_LUCIDE: Record<PedidoConfirmacaoEstado, LucideIcon> = {
 };
 const CONF_ESTADOS: PedidoConfirmacaoEstado[] = ["confirmado", "excecao", "diferenca", "aguardando"];
 
-// Pedido monitorável = foi (ou vai) por um GRUPO de WhatsApp onde o nosso número
-// está e recebe as respostas. Só esses dá pra acompanhar automático.
-const ehMonitoravel = (f?: Fornecedor): boolean => !!(f && f.whatsappGrupoWaId && f.formaPedidoTipo === "grupo");
+// Canal de pedido de um fornecedor (pra inferir quando não há tipo cadastrado).
+const tipoPedidoDe = (f?: Fornecedor): string => f?.formaPedidoTipo || ((f?.whatsapp || "").trim() ? "whatsapp" : "outro");
+
+// Pedido monitorável = vai/foi por um canal onde o NOSSO número do Evolution
+// recebe as respostas e a IA acompanha: GRUPO (número está no grupo) OU conversa
+// INDIVIDUAL pela linha de fornecedores (só se essa linha estiver configurada).
+const ehMonitoravel = (f?: Fornecedor, linhaFornId = ""): boolean => {
+  if (!f) return false;
+  const t = tipoPedidoDe(f);
+  if (t === "grupo") return !!(f.whatsappGrupoWaId && f.whatsappGrupoNumeroId);
+  if (t === "whatsapp") return !!((f.whatsapp || "").trim() && linhaFornId);
+  return false;
+};
+
+// Como um pedido será enviado automaticamente (se der). null = sem envio auto
+// (app/e-mail/telefone, ou canal sem configuração) → cai no manual.
+type CanalAuto =
+  | { tipo: "grupo"; instancia: string; to: string; waId: string }
+  | { tipo: "individual"; instancia: string; to: string };
+function canalAuto(f: Fornecedor | undefined, linhaFornId: string): CanalAuto | null {
+  if (!f) return null;
+  const t = tipoPedidoDe(f);
+  if (t === "grupo") {
+    const grupoWa = f.whatsappGrupoWaId || "";
+    const grupoJid = grupoWa.startsWith("g:") ? grupoWa.slice(2) + "@g.us" : grupoWa;
+    if (f.envioAutoGrupo && grupoWa && f.whatsappGrupoNumeroId) return { tipo: "grupo", instancia: f.whatsappGrupoNumeroId, to: grupoJid, waId: grupoWa };
+    return null;
+  }
+  if (t === "whatsapp") {
+    const num = (f.whatsapp || "").replace(/\D/g, "");
+    if (num && linhaFornId) return { tipo: "individual", instancia: linhaFornId, to: num };
+    return null;
+  }
+  return null;
+}
+
+// Mensagem padrão do pedido (sem preço — o fornecedor cota com o preço dele).
+function montarMsgPedido(p: Pedido): string {
+  const linhas = [`*Pedido — ${p.fornecedorNomeSnapshot}*`, `Data: ${new Date(p.criadoEm).toLocaleDateString("pt-BR")}`, "",
+    ...p.itens.map(it => `• ${it.insumoNomeSnapshot}: ${it.qtdPedida} ${undPed(it.unidadeSnapshot)}`.trimEnd())];
+  if (p.observacaoGeral) linhas.push("", p.observacaoGeral);
+  return linhas.join("\n");
+}
+
+// Envia UM pedido pela linha conectada (grupo ou individual) e grava status
+// "enviado" + monitorWaId (pra IA acompanhar a resposta). Retorna o que houve.
+// NÃO reenvia pedido já enviado (anti-duplicidade).
+async function enviarPedidoAuto(p: Pedido, f: Fornecedor | undefined, linhaFornId: string, me: { id: string; nome: string }): Promise<{ ok: boolean; manual?: boolean; error?: string }> {
+  if (p.status === "enviado") return { ok: true };            // já saiu
+  const canal = canalAuto(f, linhaFornId);
+  if (!canal) return { ok: false, manual: true };
+  try {
+    const r = await fetch("/api/evolution-enviar", {
+      method: "POST", headers: { "Content-Type": "application/json", ...(await authHeader()) },
+      body: JSON.stringify({ instancia: canal.instancia, to: canal.to, texto: montarMsgPedido(p), autorNome: me.nome, fornecedorId: p.fornecedorId }),
+    });
+    const j = await r.json().catch(() => ({})) as { error?: string; to?: string };
+    if (!r.ok) return { ok: false, error: j?.error || "Falha ao enviar." };
+    const monitorWaId = canal.tipo === "grupo" ? canal.waId : (j.to || canal.to).replace(/\D/g, "");
+    const now = new Date().toISOString();
+    await updateDoc(doc(db, "pedidos", p.id), sanitizeForFirestore({
+      status: "enviado", atualizadoEm: now, monitorWaId, recebimentoPendenteVinculo: false,
+      ...(p.enviadoEm ? {} : { enviadoEm: now, enviadoPor: me.id }),
+    }));
+    return { ok: true };
+  } catch (e) { return { ok: false, error: e instanceof Error ? e.message : "Erro ao enviar." }; }
+}
 
 // ── Kanban: colunas do ciclo do pedido ───────────────────────────────────────
 // Os monitoráveis ANDAM sozinhos entre Enviado → Confirmado / Com ressalva (IA);
@@ -100,6 +164,20 @@ export function PedidosTab({ pedidos, podeConfig, insumos = [], recebimentos = [
   });
   useEffect(() => { try { localStorage.setItem("pedidosView", view); } catch { /* ignore */ } }, [view]);
 
+  // rid do restaurante (derivado dos dados — PedidosTab não recebe rid direto).
+  const rid = fornecedores[0]?.restaurantId || pedidos[0]?.restaurantId || "";
+  // Linha de WhatsApp marcada como "linha de fornecedores" (config do módulo
+  // WhatsApp): é por ela que os pedidos INDIVIDUAIS são enviados e monitorados.
+  const [linhaFornId, setLinhaFornId] = useState("");
+  useEffect(() => {
+    if (!rid) { setLinhaFornId(""); return; }
+    return onSnapshot(query(collection(db, "whatsappNumeros"), where("linhaFornecedores", "==", true)), (s) => {
+      const docs = s.docs.map(d => ({ id: d.id, ...(d.data() as { restaurantIds?: string[]; ativo?: boolean }) }));
+      const alvo = docs.find(d => d.ativo !== false && (!(d.restaurantIds?.length) || d.restaurantIds!.includes(rid))) || docs[0];
+      setLinhaFornId(alvo?.id || "");
+    }, () => setLinhaFornId(""));
+  }, [rid]);
+
   const filtered = useMemo(() => {
     return pedidos.filter(p => {
       if (filtroStatus === "abertos") {
@@ -118,8 +196,8 @@ export function PedidosTab({ pedidos, podeConfig, insumos = [], recebimentos = [
 
   // Canal: monitorável (grupo WhatsApp) × outros. A separação que o usuário pediu.
   const fornById = useMemo(() => new Map(fornecedores.map(f => [f.id, f])), [fornecedores]);
-  const monitoraveis = useMemo(() => filtered.filter(p => ehMonitoravel(fornById.get(p.fornecedorId))), [filtered, fornById]);
-  const outros = useMemo(() => filtered.filter(p => !ehMonitoravel(fornById.get(p.fornecedorId))), [filtered, fornById]);
+  const monitoraveis = useMemo(() => filtered.filter(p => ehMonitoravel(fornById.get(p.fornecedorId), linhaFornId)), [filtered, fornById, linhaFornId]);
+  const outros = useMemo(() => filtered.filter(p => !ehMonitoravel(fornById.get(p.fornecedorId), linhaFornId)), [filtered, fornById, linhaFornId]);
 
   // "Verificar todos": re-checa de uma vez os pedidos de grupo enviados que ainda
   // não estão confirmados (aguardando / exceção / diferença) — chama a IA de cada.
@@ -161,7 +239,7 @@ export function PedidosTab({ pedidos, podeConfig, insumos = [], recebimentos = [
 
   async function moverPara(p: Pedido, col: ColKey) {
     if (!me) return;
-    const monit = ehMonitoravel(fornById.get(p.fornecedorId));
+    const monit = ehMonitoravel(fornById.get(p.fornecedorId), linhaFornId);
     if (colunaDe(p, monit) === col) return;
     const now = new Date().toISOString();
     const patch: Record<string, unknown> = { atualizadoEm: now };
@@ -184,6 +262,38 @@ export function PedidosTab({ pedidos, podeConfig, insumos = [], recebimentos = [
     }
     try { await updateDoc(doc(db, "pedidos", p.id), sanitizeForFirestore(patch)); }
     catch (e) { alert(e instanceof Error ? e.message : "Erro"); }
+  }
+
+  // ── Enviar TODOS os pedidos da coluna "A enviar" pela linha do sistema ───────
+  // Dispara de uma vez os que dá pra automatizar (grupo c/ auto ligado + individual
+  // pela linha de fornecedores). App/e-mail/telefone ficam de fora (envio manual).
+  const [enviandoTodos, setEnviandoTodos] = useState(false);
+  const [progEnvio, setProgEnvio] = useState({ feito: 0, total: 0 });
+  const aEnviar = useMemo(
+    () => kanbanPedidos.filter(p => colunaDe(p, false) === "a_enviar"),
+    [kanbanPedidos],
+  );
+  const aEnviarAuto = useMemo(
+    () => aEnviar.filter(p => !!canalAuto(fornById.get(p.fornecedorId), linhaFornId)),
+    [aEnviar, fornById, linhaFornId],
+  );
+  async function enviarTodos() {
+    if (!me || enviandoTodos || !aEnviarAuto.length) return;
+    const manuais = aEnviar.length - aEnviarAuto.length;
+    const nomes = [...new Set(aEnviarAuto.map(p => p.fornecedorNomeSnapshot))];
+    const resumo = `Enviar ${aEnviarAuto.length} pedido(s) agora pela linha conectada?\n\nFornecedores: ${nomes.slice(0, 12).join(", ")}${nomes.length > 12 ? "…" : ""}`
+      + (manuais > 0 ? `\n\n(${manuais} pedido(s) de app/e-mail/telefone NÃO entram — envie na mão.)` : "");
+    if (!confirm(resumo)) return;
+    setEnviandoTodos(true); setProgEnvio({ feito: 0, total: aEnviarAuto.length });
+    const falhas: string[] = [];
+    for (let i = 0; i < aEnviarAuto.length; i++) {
+      const p = aEnviarAuto[i];
+      const r = await enviarPedidoAuto(p, fornById.get(p.fornecedorId), linhaFornId, { id: me.id, nome: me.nome });
+      if (!r.ok && !r.manual) falhas.push(`${p.fornecedorNomeSnapshot}: ${r.error || "falha"}`);
+      setProgEnvio({ feito: i + 1, total: aEnviarAuto.length });
+    }
+    setEnviandoTodos(false);
+    if (falhas.length) alert(`Alguns pedidos não saíram:\n\n${falhas.slice(0, 10).join("\n")}`);
   }
 
   const NovoPedidoCard = onNovoPedido ? (
@@ -264,7 +374,7 @@ export function PedidosTab({ pedidos, podeConfig, insumos = [], recebimentos = [
             <div className="space-y-2">
               {monitoraveis.map(p => (
                 <PedidoCard key={p.id} pedido={p} podeConfig={podeConfig} insumos={insumos}
-                  fornecedor={fornById.get(p.fornecedorId)} monitoravel onVincularReceb={() => setRecebendo(p)} />
+                  fornecedor={fornById.get(p.fornecedorId)} monitoravel linhaFornId={linhaFornId} onVincularReceb={() => setRecebendo(p)} />
               ))}
             </div>
           </div>
@@ -282,7 +392,7 @@ export function PedidosTab({ pedidos, podeConfig, insumos = [], recebimentos = [
             <div className="space-y-2">
               {outros.map(p => (
                 <PedidoCard key={p.id} pedido={p} podeConfig={podeConfig} insumos={insumos}
-                  fornecedor={fornById.get(p.fornecedorId)} monitoravel={false} onVincularReceb={() => setRecebendo(p)} />
+                  fornecedor={fornById.get(p.fornecedorId)} monitoravel={false} linhaFornId={linhaFornId} onVincularReceb={() => setRecebendo(p)} />
               ))}
             </div>
           </div>
@@ -311,14 +421,20 @@ export function PedidosTab({ pedidos, podeConfig, insumos = [], recebimentos = [
             fornById={fornById}
             podeConfig={podeConfig}
             insumos={insumos}
+            linhaFornId={linhaFornId}
             onReceber={(p) => setRecebendo(p)}
             onMover={moverPara}
+            enviarTodosN={aEnviarAuto.length}
+            enviandoTodos={enviandoTodos}
+            progEnvio={progEnvio}
+            onEnviarTodos={() => void enviarTodos()}
           />
           <RecebidosSection
             pedidos={recebidosCompletos}
             fornById={fornById}
             podeConfig={podeConfig}
             insumos={insumos}
+            linhaFornId={linhaFornId}
             onVincular={(p) => setRecebendo(p)}
           />
         </div>
@@ -339,24 +455,29 @@ export function PedidosTab({ pedidos, podeConfig, insumos = [], recebimentos = [
 // ── PedidosKanban — board único (colunas = ciclo do pedido) ──────────────────
 // Card traz tag Auto (monitorado) / Manual. Auto anda sozinho entre Enviado →
 // Confirmado / Com ressalva (IA); arrastar o card aplica a transição do ciclo.
-function PedidosKanban({ pedidos, fornById, podeConfig, insumos, onReceber, onMover }: {
+function PedidosKanban({ pedidos, fornById, podeConfig, insumos, linhaFornId, onReceber, onMover, enviarTodosN, enviandoTodos, progEnvio, onEnviarTodos }: {
   pedidos: Pedido[];
   fornById: Map<string, Fornecedor>;
   podeConfig: boolean;
   insumos: Insumo[];
+  linhaFornId: string;
   onReceber: (p: Pedido) => void;
   onMover: (p: Pedido, col: ColKey) => void;
+  enviarTodosN: number;
+  enviandoTodos: boolean;
+  progEnvio: { feito: number; total: number };
+  onEnviarTodos: () => void;
 }) {
   const [overCol, setOverCol] = useState<ColKey | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
 
   const porColuna = useMemo(() => {
     const m: Record<ColKey, Pedido[]> = { a_enviar: [], enviado: [], confirmado: [], ressalva: [], a_vincular: [] };
-    for (const p of pedidos) { const c = colunaDe(p, ehMonitoravel(fornById.get(p.fornecedorId))); if (c) m[c].push(p); }
+    for (const p of pedidos) { const c = colunaDe(p, ehMonitoravel(fornById.get(p.fornecedorId), linhaFornId)); if (c) m[c].push(p); }
     const recente = (a: Pedido, b: Pedido) => (b.enviadoEm || b.criadoEm || "").localeCompare(a.enviadoEm || a.criadoEm || "");
     for (const k of Object.keys(m) as ColKey[]) m[k].sort(recente);
     return m;
-  }, [pedidos, fornById]);
+  }, [pedidos, fornById, linhaFornId]);
 
   function handleDrop(e: React.DragEvent, col: ColKey) {
     e.preventDefault();
@@ -392,16 +513,24 @@ function PedidosKanban({ pedidos, fornById, podeConfig, insumos, onReceber, onMo
               <span className="inline-flex items-center gap-1.5"><Ic size={13} /> {c.label}</span>
               <span className="text-gray-400 font-semibold tabular-nums">{lista.length}</span>
             </div>
+            {c.key === "a_enviar" && podeConfig && enviarTodosN > 0 && (
+              <button type="button" onClick={onEnviarTodos} disabled={enviandoTodos}
+                className="w-full mb-2 inline-flex items-center justify-center gap-1.5 text-[11px] font-semibold rounded-lg border border-indigo-300 dark:border-indigo-700 text-indigo-700 dark:text-indigo-300 px-2 py-1.5 hover:bg-indigo-50 dark:hover:bg-indigo-900/20 disabled:opacity-60">
+                {enviandoTodos
+                  ? <><Loader2 size={12} className="animate-spin" /> Enviando {progEnvio.feito}/{progEnvio.total}…</>
+                  : <><Send size={12} /> Enviar todos ({enviarTodosN})</>}
+              </button>
+            )}
             <div className="space-y-2 min-h-[48px]">
               {lista.map(p => {
-                const monit = ehMonitoravel(fornById.get(p.fornecedorId));
+                const monit = ehMonitoravel(fornById.get(p.fornecedorId), linhaFornId);
                 return (
                   <div key={p.id} draggable={podeConfig}
                     onDragStart={e => { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", p.id); setDragId(p.id); }}
                     onDragEnd={() => { setDragId(null); setOverCol(null); }}
                     className={`${podeConfig ? "cursor-grab active:cursor-grabbing" : ""} ${dragId === p.id ? "opacity-40" : ""}`}>
                     <PedidoKanbanCard pedido={p} fornecedor={fornById.get(p.fornecedorId)} monitoravel={monit}
-                      podeConfig={podeConfig} insumos={insumos} onReceber={() => onReceber(p)} />
+                      podeConfig={podeConfig} insumos={insumos} linhaFornId={linhaFornId} onReceber={() => onReceber(p)} />
                   </div>
                 );
               })}
@@ -500,8 +629,8 @@ function PedidoDetalheModal({ pedido, monitoravel, podeConfig, confBusy, onEnvia
 }
 
 // ── PedidoKanbanCard — card COMPACTO do board (não é o card da lista) ─────────
-function PedidoKanbanCard({ pedido, fornecedor, monitoravel, podeConfig, insumos, onReceber }: {
-  pedido: Pedido; fornecedor?: Fornecedor; monitoravel: boolean; podeConfig: boolean; insumos: Insumo[]; onReceber: () => void;
+function PedidoKanbanCard({ pedido, fornecedor, monitoravel, podeConfig, insumos, linhaFornId = "", onReceber }: {
+  pedido: Pedido; fornecedor?: Fornecedor; monitoravel: boolean; podeConfig: boolean; insumos: Insumo[]; linhaFornId?: string; onReceber: () => void;
 }) {
   const { pessoa: me } = useAuth();
   const [busy, setBusy] = useState(false);
@@ -695,7 +824,7 @@ function PedidoKanbanCard({ pedido, fornecedor, monitoravel, podeConfig, insumos
       )}
 
       {remarcarOpen && <RemarcarModal pedido={pedido} onClose={() => setRemarcarOpen(false)} />}
-      {enviarOpen && <EnviarPedidoModal pedido={pedido} fornecedor={fornecedor} jaEnviado={pedido.status === "enviado"} onEnviado={() => void setStatus("enviado")} onEditar={() => { setEnviarOpen(false); setEditarOpen(true); }} onClose={() => setEnviarOpen(false)} />}
+      {enviarOpen && <EnviarPedidoModal pedido={pedido} fornecedor={fornecedor} linhaFornId={linhaFornId} jaEnviado={pedido.status === "enviado"} onEnviado={() => void setStatus("enviado")} onEditar={() => { setEnviarOpen(false); setEditarOpen(true); }} onClose={() => setEnviarOpen(false)} />}
       {editarOpen && <EditarPedidoModal pedido={pedido} insumos={insumos} onClose={() => setEditarOpen(false)} />}
       {detalheOpen && (
         <PedidoDetalheModal
@@ -758,8 +887,8 @@ function RemarcarModal({ pedido, onClose }: { pedido: Pedido; onClose: () => voi
 }
 
 // ── RecebidosSection — pedidos já recebidos (fora do board, pra não acumular) ──
-function RecebidosSection({ pedidos, fornById, podeConfig, insumos, onVincular }: {
-  pedidos: Pedido[]; fornById: Map<string, Fornecedor>; podeConfig: boolean; insumos: Insumo[]; onVincular: (p: Pedido) => void;
+function RecebidosSection({ pedidos, fornById, podeConfig, insumos, linhaFornId = "", onVincular }: {
+  pedidos: Pedido[]; fornById: Map<string, Fornecedor>; podeConfig: boolean; insumos: Insumo[]; linhaFornId?: string; onVincular: (p: Pedido) => void;
 }) {
   const [aberto, setAberto] = useState(false);
   const [verTudo, setVerTudo] = useState(false);
@@ -779,8 +908,8 @@ function RecebidosSection({ pedidos, fornById, podeConfig, insumos, onVincular }
         <div className="px-2 pb-3 space-y-2">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
             {mostrados.map(p => (
-              <PedidoKanbanCard key={p.id} pedido={p} fornecedor={fornById.get(p.fornecedorId)} monitoravel={ehMonitoravel(fornById.get(p.fornecedorId))}
-                podeConfig={podeConfig} insumos={insumos} onReceber={() => onVincular(p)} />
+              <PedidoKanbanCard key={p.id} pedido={p} fornecedor={fornById.get(p.fornecedorId)} monitoravel={ehMonitoravel(fornById.get(p.fornecedorId), linhaFornId)}
+                podeConfig={podeConfig} insumos={insumos} linhaFornId={linhaFornId} onReceber={() => onVincular(p)} />
             ))}
           </div>
           {pedidos.length > LIMITE && (
@@ -827,12 +956,13 @@ export function QtyStepper({ value, onChange, step = 1, disabled, tone = "neutro
   );
 }
 
-function PedidoCard({ pedido, podeConfig, insumos, fornecedor, monitoravel, onVincularReceb }: {
+function PedidoCard({ pedido, podeConfig, insumos, fornecedor, monitoravel, linhaFornId = "", onVincularReceb }: {
   pedido: Pedido;
   podeConfig: boolean;
   insumos: Insumo[];
   fornecedor?: Fornecedor;
   monitoravel: boolean;
+  linhaFornId?: string;
   onVincularReceb: () => void;
 }) {
   const { pessoa: me } = useAuth();
@@ -1088,14 +1218,14 @@ function PedidoCard({ pedido, podeConfig, insumos, fornecedor, monitoravel, onVi
         </div>
       )}
 
-      {enviarOpen && <EnviarPedidoModal pedido={pedido} fornecedor={fornecedor} jaEnviado={pedido.status === "enviado"} onEnviado={() => void setStatus("enviado")} onEditar={() => { setEnviarOpen(false); setEditarOpen(true); }} onClose={() => setEnviarOpen(false)} />}
+      {enviarOpen && <EnviarPedidoModal pedido={pedido} fornecedor={fornecedor} linhaFornId={linhaFornId} jaEnviado={pedido.status === "enviado"} onEnviado={() => void setStatus("enviado")} onEditar={() => { setEnviarOpen(false); setEditarOpen(true); }} onClose={() => setEnviarOpen(false)} />}
       {editarOpen && <EditarPedidoModal pedido={pedido} insumos={insumos} onClose={() => setEditarOpen(false)} />}
     </div>
   );
 }
 
 // ── EnviarPedidoModal — copiar OU abrir no WhatsApp (wa.me) ───────────────────
-function EnviarPedidoModal({ pedido, fornecedor, jaEnviado, onEnviado, onEditar, onClose }: { pedido: Pedido; fornecedor?: Fornecedor; jaEnviado?: boolean; onEnviado: () => void; onEditar?: () => void; onClose: () => void }) {
+function EnviarPedidoModal({ pedido, fornecedor, linhaFornId = "", jaEnviado, onEnviado, onEditar, onClose }: { pedido: Pedido; fornecedor?: Fornecedor; linhaFornId?: string; jaEnviado?: boolean; onEnviado: () => void; onEditar?: () => void; onClose: () => void }) {
   const [copiado, setCopiado] = useState(false);
   const { pessoa: me } = useAuth();
   const [enviando, setEnviando] = useState(false);
@@ -1114,31 +1244,39 @@ function EnviarPedidoModal({ pedido, fornecedor, jaEnviado, onEnviado, onEditar,
   const tipo = fornecedor?.formaPedidoTipo || (num ? "whatsapp" : "outro");
   async function copiar() { try { await navigator.clipboard.writeText(msg); setCopiado(true); setTimeout(() => setCopiado(false), 1800); } catch { /* ignore */ } }
 
-  // Envio automático no grupo (F4): a linha dona do grupo posta direto. Só quando ligado.
-  const grupoWa = fornecedor?.whatsappGrupoWaId || "";
-  const grupoJid = grupoWa.startsWith("g:") ? grupoWa.slice(2) + "@g.us" : grupoWa;   // g:<id> → <id>@g.us
-  const podeAutoGrupo = !!(tipo === "grupo" && fornecedor?.envioAutoGrupo && grupoWa && fornecedor?.whatsappGrupoNumeroId);
-  async function enviarGrupo() {
-    if (!confirm(`Enviar este pedido no grupo "${fornecedor?.whatsappGrupoNome || "do fornecedor"}" agora, pela linha conectada?`)) return;
+  // Envio automático pela linha conectada: GRUPO (linha dona do grupo, F4) OU
+  // conversa INDIVIDUAL (linha de fornecedores do módulo WhatsApp). O helper grava
+  // status "enviado" + monitorWaId (pra IA acompanhar a resposta).
+  const canal = canalAuto(fornecedor, linhaFornId);
+  const podeAuto = !!canal;
+  async function enviarAuto() {
+    if (!me || !canal) return;
+    const alvo = canal.tipo === "grupo"
+      ? `no grupo "${fornecedor?.whatsappGrupoNome || "do fornecedor"}"`
+      : `pro WhatsApp de ${pedido.fornecedorNomeSnapshot}${num ? ` (${num})` : ""}`;
+    if (!confirm(`Enviar este pedido ${alvo} agora, pela linha conectada?`)) return;
     setEnviando(true); setEnvErr("");
-    try {
-      const r = await fetch("/api/evolution-enviar", { method: "POST", headers: { "Content-Type": "application/json", ...(await authHeader()) }, body: JSON.stringify({ instancia: fornecedor!.whatsappGrupoNumeroId, to: grupoJid, texto: msg, autorNome: me?.nome, fornecedorId: fornecedor!.id }) });
-      const j = await r.json().catch(() => ({})) as { error?: string };
-      if (!r.ok) { setEnvErr(j?.error || "Falha ao enviar no grupo."); return; }
-      onEnviado(); onClose();
-    } catch (e) { setEnvErr(e instanceof Error ? e.message : "Erro ao enviar."); }
-    finally { setEnviando(false); }
+    const r = await enviarPedidoAuto(pedido, fornecedor, linhaFornId, { id: me.id, nome: me.nome });
+    setEnviando(false);
+    if (!r.ok) { setEnvErr(r.error || "Falha ao enviar."); return; }
+    onClose();
   }
 
   const acao: { label: string; on: () => void; icon: LucideIcon } | null = (() => {
-    if (tipo === "grupo") return podeAutoGrupo ? { label: enviando ? "Enviando…" : "Enviar no grupo", icon: Users, on: () => void enviarGrupo() } : null;
+    if (podeAuto) return { label: enviando ? "Enviando…" : (canal!.tipo === "grupo" ? "Enviar no grupo" : "Enviar no WhatsApp"), icon: canal!.tipo === "grupo" ? Users : Send, on: () => void enviarAuto() };
+    if (tipo === "grupo") return null;
     if (tipo === "email") return email ? { label: "Enviar e-mail", icon: Mail, on: () => window.open(`mailto:${email}?subject=${encodeURIComponent(`Pedido — ${pedido.fornecedorNomeSnapshot}`)}&body=${encodeURIComponent(msg)}`, "_blank") } : null;
     if (tipo === "telefone") return tel ? { label: "Ligar", icon: Phone, on: () => window.open(`tel:${tel}`, "_self") } : null;
     if (tipo === "app") return fornecedor?.appLink ? { label: `Abrir ${fornecedor?.appNome || "app"}`, icon: ExternalLink, on: () => window.open(fornecedor!.appLink!, "_blank") } : null;
     return num ? { label: "Enviar no WhatsApp", icon: Send, on: () => window.open(`https://wa.me/${num}?text=${encodeURIComponent(msg)}`, "_blank") } : null;
   })();
 
-  const dica = tipo === "grupo" ? (podeAutoGrupo ? `Vai postar direto no grupo "${fornecedor?.whatsappGrupoNome || ""}" pela linha conectada.` : "Copie e poste no grupo do WhatsApp. (Pra enviar automático, ligue o envio no cadastro do fornecedor.)")
+  const dica = podeAuto
+    ? (canal!.tipo === "grupo"
+        ? `Vai postar direto no grupo "${fornecedor?.whatsappGrupoNome || ""}" pela linha conectada. A IA acompanha a resposta.`
+        : `Vai enviar direto pro WhatsApp do fornecedor pela linha do sistema. A IA acompanha a resposta.`)
+    : tipo === "grupo" ? "Copie e poste no grupo do WhatsApp. (Pra enviar automático, ligue o envio no cadastro do fornecedor.)"
+    : tipo === "whatsapp" && num ? "Envie pelo WhatsApp e marque como enviado. (Pra enviar/monitorar automático, defina a linha de fornecedores no módulo WhatsApp.)"
     : tipo === "app" ? `Pedido pelo ${fornecedor?.appNome || "app do fornecedor"}: abra o app, lance o pedido lá e marque como enviado aqui.`
     : tipo === "telefone" ? "Pedido por telefone: ligue, passe o pedido e marque como enviado."
     : !acao ? "Copie a mensagem e envie por fora, depois marque como enviado." : "";
@@ -1146,7 +1284,7 @@ function EnviarPedidoModal({ pedido, fornecedor, jaEnviado, onEnviado, onEditar,
   return (
     <Modal title={<span className="inline-flex items-center gap-2"><Send size={18} /> Enviar pedido — {pedido.fornecedorNomeSnapshot}</span>} onClose={onClose} maxWidth="max-w-lg">
       <div className="space-y-3">
-        {dica && <div className={`text-[12px] rounded-lg px-3 py-2 inline-flex items-start gap-1.5 ${podeAutoGrupo ? "text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-900/40" : "text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-900/40"}`}>{tipo === "grupo" ? <Users size={13} className="shrink-0 mt-0.5" /> : <TriangleAlert size={13} className="shrink-0 mt-0.5" />} {dica}</div>}
+        {dica && <div className={`text-[12px] rounded-lg px-3 py-2 inline-flex items-start gap-1.5 ${podeAuto ? "text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-900/40" : "text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-900/40"}`}>{podeAuto ? <Send size={13} className="shrink-0 mt-0.5" /> : <TriangleAlert size={13} className="shrink-0 mt-0.5" />} {dica}</div>}
         {envErr && <div className="text-[12px] text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-900/15 border border-rose-200 dark:border-rose-900/40 rounded-lg px-3 py-2">{envErr}</div>}
         <textarea readOnly value={msg} rows={Math.min(14, pedido.itens.length + 5)} className="w-full px-3 py-2 text-sm rounded-lg border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/40 font-mono resize-y" />
         {pedido.totalEstimado != null && pedido.totalEstimado > 0 && (
