@@ -8031,7 +8031,8 @@ export type EncomendaCatalogoItem = {
   preco: number | null;      // null = a definir (ignorado quando há opções)
   opcoes?: EncomendaOpcaoPreco[];  // >1 preço por produto; vazio/ausente = preço único
   unidade: EncomendaUnidade;
-  kgSugerido?: number;       // qtd de kg sugerida ao lançar (só unidade "kg")
+  kgSugerido?: number;       // legado: 1 peso sugerido (migrado p/ kgSugeridos)
+  kgSugeridos?: number[];    // pesos sugeridos em kg (chips no lançamento); só "kg"
   info?: string;             // "Serve 3 a 4 pessoas"
   ativo: boolean;
   ordem: number;

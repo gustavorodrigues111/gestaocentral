@@ -790,8 +790,9 @@ function AddProdutoModal({ item, onAdd, onClose }: {
 }) {
   const ops = (item.opcoes || []).filter(o => o.nome.trim());
   const ehKg = item.unidade === "kg";
+  const sugeridos = (item.kgSugeridos && item.kgSugeridos.length ? item.kgSugeridos : (item.kgSugerido != null ? [item.kgSugerido] : []));
   const [opcaoId, setOpcaoId] = useState<string>(ops.length === 1 ? ops[0].id : "");
-  const [qtd, setQtd] = useState<number | null>(ehKg ? (item.kgSugerido ?? 1) : 1);
+  const [qtd, setQtd] = useState<number | null>(ehKg ? (sugeridos[0] ?? 1) : 1);
   const opcaoSel = ops.find(o => o.id === opcaoId) || null;
   const precoRef = opcaoSel ? opcaoSel.preco : item.preco;
   const podeAdd = (ops.length === 0 || !!opcaoSel) && (qtd ?? 0) > 0;
@@ -827,19 +828,21 @@ function AddProdutoModal({ item, onAdd, onClose }: {
                 className="h-11 w-11 shrink-0 grid place-items-center rounded-lg border border-gray-200 dark:border-gray-800 text-gray-700 dark:text-gray-200 active:scale-95"
                 onClick={() => setQtd(q => +((q ?? 0) + 0.1).toFixed(2))}><Plus size={18} /></button>
             </div>
-            <div className="flex flex-wrap gap-1.5 mt-2">
-              {[0.5, 1, 1.5, 2, 3].map(v => (
-                <button key={v} type="button" onClick={() => setQtd(v)}
-                  className={`h-8 px-3 rounded-full border text-sm tabular-nums ${+(qtd ?? 0).toFixed(2) === v ? "bg-indigo-600 text-white border-indigo-600" : "border-gray-300 dark:border-gray-700 text-gray-600 dark:text-gray-300"}`}>
-                  {String(v).replace(".", ",")} kg
-                </button>
-              ))}
-              <div className="flex items-center gap-1 ml-auto">
-                <span className="text-[11px] text-gray-500">digitar</span>
-                <NumInput value={qtd} onChange={setQtd} className={`${INP} h-8 w-20 text-right`} placeholder="kg" />
+            {sugeridos.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 mt-2">
+                {sugeridos.map(v => (
+                  <button key={v} type="button" onClick={() => setQtd(v)}
+                    className={`h-8 px-3 rounded-full border text-sm tabular-nums ${+(qtd ?? 0).toFixed(2) === +v.toFixed(2) ? "bg-indigo-600 text-white border-indigo-600" : "border-gray-300 dark:border-gray-700 text-gray-600 dark:text-gray-300"}`}>
+                    {v.toFixed(2).replace(".", ",")} kg
+                  </button>
+                ))}
               </div>
+            )}
+            <div className="flex items-center gap-2 mt-2">
+              <span className="text-xs text-gray-500">Digitar o peso:</span>
+              <NumInput value={qtd} onChange={setQtd} className={`${INP} h-9 w-24 text-right`} placeholder="10,00" />
+              <span className="text-sm text-gray-500">kg</span>
             </div>
-            {item.kgSugerido != null && <p className="text-[11px] text-gray-500 mt-1.5">Sugestão: {String(item.kgSugerido).replace(".", ",")} kg · ajusta de 100 em 100 g.</p>}
           </div>
         )}
 
@@ -1491,7 +1494,9 @@ function CatalogoItemModal({ rid, eventoId, item, categorias, onClose }: { rid: 
   const [novaCat, setNovaCat] = useState("");
   const [preco, setPreco] = useState(item?.preco == null ? "" : String(item.preco).replace(".", ","));
   const [unidade, setUnidade] = useState<"un" | "kg">(item?.unidade || "un");
-  const [kgSugerido, setKgSugerido] = useState(item?.kgSugerido == null ? "" : String(item.kgSugerido).replace(".", ","));
+  const [kgSugeridos, setKgSugeridos] = useState<number[]>(
+    item?.kgSugeridos && item.kgSugeridos.length ? [...item.kgSugeridos] : (item?.kgSugerido != null ? [item.kgSugerido] : []));
+  const [novoPeso, setNovoPeso] = useState("");
   const [info, setInfo] = useState(item?.info || "");
   const [ativo, setAtivo] = useState(item?.ativo ?? true);
   const [destaque, setDestaque] = useState(item?.destaque ?? false);
@@ -1506,6 +1511,15 @@ function CatalogoItemModal({ rid, eventoId, item, categorias, onClose }: { rid: 
   function setOpcao(id: string, patch: Partial<OpcaoDraft>) { setOpcoes(prev => prev.map(o => o.id === id ? { ...o, ...patch } : o)); }
   function removeOpcao(id: string) { setOpcoes(prev => prev.filter(o => o.id !== id)); }
 
+  function addPeso() {
+    const n = parseNum(novoPeso);
+    if (n == null || n <= 0) return;
+    const v = +n.toFixed(3);
+    setKgSugeridos(prev => prev.includes(v) ? prev : [...prev, v].sort((a, b) => a - b));
+    setNovoPeso("");
+  }
+  function removePeso(v: number) { setKgSugeridos(prev => prev.filter(x => x !== v)); }
+
   async function salvar() {
     const cat = (novaCat.trim() || categoria).trim();
     if (!nome.trim() || !cat) return;
@@ -1519,7 +1533,8 @@ function CatalogoItemModal({ rid, eventoId, item, categorias, onClose }: { rid: 
         nome: nome.trim(), categoria: cat,
         preco: ops.length > 0 ? null : parseNum(preco),
         opcoes: ops.length > 0 ? ops : undefined,
-        unidade, kgSugerido: unidade === "kg" ? (parseNum(kgSugerido) ?? undefined) : undefined,
+        unidade, kgSugerido: undefined,
+        kgSugeridos: unidade === "kg" && kgSugeridos.length ? kgSugeridos : undefined,
         info: info.trim() || undefined, ativo, destaque,
         ordem: item?.ordem ?? 999,
       };
@@ -1553,9 +1568,26 @@ function CatalogoItemModal({ rid, eventoId, item, categorias, onClose }: { rid: 
           </div>
         </div>
         {unidade === "kg" && (
-          <div><label className={LBL}>Qtd de kg sugerida (opcional)</label>
-            <input className={`${INP} max-w-[180px]`} inputMode="decimal" value={kgSugerido} onChange={e => setKgSugerido(e.target.value)} placeholder="ex: 1,5" />
-            <p className="text-[11px] text-gray-500 mt-1">Já vem preenchida ao lançar; o atendente ajusta.</p>
+          <div>
+            <label className={LBL}>Pesos sugeridos (kg)</label>
+            {kgSugeridos.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 mt-1">
+                {kgSugeridos.map(v => (
+                  <span key={v} className="inline-flex items-center gap-1 h-8 pl-3 pr-1.5 rounded-full border border-gray-300 dark:border-gray-700 text-sm tabular-nums">
+                    {v.toFixed(2).replace(".", ",")} kg
+                    <button type="button" className="h-5 w-5 grid place-items-center rounded-full text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30" onClick={() => removePeso(v)}><Trash2 size={12} /></button>
+                  </span>
+                ))}
+              </div>
+            )}
+            <div className="flex items-center gap-2 mt-1.5">
+              <input className={`${INP} max-w-[140px]`} inputMode="decimal" value={novoPeso}
+                onChange={e => setNovoPeso(e.target.value)}
+                onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); addPeso(); } }}
+                placeholder="10,00" />
+              <Button variant="secondary" onClick={addPeso}><Plus size={15} /> Adicionar peso</Button>
+            </div>
+            <p className="text-[11px] text-gray-500 mt-1">Só esses pesos aparecem como botão ao lançar. O atendente também digita um peso livre.</p>
           </div>
         )}
         {!temOpcoes && <p className="text-[11px] text-gray-500">Preço vazio = "a definir" (a equipe acerta depois).</p>}
