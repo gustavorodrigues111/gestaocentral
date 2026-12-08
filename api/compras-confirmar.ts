@@ -27,7 +27,10 @@ const TETO_MSGS_GRUPO = 1500;   // mensagens do grupo buscadas por vez (ceiling;
 
 type Estado = "aguardando" | "confirmado" | "excecao" | "diferenca";
 type Msg = { direcao?: string; texto?: string; timestamp?: string; autorNome?: string };
-type Classificacao = { estado: Estado; resumo: string; itensAfetados: string[] };
+type EdicaoAcao = "remover" | "ajustar" | "substituir";
+type EdicaoItem = { insumoNome: string; acao: EdicaoAcao; novaQtd?: number | null; novaUnidade?: string | null; substituto?: string | null; nota?: string };
+type Edicao = { temSugestao: boolean; itens: EdicaoItem[] };
+type Classificacao = { estado: Estado; resumo: string; itensAfetados: string[]; edicao: Edicao };
 type Pedido = {
   id: string; restaurantId?: string; fornecedorId?: string; fornecedorNomeSnapshot?: string;
   status?: string; enviadoEm?: string | null; criadoEm?: string; monitorWaId?: string;
@@ -59,8 +62,14 @@ Regras:
 - "itensAfetados": nomes dos itens do pedido (use os nomes da lista abaixo) citados na falta/diferença. Vazio se confirmado/aguardando.
 - "resumo": 1 ou 2 frases curtas em português, do ponto de vista do restaurante (ex.: "Fornecedor confirmou tudo pra amanhã." / "Avisou que não tem salmão hoje; resto ok." / "Propôs caixa de 12 em vez de 10 no tomate.").
 
+EDIÇÃO SUGERIDA ("edicao"): quando o estado for "excecao" ou "diferenca", proponha uma edição concreta do pedido pra refletir o que o fornecedor disse, item a item. Use SÓ itens da lista do pedido abaixo, pelo nome EXATO em "insumoNome". Liste só os itens que MUDAM. Ações:
+- "remover": o fornecedor não tem / não entrega esse item agora → tirar do pedido.
+- "ajustar": o fornecedor muda a quantidade ou a embalagem → preencha "novaQtd" (número) e, se a unidade mudar, "novaUnidade" (use o MESMO código de unidade que aparece no item, ex.: kg, un, cx).
+- "substituir": o fornecedor oferece outro produto no lugar → "substituto" com o nome oferecido (não precisa bater com a lista).
+Cada item pode ter "nota" (1 frase curta explicando a mudança). Se não houver edição clara a propor (ou estado confirmado/aguardando), use {"temSugestao":false,"itens":[]}.
+
 Responda SÓ com JSON válido, sem texto fora dele:
-{"estado":"aguardando|confirmado|excecao|diferenca","resumo":"...","itensAfetados":["..."]}`;
+{"estado":"aguardando|confirmado|excecao|diferenca","resumo":"...","itensAfetados":["..."],"edicao":{"temSugestao":true|false,"itens":[{"insumoNome":"...","acao":"remover|ajustar|substituir","novaQtd":null,"novaUnidade":null,"substituto":null,"nota":"..."}]}}`;
 
   const payload = {
     model: MODEL, max_tokens: 1200, system,
@@ -78,7 +87,36 @@ Responda SÓ com JSON válido, sem texto fora dele:
   if (!m) return null;
   const p = JSON.parse(m[0]) as Partial<Classificacao>;
   const estado: Estado = (["aguardando", "confirmado", "excecao", "diferenca"] as Estado[]).includes(p.estado as Estado) ? p.estado as Estado : "aguardando";
-  return { estado, resumo: String(p.resumo || "").slice(0, 400), itensAfetados: Array.isArray(p.itensAfetados) ? p.itensAfetados.map(String).slice(0, 20) : [] };
+  const edicao = sanearEdicao(p.edicao, estado);
+  return { estado, resumo: String(p.resumo || "").slice(0, 400), itensAfetados: Array.isArray(p.itensAfetados) ? p.itensAfetados.map(String).slice(0, 20) : [], edicao };
+}
+
+// Normaliza a edição sugerida pela IA (defensivo): só mantém ações válidas e, pra
+// "ajustar", exige um número > 0. Sem sugestão em confirmado/aguardando.
+function sanearEdicao(e: unknown, estado: Estado): Edicao {
+  const vazio: Edicao = { temSugestao: false, itens: [] };
+  if (estado === "confirmado" || estado === "aguardando") return vazio;
+  const raw = (e && typeof e === "object" ? (e as { itens?: unknown }).itens : null);
+  if (!Array.isArray(raw)) return vazio;
+  const itens: EdicaoItem[] = [];
+  for (const it of raw.slice(0, 40)) {
+    if (!it || typeof it !== "object") continue;
+    const o = it as Record<string, unknown>;
+    const nome = String(o.insumoNome || "").trim();
+    const acao = o.acao as EdicaoAcao;
+    if (!nome || !["remover", "ajustar", "substituir"].includes(acao)) continue;
+    const item: EdicaoItem = { insumoNome: nome.slice(0, 120), acao, nota: String(o.nota || "").slice(0, 200) || undefined };
+    if (acao === "ajustar") {
+      const q = typeof o.novaQtd === "number" ? o.novaQtd : Number(o.novaQtd);
+      if (!isFinite(q) || q <= 0) continue;          // ajuste sem quantidade válida → ignora
+      item.novaQtd = q;
+      if (o.novaUnidade) item.novaUnidade = String(o.novaUnidade).trim().slice(0, 12) || null;
+    } else if (acao === "substituir") {
+      item.substituto = String(o.substituto || "").slice(0, 120) || null;
+    }
+    itens.push(item);
+  }
+  return { temSugestao: itens.length > 0, itens };
 }
 
 // Analisa UM pedido. Devolve um resumo do que aconteceu (pra log). Não lança:
@@ -120,7 +158,7 @@ async function analisarPedido(key: string, pedido: Pedido, force: boolean): Prom
       const jaAguardando = pedido.confirmacao?.estado === "aguardando";
       if (jaAguardando) return { pedidoId: pedido.id, skip: "sem resposta (já aguardando)" };
       await firestoreAtualizar("pedidos", pedido.id, {
-        confirmacao: { estado: "aguardando", resumo: "", itensAfetados: [], analisadoEm: now, analisadoAteTs: enviadoEm, porIA: true, corrigidoPor: null },
+        confirmacao: { estado: "aguardando", resumo: "", itensAfetados: [], edicao: { temSugestao: false, itens: [] }, analisadoEm: now, analisadoAteTs: enviadoEm, porIA: true, corrigidoPor: null },
         atualizadoEm: now,
       });
       return { pedidoId: pedido.id, estado: "aguardando", novo: true };
@@ -141,7 +179,7 @@ async function analisarPedido(key: string, pedido: Pedido, force: boolean): Prom
 
     await firestoreAtualizar("pedidos", pedido.id, {
       confirmacao: {
-        estado: cls.estado, resumo: cls.resumo, itensAfetados: cls.itensAfetados,
+        estado: cls.estado, resumo: cls.resumo, itensAfetados: cls.itensAfetados, edicao: cls.edicao,
         analisadoEm: now, analisadoAteTs: ultimaInboundTs || now, porIA: true, corrigidoPor: null,
       },
       atualizadoEm: now,

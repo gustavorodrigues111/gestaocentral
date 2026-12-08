@@ -633,6 +633,128 @@ function ConversaPedido({ waId, desde }: { waId: string; desde?: string | null }
   );
 }
 
+// ── AcoesExcecao — o que fazer quando o fornecedor abriu exceção/diferença ────
+// Mostra a EDIÇÃO que a IA propôs (se houver) com "Aceitar edição" de 1 clique,
+// + atalhos: remover os itens em falta e confirmar, confirmar assim mesmo, ou
+// ajustar no editor. Só aparece em excecao/diferenca e pra quem pode configurar.
+function AcoesExcecao({ pedido, podeConfig, onEditar }: { pedido: Pedido; podeConfig: boolean; onEditar: () => void }) {
+  const { pessoa: me } = useAuth();
+  const [busy, setBusy] = useState(false);
+  const conf = pedido.confirmacao;
+  const estado = conf?.estado || "aguardando";
+  if (!podeConfig || (estado !== "excecao" && estado !== "diferenca")) return null;
+
+  const edicao = conf?.edicao;
+  const sugestao = edicao?.temSugestao ? edicao.itens : [];
+  const jaAplicada = !!edicao?.aplicadaEm;
+  const afetados = conf?.itensAfetados || [];
+  const itemPorNome = (nome: string) => pedido.itens.find(it => normalizar(it.insumoNomeSnapshot) === normalizar(nome));
+  const undAbrev = (u: UnidadeMedida) => UNIDADES_ABREV[u] || u;
+
+  async function gravar(patch: Record<string, unknown>) {
+    if (!me || busy) return; setBusy(true);
+    try { await updateDoc(doc(db, "pedidos", pedido.id), sanitizeForFirestore({ ...patch, atualizadoEm: new Date().toISOString() })); }
+    catch (e) { alert(e instanceof Error ? e.message : "Erro"); } finally { setBusy(false); }
+  }
+  function confPatch(estadoNovo: PedidoConfirmacaoEstado, extraEdicao?: Record<string, unknown>) {
+    const now = new Date().toISOString();
+    return { confirmacao: { ...(conf || {}), estado: estadoNovo, porIA: false, corrigidoPor: me?.id || null, analisadoEm: now, ...(extraEdicao ? { edicao: { ...(edicao || { temSugestao: false, itens: [] }), ...extraEdicao } } : {}) } };
+  }
+
+  // Aplica a edição sugerida: remove os "remover", ajusta qtd/unidade dos "ajustar"
+  // (substituir fica de fora — resolve no editor) e confirma.
+  async function aceitarEdicao() {
+    if (!me || !sugestao.length) return;
+    const now = new Date().toISOString();
+    const remover = new Set<string>();
+    const ajustes = new Map<string, { qtd: number; un?: UnidadeMedida }>();
+    for (const s of sugestao) {
+      const it = itemPorNome(s.insumoNome); if (!it) continue;
+      if (s.acao === "remover") remover.add(it.insumoId);
+      else if (s.acao === "ajustar" && typeof s.novaQtd === "number" && s.novaQtd > 0) {
+        const un = s.novaUnidade && (UNIDADES_LISTA as readonly string[]).includes(s.novaUnidade) ? s.novaUnidade as UnidadeMedida : undefined;
+        ajustes.set(it.insumoId, { qtd: s.novaQtd, un });
+      }
+    }
+    if (!remover.size && !ajustes.size) { alert("Essa sugestão não tem ajuste automático (ex.: só substituição). Use \"Ajustar no editor\"."); return; }
+    const novos = pedido.itens
+      .filter(it => !remover.has(it.insumoId))
+      .map(it => { const a = ajustes.get(it.insumoId); return a ? { ...it, qtdPedida: a.qtd, unidadeSnapshot: a.un || it.unidadeSnapshot } : it; });
+    await gravar({ itens: novos, ...confPatch("confirmado", { aplicadaEm: now, aplicadaPor: me.id }) });
+  }
+
+  async function removerEmFaltaEConfirmar() {
+    if (!me || !afetados.length) return;
+    const rem = new Set(afetados.map(n => normalizar(n)));
+    const novos = pedido.itens.filter(it => !rem.has(normalizar(it.insumoNomeSnapshot)));
+    if (!novos.length) { alert("Isso removeria todos os itens — cancele o pedido em vez de confirmar vazio."); return; }
+    if (!confirm(`Remover ${pedido.itens.length - novos.length} item(ns) em falta e confirmar o resto?`)) return;
+    await gravar({ itens: novos, ...confPatch("confirmado") });
+  }
+
+  async function confirmarAssim() {
+    if (!confirm("Confirmar o pedido como está (sem alterar os itens)?")) return;
+    await gravar(confPatch("confirmado"));
+  }
+
+  const Icone = estado === "excecao" ? TriangleAlert : MessageSquare;
+  return (
+    <div className={`rounded-lg border p-2.5 space-y-2.5 ${estado === "excecao" ? "border-amber-200 dark:border-amber-900/50 bg-amber-50/50 dark:bg-amber-900/10" : "border-violet-200 dark:border-violet-900/50 bg-violet-50/50 dark:bg-violet-900/10"}`}>
+      <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-gray-500">
+        <Icone size={13} className="shrink-0" /> {estado === "excecao" ? "Resolver exceção" : "Tratar diferença"}
+      </div>
+
+      {sugestao.length > 0 && (
+        <div className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-2 space-y-1.5">
+          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-indigo-600 dark:text-indigo-300"><Sparkles size={12} /> Edição sugerida pela IA</div>
+          <ul className="space-y-1">
+            {sugestao.map((s, i) => {
+              const it = itemPorNome(s.insumoNome);
+              return (
+                <li key={i} className="flex items-start gap-1.5 text-[12px] text-gray-700 dark:text-gray-200">
+                  {s.acao === "remover" ? <Trash2 size={13} className="shrink-0 mt-0.5 text-rose-500" />
+                    : s.acao === "substituir" ? <RefreshCw size={13} className="shrink-0 mt-0.5 text-violet-500" />
+                    : <Pencil size={13} className="shrink-0 mt-0.5 text-amber-600" />}
+                  <span>
+                    <strong>{s.insumoNome}</strong>{" "}
+                    {s.acao === "remover" ? <span className="text-rose-600 dark:text-rose-400">remover</span>
+                      : s.acao === "substituir" ? <>→ <span className="text-violet-600 dark:text-violet-400">{s.substituto || "substituir"}</span></>
+                      : <>→ <span className="text-amber-700 dark:text-amber-400 font-medium">{s.novaQtd} {s.novaUnidade || (it ? undAbrev(it.unidadeSnapshot) : "")}</span>{it ? <span className="text-gray-400"> (era {it.qtdPedida} {undAbrev(it.unidadeSnapshot)})</span> : null}</>}
+                    {s.nota ? <span className="block text-[11px] text-gray-400 italic">{s.nota}</span> : null}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+          {sugestao.some(s => s.acao === "substituir") && (
+            <div className="text-[11px] text-gray-400 italic">Substituições não entram no 1 clique — ajuste no editor.</div>
+          )}
+          {jaAplicada ? (
+            <div className="inline-flex items-center gap-1 text-[12px] font-medium text-emerald-600 dark:text-emerald-400"><CheckCheck size={13} /> Edição aplicada</div>
+          ) : (
+            <div className="flex flex-wrap gap-2 pt-0.5">
+              <Button onClick={() => void aceitarEdicao()} disabled={busy}><span className="inline-flex items-center gap-1.5"><Check size={14} /> Aceitar edição</span></Button>
+              <Button variant="secondary" onClick={onEditar} disabled={busy}><span className="inline-flex items-center gap-1.5"><Pencil size={14} /> Ajustar no editor</span></Button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {!jaAplicada && (
+        <div className="flex flex-wrap gap-2">
+          {estado === "excecao" && afetados.length > 0 && (
+            <Button variant="secondary" onClick={() => void removerEmFaltaEConfirmar()} disabled={busy}><span className="inline-flex items-center gap-1.5"><Trash2 size={14} /> Remover em falta e confirmar</span></Button>
+          )}
+          {sugestao.length === 0 && (
+            <Button variant="secondary" onClick={onEditar} disabled={busy}><span className="inline-flex items-center gap-1.5"><Pencil size={14} /> Ajustar no editor</span></Button>
+          )}
+          <Button variant="secondary" onClick={() => void confirmarAssim()} disabled={busy}><span className="inline-flex items-center gap-1.5"><CheckCheck size={14} /> Confirmar assim mesmo</span></Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ── PedidoDetalheModal — detalhe do pedido (abre ao clicar no card) ──────────
 function PedidoDetalheModal({ pedido, monitoravel, podeConfig, confBusy, convWaId, onEnviar, onEditar, onReceber, onVerificar, onMarcar, onClose }: {
   pedido: Pedido; monitoravel: boolean; podeConfig: boolean; confBusy: boolean; convWaId: string;
@@ -689,6 +811,8 @@ function PedidoDetalheModal({ pedido, monitoravel, podeConfig, confBusy, convWaI
 
         {pedido.observacaoGeral && <div className="text-[12px] text-gray-600 dark:text-gray-300 italic">{pedido.observacaoGeral}</div>}
         {pedido.observacaoRecebimento && <div className="text-[12px] text-amber-700 dark:text-amber-400 italic inline-flex items-center gap-1"><Package size={12} className="shrink-0" /> {pedido.observacaoRecebimento}</div>}
+
+        {mostraConf && <AcoesExcecao pedido={pedido} podeConfig={podeConfig} onEditar={onEditar} />}
 
         <ConversaPedido waId={convWaId} desde={pedido.enviadoEm} />
 

@@ -3224,10 +3224,31 @@ export type Pedido = {
 //  diferenca   = fornecedor informou troca de preço, quantidade ou substituição
 export type PedidoConfirmacaoEstado = "aguardando" | "confirmado" | "excecao" | "diferenca";
 
+// Edição que a IA PROPÕE pro pedido com base na resposta do fornecedor (só em
+// excecao/diferenca). Vira um diff com botão "Aceitar edição" de 1 clique.
+// Só "remover" e "ajustar" são aplicados automaticamente; "substituir" é sugestão
+// (o usuário resolve no editor, porque o substituto pode não existir como insumo).
+export type PedidoEdicaoAcao = "remover" | "ajustar" | "substituir";
+export type PedidoEdicaoItem = {
+  insumoNome: string;              // nome do item do pedido (como a IA viu)
+  acao: PedidoEdicaoAcao;
+  novaQtd?: number | null;         // para "ajustar"
+  novaUnidade?: string | null;     // para "ajustar" (código de unidade); opcional
+  substituto?: string | null;      // para "substituir": nome do produto oferecido
+  nota?: string;                   // explicação curta da mudança
+};
+export type PedidoEdicaoSugerida = {
+  temSugestao: boolean;
+  itens: PedidoEdicaoItem[];
+  aplicadaEm?: string | null;      // ISO quando o usuário aceitou (trava re-sugestão)
+  aplicadaPor?: string | null;
+};
+
 export type PedidoConfirmacao = {
   estado: PedidoConfirmacaoEstado;
   resumo?: string;                 // 1-2 frases do que a IA entendeu da conversa
   itensAfetados?: string[];        // nomes de itens com falta / substituição / diff
+  edicao?: PedidoEdicaoSugerida;   // edição sugerida pela IA (excecao/diferenca)
   analisadoEm?: string | null;     // quando a IA rodou pela última vez
   analisadoAteTs?: string | null;  // timestamp da última msg considerada (não reanalisa o mesmo)
   porIA?: boolean;                 // true = classificado pela IA; false = corrigido por humano
