@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Building2, CalendarDays, Package, Banknote, Send, TriangleAlert, FolderOpen, FileText, Check, CheckCheck, X, Copy, Plus, Pencil, Trash2, Sparkles, Minus, Clock, Store, ChevronDown, ChevronRight, MoreHorizontal, Mail, Phone, ExternalLink, Users, MessageSquare, RefreshCw, Loader2, Radio, LayoutGrid, List, Hand, type LucideIcon } from "lucide-react";
-import { deleteDoc, doc, onSnapshot, updateDoc } from "firebase/firestore";
+import { collection, deleteDoc, doc, onSnapshot, query, updateDoc, where } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
 import { useAuth } from "../../core/auth/AuthContext";
 import { authHeader } from "../../core/firebase/idToken";
@@ -543,9 +543,99 @@ function PedidosKanban({ pedidos, fornById, podeConfig, insumos, linhaFornId, on
   );
 }
 
+// ── ConversaPedido — thread de WhatsApp do pedido (ao vivo, desde o envio) ────
+// Mostra a MESMA conversa que a IA lê pra classificar (grupo "g:<id>" ou número
+// individual em dígitos = pedido.monitorWaId, com fallback no grupo do fornecedor).
+// Assina whatsappMensagens por waId (equality → sem índice composto) e filtra as
+// mensagens posteriores ao envio.
+type ConvMsg = { id: string; direcao?: string; texto?: string; timestamp?: string; autorNome?: string; nome?: string; tipo?: string; apagada?: boolean; viaAutomacao?: boolean; midia?: unknown };
+
+function fmtHoraConversa(ts?: string): string {
+  if (!ts) return "";
+  const d = new Date(ts); if (isNaN(d.getTime())) return "";
+  const hora = d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  return d.toDateString() === new Date().toDateString() ? hora : `${d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })} ${hora}`;
+}
+function rotuloMidia(tipo?: string): string {
+  const t = (tipo || "").toLowerCase();
+  if (t.includes("image")) return "imagem";
+  if (t.includes("audio") || t.includes("ptt")) return "áudio";
+  if (t.includes("video")) return "vídeo";
+  if (t.includes("document")) return "documento";
+  if (t.includes("sticker")) return "figurinha";
+  if (t.includes("location")) return "localização";
+  return "anexo";
+}
+
+function ConversaPedido({ waId, desde }: { waId: string; desde?: string | null }) {
+  const [msgs, setMsgs] = useState<ConvMsg[]>([]);
+  const [carregando, setCarregando] = useState(true);
+  const [erro, setErro] = useState(false);
+  const fimRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!waId) { setMsgs([]); setCarregando(false); return; }
+    setCarregando(true); setErro(false);
+    const q = query(collection(db, "whatsappMensagens"), where("waId", "==", waId));
+    return onSnapshot(q, (s) => {
+      setMsgs(s.docs.map(d => ({ id: d.id, ...(d.data() as Record<string, unknown>) }) as ConvMsg));
+      setCarregando(false);
+    }, () => { setErro(true); setCarregando(false); });
+  }, [waId]);
+
+  const apos = useMemo(() => {
+    const base = desde || "";
+    return msgs
+      .filter(m => !base || (m.timestamp || "") > base)
+      .filter(m => (m.texto || "").trim() || m.apagada || (m.tipo && m.tipo !== "text"))
+      .sort((a, b) => (a.timestamp || "").localeCompare(b.timestamp || ""));
+  }, [msgs, desde]);
+
+  useEffect(() => { fimRef.current?.scrollIntoView({ block: "nearest" }); }, [apos.length]);
+
+  if (!waId) return (
+    <div className="rounded-lg border border-dashed border-gray-200 dark:border-gray-800 px-3 py-2.5 text-[12px] text-gray-400">
+      Sem conversa monitorável — este pedido não foi enviado por um grupo/linha conectada ao sistema.
+    </div>
+  );
+
+  return (
+    <div className="rounded-lg border border-gray-200 dark:border-gray-800 overflow-hidden">
+      <div className="flex items-center gap-1.5 px-2.5 py-1.5 bg-gray-50 dark:bg-gray-800/50 text-[11px] font-semibold uppercase tracking-wide text-gray-500">
+        <MessageSquare size={12} className="shrink-0" /> Conversa no WhatsApp
+        <span className="font-normal normal-case text-gray-400">· desde o envio do pedido</span>
+      </div>
+      <div className="max-h-[38vh] overflow-auto px-2.5 py-2 space-y-1.5">
+        {carregando && <div className="text-center text-[12px] text-gray-400 py-3 inline-flex items-center gap-1.5 w-full justify-center"><Loader2 size={12} className="animate-spin" /> Carregando conversa…</div>}
+        {erro && <div className="text-center text-[12px] text-rose-500 py-3">Não deu pra carregar a conversa agora.</div>}
+        {!carregando && !erro && apos.length === 0 && <div className="text-center text-[12px] text-gray-400 py-3">Nenhuma mensagem desde o envio ainda.</div>}
+        {apos.map(m => {
+          const meu = m.direcao === "out";
+          const quem = meu ? (m.viaAutomacao ? "Automático" : (m.autorNome || "nós")) : (m.autorNome || m.nome || "fornecedor");
+          const semTexto = !(m.texto || "").trim();
+          return (
+            <div key={m.id} className={`flex ${meu ? "justify-end" : "justify-start"}`}>
+              <div className={`max-w-[82%] rounded-2xl px-3 py-1.5 text-[13px] shadow-sm ${meu ? "bg-indigo-600 text-white rounded-br-sm" : "bg-gray-100 dark:bg-gray-800 text-gray-800 dark:text-gray-100 rounded-bl-sm"}`}>
+                {!meu && <div className="text-[10px] font-semibold opacity-70 mb-0.5">{quem}</div>}
+                <div className="whitespace-pre-wrap break-words">
+                  {m.apagada ? <span className="italic opacity-60">🚫 mensagem apagada</span>
+                    : (m.tipo && m.tipo !== "text" && semTexto) ? <span className="italic opacity-70">📎 {rotuloMidia(m.tipo)}</span>
+                    : m.texto}
+                </div>
+                <div className={`text-[10px] mt-0.5 text-right ${meu ? "text-indigo-200" : "text-gray-400"}`}>{fmtHoraConversa(m.timestamp)}</div>
+              </div>
+            </div>
+          );
+        })}
+        <div ref={fimRef} />
+      </div>
+    </div>
+  );
+}
+
 // ── PedidoDetalheModal — detalhe do pedido (abre ao clicar no card) ──────────
-function PedidoDetalheModal({ pedido, monitoravel, podeConfig, confBusy, onEnviar, onEditar, onReceber, onVerificar, onMarcar, onClose }: {
-  pedido: Pedido; monitoravel: boolean; podeConfig: boolean; confBusy: boolean;
+function PedidoDetalheModal({ pedido, monitoravel, podeConfig, confBusy, convWaId, onEnviar, onEditar, onReceber, onVerificar, onMarcar, onClose }: {
+  pedido: Pedido; monitoravel: boolean; podeConfig: boolean; confBusy: boolean; convWaId: string;
   onEnviar: () => void; onEditar: () => void; onReceber: () => void; onVerificar: () => void; onMarcar: (e: PedidoConfirmacaoEstado) => void; onClose: () => void;
 }) {
   const conf = pedido.confirmacao;
@@ -599,6 +689,8 @@ function PedidoDetalheModal({ pedido, monitoravel, podeConfig, confBusy, onEnvia
 
         {pedido.observacaoGeral && <div className="text-[12px] text-gray-600 dark:text-gray-300 italic">{pedido.observacaoGeral}</div>}
         {pedido.observacaoRecebimento && <div className="text-[12px] text-amber-700 dark:text-amber-400 italic inline-flex items-center gap-1"><Package size={12} className="shrink-0" /> {pedido.observacaoRecebimento}</div>}
+
+        <ConversaPedido waId={convWaId} desde={pedido.enviadoEm} />
 
         {mostraConf && podeConfig && (
           <div className="rounded-lg border border-gray-200 dark:border-gray-800 p-2.5">
@@ -828,6 +920,7 @@ function PedidoKanbanCard({ pedido, fornecedor, monitoravel, podeConfig, insumos
       {detalheOpen && (
         <PedidoDetalheModal
           pedido={pedido} monitoravel={monitoravel} podeConfig={podeConfig} confBusy={confBusy}
+          convWaId={pedido.monitorWaId || fornecedor?.whatsappGrupoWaId || ""}
           onEnviar={() => { setDetalheOpen(false); setEnviarOpen(true); }}
           onEditar={() => { setDetalheOpen(false); setEditarOpen(true); }}
           onReceber={() => { setDetalheOpen(false); onReceber(); }}
