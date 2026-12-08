@@ -153,7 +153,7 @@ export function AdmissaoConfig({ rid, activeRestaurant }: Props) {
       let folderNome: string;
       if (empresaRoot) {
         // Fonte única (Arquivos): {raiz empresa}/Pessoas | X/Empregados.
-        folderId = await ensureDestino(empresaRoot, nome, "admissao");
+        folderId = await ensureDestino(empresaRoot, nome, "admissao", [], rid);
         folderNome = "Pessoas › Empregados › Empregados Ativos";
       } else {
         // Legado: pasta plana "Empregados Ativos — X".

@@ -124,7 +124,7 @@ export function TarefasPage() {
       const nome = `laudo-${p.titulo.toLowerCase().replace(/[^\w]+/g, "-").slice(0, 40)}-${p.vencimento.replace(/-/g, "")}.${ext}`;
       const renomeado = new File([file], nome, { type: file.type });
       if (!(await centralConfigured())) await requestAccessToken();
-      const folderId = await ensureDestino(rootId, "", "prazosApp");
+      const folderId = await ensureDestino(rootId, "", "prazosApp", [], activeRest?.id);
       const up = await uploadFileToFolder(folderId, renomeado);
       await updateDoc(doc(db, "prazos", p.id), sanitizeForFirestore({ laudo: { driveFileId: up.id, driveUrl: (up as { webViewLink?: string }).webViewLink || null, nome, anexadoEm: new Date().toISOString(), anexadoPor: pessoa?.id || null, anexadoPorNome: pessoa?.nome || null }, atualizadoEm: new Date().toISOString() }));
       alert("Laudo anexado. Clique em concluir de novo pra fechar o prazo.");

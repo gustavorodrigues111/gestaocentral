@@ -83,6 +83,17 @@ export async function centralListSubfolders(parentId: string): Promise<Array<{ i
   return folders;
 }
 
+// Lê o carimbo de dono (appProperties) da pasta raiz da empresa.
+export async function centralGetProps(folderId: string): Promise<Record<string, string>> {
+  const { props } = await post<{ props: Record<string, string> }>("getProps", { folderId });
+  return props || {};
+}
+
+// Grava o carimbo de dono (appProperties) na pasta raiz da empresa.
+export async function centralSetProps(folderId: string, props: Record<string, string>): Promise<void> {
+  await post("setProps", { folderId, props });
+}
+
 // Move uma pasta pra dentro de outro pai (id não muda). name opcional renomeia.
 export async function centralMoveFolder(folderId: string, newParentId: string, name?: string): Promise<void> {
   await post("moveFolder", { folderId, newParentId, ...(name ? { name } : {}) });

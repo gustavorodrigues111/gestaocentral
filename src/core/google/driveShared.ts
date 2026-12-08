@@ -14,6 +14,7 @@ import type { DriveFile } from "./driveClient";
 import {
   centralConfigured, centralEnsureFolder, centralUpload,
   centralDownloadBase64, centralListFolder, centralListSubfolders,
+  centralGetProps, centralSetProps,
 } from "./driveCentral";
 import {
   SUBPASTAS_EMPREGADO, PASTA_DOCS_A_ASSINAR, PASTA_DOCS_ASSINADOS,
@@ -45,6 +46,23 @@ export async function downloadDriveFileBase64(fileId: string): Promise<string> {
 
 export async function listFolderFiles(folderId: string): Promise<DriveFile[]> {
   return (await centralConfigured()) ? centralListFolder(folderId) : browser.listFolderFiles(folderId);
+}
+
+// ── Carimbo de dono da pasta raiz (gcEmpresaId) ──────────────────────────────
+// Só funciona pela conta central (onde temos token p/ ler/gravar appProperties).
+// No fallback navegador vira no-op e a verificação é pulada (não trava uploads).
+const CHAVE_DONO = "gcEmpresaId";
+
+// Devolve o empresaId carimbado na pasta, ou null (não carimbada / central off).
+export async function getFolderOwnerId(folderId: string): Promise<string | null> {
+  if (!folderId || !(await centralConfigured())) return null;
+  try { return (await centralGetProps(folderId))[CHAVE_DONO] || null; } catch { return null; }
+}
+
+// Carimba a pasta raiz como pertencente a `empresaId` (idempotente, best-effort).
+export async function stampFolderOwner(folderId: string, empresaId: string): Promise<void> {
+  if (!folderId || !empresaId || !(await centralConfigured())) return;
+  try { await centralSetProps(folderId, { [CHAVE_DONO]: empresaId }); } catch { /* best-effort: não trava */ }
 }
 
 // Garante as subpastas padrão dentro de uma pasta de empregado.

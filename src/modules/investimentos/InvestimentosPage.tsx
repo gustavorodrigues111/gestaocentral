@@ -10,7 +10,7 @@ import { uploadFileToFolder } from "../../core/google/driveClient";
 import { pickDriveFolder } from "../../core/google/drivePicker";
 import { centralConfigured, centralEnsureFolder, centralUpload, parseDriveFolderId } from "../../core/google/driveCentral";
 import { useRestaurant } from "../../core/restaurant/RestaurantContext";
-import { ensureDestino } from "../arquivos/caminhos";
+import { ensureDestino, rotuloDestino } from "../arquivos/caminhos";
 import { fmtBR } from "../../core/utils/date";
 import { INVEST_FORMA_LABEL, investFormaLabel } from "../../core/types";
 import type { InvestProjeto, InvestCategoria, InvestLancamento, InvestParcela, InvestForma, InvestPagador, InvestConfig } from "../../core/types";
@@ -796,7 +796,7 @@ function ProjetoModal(props: {
         let subId: string;
         if (empresaRoot) {
           // Fonte única (Arquivos): {raiz empresa}/Administrativo | X/Comprovantes de Investimento/<projeto>.
-          subId = await ensureDestino(empresaRoot, empresaNome || "", "investimentos", [nome.trim()]);
+          subId = await ensureDestino(empresaRoot, empresaNome || "", "investimentos", [nome.trim()], rid);
         } else {
           // Legado: raiz própria colada na config do módulo.
           let rootId = driveRootId;
@@ -851,6 +851,12 @@ function ProjetoModal(props: {
               </>
             )}
             <div className="text-[11px] text-gray-400 mt-1">Comprovantes nomeados <b>Estabelecimento_Data</b>.</div>
+            {empresaRoot && nome.trim() && (
+              <div className="mt-2 text-[11px] text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/30 rounded-lg px-2.5 py-1.5 flex items-start gap-1.5">
+                <FolderOpen size={13} className="shrink-0 mt-0.5" />
+                <span>Vai salvar em: <b>{rotuloDestino(empresaNome || "", "investimentos", [nome.trim()])}</b></span>
+              </div>
+            )}
           </>
         ) : central === false ? (
           <>

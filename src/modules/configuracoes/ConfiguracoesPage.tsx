@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { Lock, Globe, Lightbulb, Settings, Pencil, Building2, MapPin, Cloud, CalendarDays, Coins, Megaphone, Square, Store, ChefHat, type LucideIcon } from "lucide-react";
-import { addDoc, collection, deleteDoc, doc, onSnapshot, query, updateDoc, where } from "firebase/firestore";
+import { addDoc, collection, deleteDoc, doc, getDocs, onSnapshot, query, updateDoc, where } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
 import { sanitizeForFirestore } from "../../core/firebase/sanitize";
 import { useAuth } from "../../core/auth/AuthContext";
@@ -15,6 +15,7 @@ import { UNIDADE_TIPO_LABEL } from "../../core/types";
 import type { Endereco, ModuleArea, ModuleId, Unidade, UnidadeTipo } from "../../core/types";
 import { isValidSubdomain } from "../../core/restaurant/subdomain";
 import { pickDriveFolder } from "../../core/google/drivePicker";
+import { getFolderOwnerId, stampFolderOwner } from "../../core/google/driveShared";
 import { fmtBR } from "../../core/utils/date";
 import { EncerrarUnidadeModal } from "./EncerrarUnidadeModal";
 import { PageContainer } from "../../core/ui/PageContainer";
@@ -320,7 +321,26 @@ function DriveRaizForm({ rid, atualId, atualNome, podeConfig }: {
     setErro(""); setSalvando(true);
     try {
       const pasta = await pickDriveFolder("Pasta raiz deste restaurante no Drive");
-      if (pasta) await updateDoc(doc(db, "restaurants", rid), { driveRootFolderId: pasta.id, driveRootFolderNome: pasta.name });
+      if (!pasta) return;
+      // Trava anti-mistura 1: nenhuma OUTRA empresa pode apontar pra mesma pasta
+      // raiz (senão os documentos das duas se misturariam na mesma árvore).
+      const mesmas = await getDocs(query(collection(db, "restaurants"), where("driveRootFolderId", "==", pasta.id)));
+      const outra = mesmas.docs.find((d) => d.id !== rid);
+      if (outra) {
+        const nomeOutra = (outra.data() as { nome?: string }).nome || "outra empresa";
+        setErro(`Essa pasta já é a raiz de "${nomeOutra}". Escolha uma pasta diferente — duas empresas não podem compartilhar a mesma raiz no Drive.`);
+        return;
+      }
+      // Trava anti-mistura 2: a pasta não pode estar carimbada como de outra
+      // empresa (só vale com a conta central; senão retorna null e é ignorado).
+      const dono = await getFolderOwnerId(pasta.id);
+      if (dono && dono !== rid) {
+        setErro("Essa pasta do Drive está carimbada como de outra empresa. Escolha uma pasta vazia ou própria desta empresa.");
+        return;
+      }
+      await updateDoc(doc(db, "restaurants", rid), { driveRootFolderId: pasta.id, driveRootFolderNome: pasta.name });
+      // Carimba a pasta como desta empresa — protege os uploads futuros.
+      await stampFolderOwner(pasta.id, rid);
     } catch (e) { setErro(e instanceof Error ? e.message : "Falha ao selecionar a pasta."); }
     finally { setSalvando(false); }
   }

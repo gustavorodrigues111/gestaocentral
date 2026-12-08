@@ -15,7 +15,7 @@
 // Usa a MESMA primitiva central-aware dos módulos (central quando configurada,
 // navegador como fallback) — assim ensureDestino é drop-in de ensureModuloFolder,
 // preservando o fallback. Ver driveShared.
-import { findOrCreateSubfolder, listSubfolders } from "../../core/google/driveShared";
+import { findOrCreateSubfolder, listSubfolders, getFolderOwnerId, stampFolderOwner } from "../../core/google/driveShared";
 import {
   AREAS_MODELO, nomeAreaEmpresa, normNome,
   pastaCasaArea, pastaCasaContainerEmpregados,
@@ -72,8 +72,27 @@ export async function ensureCaminho(
   rootId: string,
   empresaNome: string,
   caminho: string[],
+  empresaId?: string,          // id do restaurante ativo — ativa a guarda de dono
 ): Promise<string> {
   if (!rootId) throw new Error("Empresa sem pasta raiz vinculada (driveRootFolderId).");
+
+  // ── Guarda anti-mistura: a pasta raiz carrega um carimbo de dono (gcEmpresaId).
+  // Se o carimbo existe e é de OUTRA empresa, bloqueia (vínculo trocado/duplicado).
+  // Se ainda não tem carimbo (pasta legada), carimba agora com a empresa atual
+  // (retroativo) — a partir daí fica protegida. Só roda quando empresaId é passado
+  // e a conta central está configurada; senão é no-op e nada trava.
+  if (empresaId) {
+    const dono = await getFolderOwnerId(rootId);
+    if (dono && dono !== empresaId) {
+      throw new Error(
+        `Pasta raiz do Drive bloqueada: ela está carimbada como de OUTRA empresa. ` +
+        `Upload cancelado pra não misturar documentos entre empresas. ` +
+        `Revise o vínculo da pasta em Configurações › Google Drive.`,
+      );
+    }
+    if (!dono) await stampFolderOwner(rootId, empresaId);   // carimbo retroativo
+  }
+
   if (!caminho.length) return rootId;
 
   const [areaNome, ...resto] = caminho;
@@ -120,8 +139,21 @@ export async function ensureDestino(
   empresaNome: string,
   chave: keyof typeof DESTINOS | string,
   extras: string[] = [],
+  empresaId?: string,          // id do restaurante ativo — ativa a guarda de dono
 ): Promise<string> {
   const base = DESTINOS[chave as string];
   if (!base) throw new Error(`Destino desconhecido no módulo Arquivos: "${chave}". Cadastre em DESTINOS.`);
-  return ensureCaminho(rootId, empresaNome, [...base, ...extras]);
+  return ensureCaminho(rootId, empresaNome, [...base, ...extras], empresaId);
+}
+
+// Rótulo humano do destino (breadcrumb), sem bater no Drive — pra mostrar ao
+// operador ANTES de confirmar o upload ("Sororoca › Financeiro › …"). Pega o
+// erro humano de subir com a empresa errada selecionada.
+export function rotuloDestino(
+  empresaNome: string,
+  chave: keyof typeof DESTINOS | string,
+  extras: string[] = [],
+): string {
+  const base = DESTINOS[chave as string] || [];
+  return [empresaNome || "Empresa", ...base, ...extras].filter(Boolean).join(" › ");
 }

@@ -26,7 +26,7 @@ import { enviarWhatsapp } from "../../core/whatsapp/enviar";
 import type { AnexoFechamento, ComandaCadastro, ComandaConsumo, FechamentoCaixa, GrupoAnexoFechamento, MaquininhaFechamento, Pessoa, TurnoCaixa } from "../../core/types";
 import { GRUPO_ANEXO_LABEL, TURNO_CAIXA_LABEL } from "../../core/types";
 import { findOrCreateSubfolder, uploadFileToFolder } from "../../core/google/driveShared";
-import { ensureDestino } from "../arquivos/caminhos";
+import { ensureDestino, rotuloDestino } from "../arquivos/caminhos";
 import { authHeader } from "../../core/firebase/idToken";
 import { paraOcrBlock, carimbarImagem } from "../../core/imagem/processarImagem";
 import { exportarFechamentosPDF, exportarFechamentosXLSX, exportarComandasPDF, exportarComandasXLSX } from "./exportFechamentos";
@@ -686,7 +686,7 @@ function NovoFechamentoModal({ rid, restaurant, pessoas, por, recentes, onClose,
       if (anexos.length && !driveFeitoRef.current) {
         // {raiz}/planejamento.app/Fechamentos / <dia dd.mm.aaaa> / <turno> /
         passo = "abrir a pasta Fechamentos no Drive";
-        const base = await comTimeout(ensureDestino(restaurant.driveRootFolderId as string, "", "fechamentosApp"), 30000, passo);
+        const base = await comTimeout(ensureDestino(restaurant.driveRootFolderId as string, restaurant.nome || "", "fechamentosApp", [], rid), 30000, passo);
         passo = `abrir a pasta do dia (${diaLabel(data)}) no Drive`;
         const diaId = await comTimeout(findOrCreateSubfolder(base, diaLabel(data)), 30000, passo);
         passo = `abrir a pasta do turno (${TURNO_CAIXA_LABEL[turno]}) no Drive`;
@@ -954,6 +954,12 @@ function NovoFechamentoModal({ rid, restaurant, pessoas, por, recentes, onClose,
               <div>
                 <label className="text-xs font-semibold text-gray-600 dark:text-gray-400 block mb-0.5">Observação <span className="font-normal text-gray-400">— opcional</span></label>
                 <textarea value={observacao} onChange={(e) => setObservacao(e.target.value)} rows={2} className={inputCls} />
+              </div>
+            )}
+            {anexos.length > 0 && restaurant.driveRootFolderId && (
+              <div className="text-[11px] text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/30 rounded-lg px-2.5 py-1.5 flex items-start gap-1.5">
+                <FolderOpen size={13} className="shrink-0 mt-0.5" />
+                <span>Anexos vão pra: <b>{rotuloDestino(restaurant.nome || "", "fechamentosApp", [diaLabel(data), TURNO_CAIXA_LABEL[turno]])}</b></span>
               </div>
             )}
             {erro && <div className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2 flex items-center gap-1.5"><TriangleAlert size={14} className="shrink-0" /> {erro}</div>}

@@ -313,6 +313,26 @@ export async function setTrashed(fileId: string, trashed: boolean, token: string
   );
 }
 
+// ── appProperties: carimbo invisível de "dono" da pasta (empresaId) ──────────
+// appProperties são pares chave→valor privados do app (não aparecem pro usuário
+// no Drive). Usamos pra gravar `gcEmpresaId` na pasta raiz de cada empresa e
+// barrar, no upload, que documentos de uma empresa caiam na pasta de outra.
+
+// Lê os appProperties de um item (pasta/arquivo). {} se não houver nenhum.
+export async function getAppProperties(fileId: string, token: string): Promise<Record<string, string>> {
+  const res = await driveFetch(`${DRIVE_API}/files/${encodeURIComponent(fileId)}?fields=appProperties&${ALL_DRIVES}`, { method: "GET" }, token);
+  const j = (await res.json()) as { appProperties?: Record<string, string> };
+  return j.appProperties || {};
+}
+
+// Mescla appProperties (PATCH mescla chaves; valor null removeria a chave).
+export async function setAppProperties(fileId: string, props: Record<string, string>, token: string): Promise<void> {
+  await driveFetch(
+    `${DRIVE_API}/files/${encodeURIComponent(fileId)}?fields=id&${ALL_DRIVES}`,
+    { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ appProperties: props }) }, token,
+  );
+}
+
 // Cota de armazenamento da conta central (pra avaliar espaço antes de copiar).
 export async function getAbout(token: string): Promise<{ limit?: number; usage?: number; usageInDrive?: number }> {
   const res = await driveFetch(`${DRIVE_API}/about?fields=storageQuota`, { method: "GET" }, token);

@@ -245,7 +245,7 @@ export function PrazosPage() {
       // Central-aware: com conta central, a pasta e o upload são pela central (o
       // operador não precisa ter acesso Google à pasta). Sem central, pede token.
       if (!(await centralConfigured())) await requestAccessToken();
-      const folderId = await ensureDestino(rootId, "", "prazosApp");
+      const folderId = await ensureDestino(rootId, "", "prazosApp", [], activeRestaurant?.id);
       const up = await uploadFileToFolder(folderId, renomeado);
       await updateDoc(doc(db, "prazos", p.id), sanitizeForFirestore({ laudo: { driveFileId: up.id, driveUrl: (up as { webViewLink?: string }).webViewLink || null, nome, anexadoEm: new Date().toISOString(), anexadoPor: me?.id || null, anexadoPorNome: me?.nome || null }, atualizadoEm: new Date().toISOString() }));
     } catch (e) { setErro(e instanceof Error ? e.message : "Falha ao subir o laudo."); }
