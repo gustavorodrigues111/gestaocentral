@@ -804,7 +804,8 @@ export const CATALOGO: CatalogoModulo[] = [
       { id: "excluir",    label: "Excluir pedido de vez (prefira cancelar)", sensivel: true },
       { id: "produtos",   label: "Config: eventos, produtos e preços (catálogo)" },
       { id: "frete",      label: "Config: parâmetros de frete" },
-      { id: "relatorios", label: "Ver dashboard/produção e exportar", sensivel: true },
+      { id: "faturamento", label: "Ver o faturamento total (R$) na lista de pedidos", sensivel: true },
+      { id: "relatorios", label: "Ver produção e exportar (PDF/XLSX)", sensivel: true },
     ],
   },
   {

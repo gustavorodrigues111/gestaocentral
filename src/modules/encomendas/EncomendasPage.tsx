@@ -98,6 +98,7 @@ export function EncomendasPage() {
   const podeFrete = can("encomendas", "frete");
   const podeConfig = podeProdutos || podeFrete;
   const podeRelatorios = can("encomendas", "relatorios") || podeProdutos;
+  const podeFaturamento = can("encomendas", "faturamento");
 
   const [eventos, setEventos] = useState<EncomendaEvento[]>([]);
   const [pedidos, setPedidos] = useState<Encomenda[]>([]);
@@ -213,7 +214,7 @@ export function EncomendasPage() {
             rid={rid} me={me} restNome={restNome}
             eventos={eventos} eventosAtivos={eventosAtivos} eventoAtivo={eventoAtivo} eventoAtivoId={eventoAtivoId} onSelEvento={setEventoAtivoId}
             pedidos={pedidosEvento} rascunhos={rascunhosEvento}
-            podeLancar={podeLancar} podeEditar={podeEditar} podeCancelar={podeCancelar} podeExcluir={podeExcluir} podeRelatorios={podeRelatorios} podeProdutos={podeProdutos} podeConfig={podeConfig}
+            podeLancar={podeLancar} podeEditar={podeEditar} podeCancelar={podeCancelar} podeExcluir={podeExcluir} podeRelatorios={podeRelatorios} podeFaturamento={podeFaturamento} podeProdutos={podeProdutos} podeConfig={podeConfig}
             onNovo={iniciarNovo} onEditar={abrirEdicao} onAbrirRascunho={abrirRascunho} onIrConfig={() => setTab("config")}
           />
         )
@@ -869,12 +870,12 @@ function HomePedidos(props: {
   rid: string; me: Me; restNome: string;
   eventos: EncomendaEvento[]; eventosAtivos: EncomendaEvento[]; eventoAtivo: EncomendaEvento | null; eventoAtivoId: string; onSelEvento: (id: string) => void;
   pedidos: Encomenda[]; rascunhos: EncomendaRascunho[];
-  podeLancar: boolean; podeEditar: boolean; podeCancelar: boolean; podeExcluir: boolean; podeRelatorios: boolean; podeProdutos: boolean; podeConfig: boolean;
+  podeLancar: boolean; podeEditar: boolean; podeCancelar: boolean; podeExcluir: boolean; podeRelatorios: boolean; podeFaturamento: boolean; podeProdutos: boolean; podeConfig: boolean;
   onNovo: () => void; onEditar: (p: Encomenda) => void; onAbrirRascunho: (r: EncomendaRascunho) => void; onIrConfig: () => void;
 }) {
   const {
     me, restNome, eventos, eventosAtivos, eventoAtivo, eventoAtivoId, onSelEvento, pedidos, rascunhos,
-    podeLancar, podeEditar, podeCancelar, podeExcluir, podeRelatorios, podeProdutos, podeConfig,
+    podeLancar, podeEditar, podeCancelar, podeExcluir, podeRelatorios, podeFaturamento, podeProdutos, podeConfig,
     onNovo, onEditar, onAbrirRascunho, onIrConfig,
   } = props;
   const [encerrar, setEncerrar] = useState(false);
@@ -939,7 +940,7 @@ function HomePedidos(props: {
       {/* Lista de pedidos do evento */}
       <PedidosTab
         pedidos={pedidos} me={me} restNome={restNome} dataPadrao={eventoAtivo?.dataPadrao || todayIso()}
-        podeEditar={podeEditar} podeCancelar={podeCancelar} podeExcluir={podeExcluir} podeRelatorios={podeRelatorios}
+        podeEditar={podeEditar} podeCancelar={podeCancelar} podeExcluir={podeExcluir} podeRelatorios={podeRelatorios} podeFaturamento={podeFaturamento}
         onEditar={onEditar}
       />
 
@@ -984,10 +985,10 @@ function RascunhoCard({ r, podeLancar, onAbrir }: { r: EncomendaRascunho; podeLa
 
 function PedidosTab(props: {
   pedidos: Encomenda[]; me: Me; restNome: string; dataPadrao: string;
-  podeEditar: boolean; podeCancelar: boolean; podeExcluir: boolean; podeRelatorios: boolean;
+  podeEditar: boolean; podeCancelar: boolean; podeExcluir: boolean; podeRelatorios: boolean; podeFaturamento: boolean;
   onEditar: (p: Encomenda) => void;
 }) {
-  const { pedidos, me, restNome, dataPadrao, podeEditar, podeCancelar, podeExcluir, podeRelatorios, onEditar } = props;
+  const { pedidos, me, restNome, dataPadrao, podeEditar, podeCancelar, podeExcluir, podeRelatorios, podeFaturamento, onEditar } = props;
   const [data, setData] = useState(dataPadrao);
   const [todas, setTodas] = useState(false);
   const [busca, setBusca] = useState("");
@@ -1019,9 +1020,9 @@ function PedidosTab(props: {
         {podeRelatorios && <Button variant="secondary" onClick={() => void exportarEncomendasXLSX(filtrados, restNome)} disabled={filtrados.length === 0}><Download size={16} /> Exportar</Button>}
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+      <div className={`grid grid-cols-2 ${podeFaturamento ? "sm:grid-cols-4" : "sm:grid-cols-3"} gap-2`}>
         <Stat label="Pedidos" valor={String(ativos.length)} />
-        <Stat label="Faturamento" valor={brl(faturamento)} />
+        {podeFaturamento && <Stat label="Faturamento" valor={brl(faturamento)} />}
         <Stat label="Entregas" valor={String(entregas)} />
         <Stat label="Sem pagamento" valor={String(semPgto)} />
       </div>
@@ -1447,14 +1448,42 @@ function CatalogoItemModal({ rid, eventoId, item, categorias, onClose }: { rid: 
 // ════════════════════════════════════════════════════════════════════════════
 //  Aba Frete (config)
 // ════════════════════════════════════════════════════════════════════════════
+// Compõe o endereço de origem (string enviada à Routes API) a partir das partes.
+function comporOrigem(p: { rua?: string; numero?: string; bairro?: string; cidade?: string; uf?: string; cep?: string }): string {
+  return [
+    [p.rua, p.numero].filter(Boolean).join(", "),
+    p.bairro, [p.cidade, p.uf].filter(Boolean).join("/"), p.cep && `CEP ${p.cep}`,
+  ].filter(Boolean).join(", ");
+}
+
 function ConfigTab({ rid, cfg }: { rid: string; cfg: EncomendaConfig }) {
   const [porKm, setPorKm] = useState(String(cfg.fretePorKm));
   const [margem, setMargem] = useState(String(Math.round(cfg.freteMargem * 100)));
   const [minimo, setMinimo] = useState(String(cfg.freteMinimo));
   const [maxKm, setMaxKm] = useState(String(cfg.freteMaxKm));
-  const [origem, setOrigem] = useState(cfg.origemEndereco || "");
+  // Origem estruturada (igual ao endereço do cliente: CEP → busca → número).
+  const [cep, setCep] = useState(cfg.origemCep || "");
+  const [rua, setRua] = useState(cfg.origemRua || "");
+  const [numero, setNumero] = useState(cfg.origemNumero || "");
+  const [comp, setComp] = useState(cfg.origemComplemento || "");
+  const [bairro, setBairro] = useState(cfg.origemBairro || "");
+  const [cidade, setCidade] = useState(cfg.origemCidade || "");
+  const [uf, setUf] = useState(cfg.origemUf || "");
+  const [buscandoCep, setBuscandoCep] = useState(false);
+  const [cepMsg, setCepMsg] = useState("");
   const [salvando, setSalvando] = useState(false);
   const [ok, setOk] = useState(false);
+
+  const origemComposta = comporOrigem({ rua, numero, bairro, cidade, uf, cep });
+
+  async function lookupCep() {
+    setCepMsg(""); setBuscandoCep(true);
+    try {
+      const e = await buscarCep(cep);
+      if (!e) { setCepMsg("CEP não encontrado — preencha à mão."); return; }
+      setRua(e.logradouro); setBairro(e.bairro); setCidade(e.cidade); setUf(e.uf); setCep(formatarCep(e.cep));
+    } finally { setBuscandoCep(false); }
+  }
 
   async function salvar() {
     setSalvando(true); setOk(false);
@@ -1465,7 +1494,10 @@ function ConfigTab({ rid, cfg }: { rid: string; cfg: EncomendaConfig }) {
         freteMargem: (parseNum(margem) ?? Math.round(cfg.freteMargem * 100)) / 100,
         freteMinimo: parseNum(minimo) ?? cfg.freteMinimo,
         freteMaxKm: parseNum(maxKm) ?? cfg.freteMaxKm,
-        origemEndereco: origem.trim(),
+        origemEndereco: origemComposta,
+        origemCep: cep.trim() || undefined, origemRua: rua.trim() || undefined, origemNumero: numero.trim() || undefined,
+        origemComplemento: comp.trim() || undefined, origemBairro: bairro.trim() || undefined,
+        origemCidade: cidade.trim() || undefined, origemUf: uf.trim() || undefined,
       });
       setOk(true); setTimeout(() => setOk(false), 2500);
     } finally { setSalvando(false); }
@@ -1473,14 +1505,35 @@ function ConfigTab({ rid, cfg }: { rid: string; cfg: EncomendaConfig }) {
 
   return (
     <div className="max-w-xl space-y-4">
-      <div className="text-sm text-gray-500">Parâmetros do cálculo de frete por rota de carro. A fórmula é: <b>máximo(mínimo, km × (1 + margem) × R$/km)</b>, arredondado pra cima.</div>
+      <div className="text-sm text-gray-500">Parâmetros do cálculo de frete por <b>rota de carro</b> (não é linha reta). A fórmula é: <b>máximo(mínimo, km × (1 + margem) × R$/km)</b>, arredondado pra cima.</div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div><label className={LBL}>R$ por km</label><input className={INP} inputMode="decimal" value={porKm} onChange={e => setPorKm(e.target.value)} /></div>
         <div><label className={LBL}>Margem de segurança (%)</label><input className={INP} inputMode="decimal" value={margem} onChange={e => setMargem(e.target.value)} /></div>
         <div><label className={LBL}>Frete mínimo (R$)</label><input className={INP} inputMode="decimal" value={minimo} onChange={e => setMinimo(e.target.value)} /></div>
         <div><label className={LBL}>Limite de km (acima: combinar)</label><input className={INP} inputMode="decimal" value={maxKm} onChange={e => setMaxKm(e.target.value)} /></div>
       </div>
-      <div><label className={LBL}>Endereço de origem (loja)</label><input className={INP} value={origem} onChange={e => setOrigem(e.target.value)} placeholder="Rua, número, bairro, cidade/UF" /></div>
+
+      {/* Endereço de origem (de onde sai a entrega) — igual ao do cliente */}
+      <div className="border-t border-gray-100 dark:border-gray-800 pt-3 space-y-3">
+        <div className="text-sm font-semibold text-gray-700 dark:text-gray-300">Endereço de origem (de onde sai a entrega)</div>
+        <div className="flex gap-2 items-end">
+          <div className="flex-1"><label className={LBL}>CEP</label><input className={INP} inputMode="numeric" value={cep} onChange={e => setCep(formatarCep(e.target.value))} placeholder="00000-000" /></div>
+          <Button variant="secondary" onClick={() => void lookupCep()} disabled={buscandoCep}>{buscandoCep ? "Buscando…" : "Buscar"}</Button>
+        </div>
+        {cepMsg && <div className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">{cepMsg}</div>}
+        <div><label className={LBL}>Rua</label><input className={INP} value={rua} onChange={e => setRua(e.target.value)} /></div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div><label className={LBL}>Número</label><input className={INP} value={numero} onChange={e => setNumero(e.target.value)} /></div>
+          <div><label className={LBL}>Complemento</label><input className={INP} value={comp} onChange={e => setComp(e.target.value)} /></div>
+          <div><label className={LBL}>Bairro</label><input className={INP} value={bairro} onChange={e => setBairro(e.target.value)} /></div>
+          <div className="grid grid-cols-[1fr_auto] gap-2">
+            <div><label className={LBL}>Cidade</label><input className={INP} value={cidade} onChange={e => setCidade(e.target.value)} /></div>
+            <div><label className={LBL}>UF</label><input className={`${INP} w-16`} value={uf} onChange={e => setUf(e.target.value)} /></div>
+          </div>
+        </div>
+        {origemComposta && <div className="text-xs text-gray-500">Origem do cálculo: <b>{origemComposta}</b></div>}
+      </div>
+
       <div className="text-xs text-gray-500 bg-gray-50 dark:bg-gray-800/50 rounded-lg px-3 py-2">
         O cálculo automático por rota usa a Google Routes API. Enquanto a chave não estiver configurada no servidor, a equipe informa o km à mão — o automático liga sozinho quando a chave for adicionada.
       </div>

@@ -25,6 +25,9 @@ export function configComDefaults(c: EncomendaConfig | null, rid: string): Encom
     freteMinimo: c?.freteMinimo ?? FRETE_DEFAULT.freteMinimo,
     freteMaxKm: c?.freteMaxKm ?? FRETE_DEFAULT.freteMaxKm,
     origemEndereco: c?.origemEndereco ?? FRETE_DEFAULT.origemEndereco,
+    origemCep: c?.origemCep, origemRua: c?.origemRua, origemNumero: c?.origemNumero,
+    origemComplemento: c?.origemComplemento, origemBairro: c?.origemBairro,
+    origemCidade: c?.origemCidade, origemUf: c?.origemUf,
   };
 }
 

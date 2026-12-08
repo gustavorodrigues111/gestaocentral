@@ -8035,6 +8035,9 @@ export type EncomendaConfig = {
   freteMargem: number;       // 0.15 = 15%
   freteMinimo: number;       // R$ 20
   freteMaxKm: number;        // 15 km → acima: combinar com gerente
-  origemEndereco?: string;   // endereço da loja (origem do frete)
+  origemEndereco?: string;   // endereço da loja composto (string enviada à Routes API)
+  // Partes estruturadas da origem (preenchidas via CEP, iguais ao endereço do cliente)
+  origemCep?: string; origemRua?: string; origemNumero?: string; origemComplemento?: string;
+  origemBairro?: string; origemCidade?: string; origemUf?: string;
   atualizadoEm?: string;
 };
