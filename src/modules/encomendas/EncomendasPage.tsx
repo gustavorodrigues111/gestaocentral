@@ -10,12 +10,12 @@
 //  EVENTO em transação (não perde nem duplica). Sem PDF no Drive e sem e-mail —
 //  só registra; exportação é botão (PDF da comanda / XLSX / produção).
 // ════════════════════════════════════════════════════════════════════════════
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useParams } from "react-router-dom";
 import {
   Package, ClipboardList, ChefHat, BookOpen, Settings, Plus, Minus, Trash2,
-  Download, Search, Pencil, Ban, FileDown, FileText, Printer, Truck, Store, Check,
-  ChevronLeft, ChevronRight, Lock, CalendarDays,
+  Download, Search, Pencil, Ban, FileDown, FileText, Printer, Truck, Store, Check, Paperclip,
+  ChevronLeft, ChevronRight, ChevronDown, Lock, CalendarDays, SlidersHorizontal,
 } from "lucide-react";
 import { useAuth } from "../../core/auth/AuthContext";
 import { useRestaurant } from "../../core/restaurant/RestaurantContext";
@@ -29,7 +29,10 @@ import { buscarCep, formatarCep } from "../sites/cepHelper";
 import type {
   Encomenda, EncomendaCatalogoItem, EncomendaConfig, EncomendaEvento, EncomendaItem, EncomendaModo, EncomendaOpcaoPreco, EncomendaRascunho, EncomendaStatus,
 } from "../../core/types";
-import { ENCOMENDA_STATUS, ENCOMENDA_STATUS_LABEL } from "../../core/types";
+import { ENCOMENDA_STATUS, ENCOMENDA_STATUS_LABEL, ENCOMENDA_FORMA_PAGAMENTO, ENCOMENDA_FORMA_PAGAMENTO_LABEL } from "../../core/types";
+import type { EncomendaFormaPagamento } from "../../core/types";
+import { ref as storageRef, uploadBytesResumable, getDownloadURL } from "firebase/storage";
+import { storage } from "../../core/firebase/config";
 import * as repo from "./encomendasRepo";
 import { CATALOGO_SEED } from "./catalogoSeed";
 import { calcularFrete, configComDefaults } from "./frete";
@@ -988,19 +991,28 @@ function PedidosTab(props: {
   podeEditar: boolean; podeCancelar: boolean; podeExcluir: boolean; podeRelatorios: boolean; podeFaturamento: boolean;
   onEditar: (p: Encomenda) => void;
 }) {
-  const { pedidos, me, restNome, dataPadrao, podeEditar, podeCancelar, podeExcluir, podeRelatorios, podeFaturamento, onEditar } = props;
-  const [data, setData] = useState(dataPadrao);
-  const [todas, setTodas] = useState(false);
+  const { pedidos, me, restNome, podeEditar, podeCancelar, podeExcluir, podeRelatorios, podeFaturamento, onEditar } = props;
   const [busca, setBusca] = useState("");
-  const [status, setStatus] = useState<EncomendaStatus | "">("");
+  const [statusSel, setStatusSel] = useState<Set<EncomendaStatus>>(new Set());
+  const [dataSel, setDataSel] = useState<Set<string>>(new Set());
+
+  const datasDisp = useMemo(() => {
+    const s = new Set<string>();
+    for (const p of pedidos) if (p.data) s.add(p.data);
+    return [...s].sort();
+  }, [pedidos]);
 
   const filtrados = useMemo(() => {
     const q = busca.trim().toLowerCase();
     return pedidos.filter(p =>
-      (todas || p.data === data) &&
-      (!status || p.status === status) &&
+      (statusSel.size === 0 || statusSel.has(p.status)) &&
+      (dataSel.size === 0 || dataSel.has(p.data)) &&
       (!q || (p.cliente.nome + " " + (p.cliente.telefone || "") + " nº" + p.num).toLowerCase().includes(q)));
-  }, [pedidos, todas, data, status, busca]);
+  }, [pedidos, statusSel, dataSel, busca]);
+
+  const toggleStatus = (s: EncomendaStatus) => setStatusSel(prev => { const n = new Set(prev); if (n.has(s)) n.delete(s); else n.add(s); return n; });
+  const toggleData = (d: string) => setDataSel(prev => { const n = new Set(prev); if (n.has(d)) n.delete(d); else n.add(d); return n; });
+  const temFiltro = statusSel.size > 0 || dataSel.size > 0;
 
   const ativos = filtrados.filter(p => p.status !== "cancelado");
   const faturamento = ativos.reduce((s, p) => s + p.total, 0);
@@ -1009,15 +1021,23 @@ function PedidosTab(props: {
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap gap-2 items-center">
-        <input type="date" className={`${INP} w-auto`} value={data} onChange={e => setData(e.target.value)} disabled={todas} />
-        <label className="text-sm inline-flex items-center gap-1.5"><input type="checkbox" checked={todas} onChange={e => setTodas(e.target.checked)} /> todas as datas</label>
-        <div className="relative flex-1 min-w-[180px]"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" /><input className={`${INP} pl-9`} value={busca} onChange={e => setBusca(e.target.value)} placeholder="Buscar nome, telefone ou nº" /></div>
-        <select className={`${INP} w-auto`} value={status} onChange={e => setStatus(e.target.value as EncomendaStatus | "")}>
-          <option value="">Todos os status</option>
-          {ENCOMENDA_STATUS.map(s => <option key={s} value={s}>{ENCOMENDA_STATUS_LABEL[s]}</option>)}
-        </select>
-        {podeRelatorios && <Button variant="secondary" onClick={() => void exportarEncomendasXLSX(filtrados, restNome)} disabled={filtrados.length === 0}><Download size={16} /> Exportar</Button>}
+      {/* Busca sempre primeiro */}
+      <div className="relative">
+        <Search size={17} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+        <input className="w-full h-11 pl-10 pr-3 rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 text-sm" value={busca} onChange={e => setBusca(e.target.value)} placeholder="Buscar pedido (nome, telefone ou nº)" />
+      </div>
+
+      {/* Filtros lado a lado */}
+      <div className="flex flex-wrap items-center gap-2">
+        <MultiFiltro label="Status" icon={<SlidersHorizontal size={14} />}
+          options={ENCOMENDA_STATUS.map(s => ({ value: s, label: ENCOMENDA_STATUS_LABEL[s] }))}
+          selected={statusSel} onToggle={v => toggleStatus(v as EncomendaStatus)} onClear={() => setStatusSel(new Set())} />
+        <MultiFiltro label="Data" icon={<CalendarDays size={14} />}
+          options={datasDisp.map(d => ({ value: d, label: fmtData(d) }))}
+          selected={dataSel} onToggle={toggleData} onClear={() => setDataSel(new Set())} vazio="Nenhuma data de pedido ainda" />
+        {temFiltro && <button type="button" className="text-sm text-gray-500 hover:text-indigo-600" onClick={() => { setStatusSel(new Set()); setDataSel(new Set()); }}>limpar filtros</button>}
+        <span className="text-sm text-gray-400">{filtrados.length} {filtrados.length === 1 ? "pedido" : "pedidos"}</span>
+        {podeRelatorios && <Button variant="secondary" className="ml-auto" onClick={() => void exportarEncomendasXLSX(filtrados, restNome)} disabled={filtrados.length === 0}><Download size={16} /> Exportar</Button>}
       </div>
 
       <div className={`grid grid-cols-2 ${podeFaturamento ? "sm:grid-cols-4" : "sm:grid-cols-3"} gap-2`}>
@@ -1031,15 +1051,52 @@ function PedidosTab(props: {
         {filtrados.map(p => (
           <PedidoCard key={p.id} p={p} me={me} restNome={restNome} podeEditar={podeEditar} podeCancelar={podeCancelar} podeExcluir={podeExcluir} podeRelatorios={podeRelatorios} onEditar={onEditar} />
         ))}
-        {filtrados.length === 0 && <div className="col-span-full text-sm text-gray-500 py-6 text-center">Nenhum pedido {todas ? "ainda" : "nessa data"}.</div>}
+        {filtrados.length === 0 && <div className="col-span-full text-sm text-gray-500 py-8 text-center">Nenhum pedido {temFiltro || busca ? "com esses filtros" : "ainda"}.</div>}
       </div>
+    </div>
+  );
+}
+
+// Filtro multi-seleção em popover (fecha ao clicar fora).
+function MultiFiltro({ label, icon, options, selected, onToggle, onClear, vazio }: {
+  label: string; icon: ReactNode;
+  options: { value: string; label: string }[];
+  selected: Set<string>; onToggle: (v: string) => void; onClear: () => void; vazio?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const h = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener("mousedown", h);
+    return () => document.removeEventListener("mousedown", h);
+  }, [open]);
+  const n = selected.size;
+  return (
+    <div className="relative" ref={ref}>
+      <button type="button" onClick={() => setOpen(o => !o)}
+        className={`h-9 px-3 rounded-full border text-sm inline-flex items-center gap-1.5 ${n ? "border-indigo-500 text-indigo-700 dark:text-indigo-300 bg-indigo-50/60 dark:bg-indigo-950/20" : "border-gray-300 dark:border-gray-700 text-gray-600 dark:text-gray-300"}`}>
+        {icon} {label}{n > 0 && <span className="text-[11px] font-bold bg-indigo-600 text-white rounded-full min-w-[18px] px-1 text-center">{n}</span>}
+        <ChevronDown size={14} className={open ? "rotate-180 transition" : "transition"} />
+      </button>
+      {open && (
+        <div className="absolute z-20 mt-1 w-56 max-h-72 overflow-auto bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl shadow-lg p-1.5">
+          {options.length === 0 && <div className="px-2 py-3 text-xs text-gray-500 text-center">{vazio || "Nada disponível"}</div>}
+          {options.map(o => (
+            <label key={o.value} className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800 cursor-pointer text-sm">
+              <input type="checkbox" checked={selected.has(o.value)} onChange={() => onToggle(o.value)} /> {o.label}
+            </label>
+          ))}
+          {n > 0 && <button type="button" className="w-full text-left px-2 py-1.5 text-xs text-gray-500 hover:text-indigo-600" onClick={onClear}>limpar {label.toLowerCase()}</button>}
+        </div>
+      )}
     </div>
   );
 }
 
 function Stat({ label, valor }: { label: string; valor: string }) {
   return (
-    <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl px-3 py-2">
+    <div className="bg-gray-50/80 dark:bg-gray-800/40 border border-gray-200/70 dark:border-gray-800 rounded-2xl px-3.5 py-2.5">
       <div className="text-xs text-gray-500">{label}</div>
       <div className="text-lg font-extrabold text-gray-900 dark:text-gray-100 tabular-nums">{valor}</div>
     </div>
@@ -1062,6 +1119,7 @@ function PedidoCard(props: {
   const { p, me, restNome, podeEditar, podeCancelar, podeExcluir, podeRelatorios, onEditar } = props;
   const [confirmarCancel, setConfirmarCancel] = useState(false);
   const [confirmarExcluir, setConfirmarExcluir] = useState(false);
+  const [pagModal, setPagModal] = useState(false);
   const cancelado = p.status === "cancelado";
 
   return (
@@ -1089,9 +1147,15 @@ function PedidoCard(props: {
             {ENCOMENDA_STATUS.filter(s => s !== "cancelado").map(s => <option key={s} value={s}>{ENCOMENDA_STATUS_LABEL[s]}</option>)}
           </select>
         )}
-        {podeEditar && (
-          <label className="text-xs inline-flex items-center gap-1"><input type="checkbox" checked={p.pago} onChange={e => void repo.marcarPago(p.id, e.target.checked, p.formaPagamento ?? null, me)} /> pago</label>
+        {p.pago ? (
+          <span className="text-xs px-2 py-0.5 rounded-full font-medium bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300 inline-flex items-center gap-1">
+            <Check size={12} /> Pago{p.formaPagamento ? ` · ${formaLabel(p.formaPagamento)}` : ""}{p.pagoEm ? ` · ${fmtData(p.pagoEm)}` : ""}
+          </span>
+        ) : (
+          <span className="text-xs px-2 py-0.5 rounded-full font-medium bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">Aguarda pgto</span>
         )}
+        {p.comprovanteUrl && <a href={p.comprovanteUrl} target="_blank" rel="noreferrer" title="Ver comprovante" className="text-xs text-indigo-600 inline-flex items-center gap-0.5"><Paperclip size={12} /> comprovante</a>}
+        {podeEditar && !cancelado && <button type="button" className="text-xs text-indigo-600 hover:underline" onClick={() => setPagModal(true)}>{p.pago ? "editar pgto" : "registrar pgto"}</button>}
         <div className="ml-auto flex items-center gap-1">
           {podeRelatorios && <button type="button" title="Exportar PDF" className="h-8 w-8 grid place-items-center rounded border border-gray-200 dark:border-gray-800" onClick={() => void exportarPedidoPDF(p, restNome)}><FileDown size={14} /></button>}
           {podeEditar && !cancelado && <button type="button" title="Editar" className="h-8 w-8 grid place-items-center rounded border border-gray-200 dark:border-gray-800" onClick={() => onEditar(p)}><Pencil size={14} /></button>}
@@ -1112,7 +1176,97 @@ function PedidoCard(props: {
           <div className="flex justify-end gap-2 mt-4"><Button variant="secondary" onClick={() => setConfirmarExcluir(false)}>Voltar</Button><Button variant="danger" onClick={() => { void repo.excluirEncomenda(p.id); setConfirmarExcluir(false); }}>Excluir</Button></div>
         </Modal>
       )}
+      {pagModal && <PagamentoModal p={p} me={me} onClose={() => setPagModal(false)} />}
     </div>
+  );
+}
+
+function formaLabel(f: string): string {
+  return (ENCOMENDA_FORMA_PAGAMENTO_LABEL as Record<string, string>)[f] || f;
+}
+
+// Modal de pagamento: status (aguardando/pago), forma, data e comprovante.
+function PagamentoModal({ p, me, onClose }: { p: Encomenda; me: Me; onClose: () => void }) {
+  const [pago, setPago] = useState(p.pago);
+  const [forma, setForma] = useState<EncomendaFormaPagamento | "">((p.formaPagamento as EncomendaFormaPagamento) || "");
+  const [pagoEm, setPagoEm] = useState(p.pagoEm || todayIso());
+  const [file, setFile] = useState<File | null>(null);
+  const [compUrl, setCompUrl] = useState<string | null>(p.comprovanteUrl || null);
+  const [compNome, setCompNome] = useState<string | null>(p.comprovanteNome || null);
+  const [salvando, setSalvando] = useState(false);
+  const [erro, setErro] = useState("");
+
+  async function salvar() {
+    setErro("");
+    if (pago && !forma) { setErro("Escolha a forma de pagamento."); return; }
+    setSalvando(true);
+    try {
+      let url = compUrl; let nome = compNome;
+      if (pago && file) {
+        const ext = (file.name.split(".").pop() || "bin").toLowerCase();
+        const path = `encomendas-comprovantes/${p.restaurantId}/${p.id}/${Date.now()}.${ext}`;
+        const task = uploadBytesResumable(storageRef(storage, path), file, { contentType: file.type || "application/octet-stream" });
+        await new Promise<void>((resolve, reject) => task.on("state_changed", undefined, reject, () => resolve()));
+        url = await getDownloadURL(task.snapshot.ref);
+        nome = file.name;
+      }
+      await repo.marcarPago(p.id, pago, pago ? (forma || null) : null, me,
+        pago ? { pagoEm, comprovanteUrl: url ?? null, comprovanteNome: nome ?? null } : undefined);
+      onClose();
+    } catch (e) {
+      setErro(e instanceof Error ? `Não deu pra salvar: ${e.message}` : "Não deu pra salvar.");
+    } finally { setSalvando(false); }
+  }
+
+  return (
+    <Modal title={`Pagamento · pedido nº ${p.num}`} onClose={onClose} maxWidth="max-w-md">
+      <div className="space-y-4">
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" onClick={() => setPago(false)}
+            className={`rounded-xl border p-3 text-left ${!pago ? "border-amber-500 bg-amber-50/50 dark:bg-amber-950/20" : "border-gray-200 dark:border-gray-800"}`}>
+            <div className="font-semibold text-sm">Aguardando</div><div className="text-xs text-gray-500">ainda não pago</div>
+          </button>
+          <button type="button" onClick={() => setPago(true)}
+            className={`rounded-xl border p-3 text-left ${pago ? "border-green-500 bg-green-50/50 dark:bg-green-950/20" : "border-gray-200 dark:border-gray-800"}`}>
+            <div className="font-semibold text-sm">Pago</div><div className="text-xs text-gray-500">registrar forma e data</div>
+          </button>
+        </div>
+
+        {pago && (
+          <>
+            <div>
+              <label className={LBL}>Forma de pagamento</label>
+              <div className="flex flex-wrap gap-1.5 mt-1">
+                {ENCOMENDA_FORMA_PAGAMENTO.map(f => (
+                  <button key={f} type="button" onClick={() => setForma(f)}
+                    className={`h-9 px-3 rounded-full border text-sm ${forma === f ? "bg-indigo-600 text-white border-indigo-600" : "border-gray-300 dark:border-gray-700 text-gray-600 dark:text-gray-300"}`}>
+                    {ENCOMENDA_FORMA_PAGAMENTO_LABEL[f]}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div><label className={LBL}>Data do pagamento</label><input type="date" className={`${INP} max-w-[200px]`} value={pagoEm} onChange={e => setPagoEm(e.target.value)} /></div>
+            <div>
+              <label className={LBL}>Comprovante (opcional)</label>
+              {compUrl && !file && (
+                <div className="flex items-center gap-2 text-sm mt-1">
+                  <a href={compUrl} target="_blank" rel="noreferrer" className="text-indigo-600 inline-flex items-center gap-1"><Paperclip size={14} /> {compNome || "comprovante"}</a>
+                  <button type="button" className="text-xs text-red-600" onClick={() => { setCompUrl(null); setCompNome(null); }}>remover</button>
+                </div>
+              )}
+              <input type="file" accept="image/*,application/pdf" className="block text-sm mt-1" onChange={e => setFile(e.target.files?.[0] || null)} />
+              <p className="text-[11px] text-gray-500 mt-1">Imagem ou PDF, até 20 MB. Fica guardado no pedido.</p>
+            </div>
+          </>
+        )}
+
+        {erro && <div className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{erro}</div>}
+        <div className="flex justify-end gap-2">
+          <Button variant="secondary" onClick={onClose}>Cancelar</Button>
+          <Button onClick={() => void salvar()} disabled={salvando}>{salvando ? "Salvando…" : "Salvar"}</Button>
+        </div>
+      </div>
+    </Modal>
   );
 }
 

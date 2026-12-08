@@ -177,9 +177,13 @@ export async function mudarStatus(
 
 export async function marcarPago(
   id: string, pago: boolean, formaPagamento: string | null, me: { id: string; nome?: string },
+  extra?: { pagoEm?: string | null; comprovanteUrl?: string | null; comprovanteNome?: string | null },
 ): Promise<void> {
   const em = new Date().toISOString();
-  await atualizarEncomenda(id, { pago, formaPagamento }, {
+  const patch: Partial<Encomenda> = pago
+    ? { pago, formaPagamento, pagoEm: extra?.pagoEm ?? em.slice(0, 10), comprovanteUrl: extra?.comprovanteUrl ?? null, comprovanteNome: extra?.comprovanteNome ?? null }
+    : { pago: false, formaPagamento: null, pagoEm: null, comprovanteUrl: null, comprovanteNome: null };
+  await atualizarEncomenda(id, patch, {
     em, porId: me.id, porNome: me.nome,
     acao: pago ? `Marcado como pago${formaPagamento ? ` (${formaPagamento})` : ""}` : "Pagamento desmarcado",
   });

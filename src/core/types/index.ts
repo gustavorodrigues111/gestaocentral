@@ -7981,11 +7981,21 @@ export type Encomenda = {
   total: number;             // itens + frete
   status: EncomendaStatus;
   pago: boolean;
-  formaPagamento?: string | null;
+  formaPagamento?: EncomendaFormaPagamento | string | null;
+  pagoEm?: string | null;             // data do pagamento (yyyy-mm-dd)
+  comprovanteUrl?: string | null;     // comprovante anexado (Storage)
+  comprovanteNome?: string | null;    // nome original do arquivo
   criadoEm: string; criadoPor: string; criadoPorNome?: string;
   alteradoEm?: string | null; alteradoPor?: string | null;
   canceladoEm?: string | null; canceladoPor?: string | null;
   historico?: EncomendaHistorico[];
+};
+
+// Formas de pagamento aceitas numa encomenda.
+export type EncomendaFormaPagamento = "credito" | "debito" | "pix" | "dinheiro";
+export const ENCOMENDA_FORMA_PAGAMENTO: EncomendaFormaPagamento[] = ["credito", "debito", "pix", "dinheiro"];
+export const ENCOMENDA_FORMA_PAGAMENTO_LABEL: Record<EncomendaFormaPagamento, string> = {
+  credito: "Crédito", debito: "Débito", pix: "Pix", dinheiro: "Dinheiro",
 };
 
 // Rascunho de pedido — salvo automaticamente enquanto o atendente preenche o

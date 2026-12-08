@@ -28,7 +28,7 @@ function slug(nome: string, fallback: string): string {
 
 // ── XLSX de todos (1 linha por item) ─────────────────────────────────────
 const COLS = [
-  "Evento", "Nº", "Status", "Pago", "Forma pgto", "Cliente", "Telefone", "E-mail",
+  "Evento", "Nº", "Status", "Pago", "Forma pgto", "Pago em", "Cliente", "Telefone", "E-mail",
   "Data", "Hora", "Modo", "Endereço", "Item", "Unid", "Qtd", "Preço unit",
   "Subtotal item", "Frete", "Total pedido", "Obs",
 ];
@@ -41,7 +41,7 @@ export async function exportarEncomendasXLSX(itens: Encomenda[], restaurantNome:
     const statusL = ENCOMENDA_STATUS_LABEL[p.status];
     for (const it of p.itens) {
       linhas.push([
-        p.eventoNome || "", p.num, statusL, p.pago ? "Sim" : "Não", p.formaPagamento || "",
+        p.eventoNome || "", p.num, statusL, p.pago ? "Sim" : "Não", p.formaPagamento || "", p.pagoEm ? fmtData(p.pagoEm) : "",
         p.cliente.nome, p.cliente.telefone || "", p.cliente.email || "",
         fmtData(p.data), p.hora || "", p.modo === "entrega" ? "Entrega" : "Retirada", endereco,
         it.nome + (it.opcao ? ` (${it.opcao})` : ""), it.unidade, it.unidade === "kg" ? String(it.qtd).replace(".", ",") : it.qtd,
