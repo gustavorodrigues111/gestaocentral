@@ -319,8 +319,8 @@ export function QuadrosSubTab({ rid }: Props) {
     });
   }
 
-  // Limites de carga semanal do restaurante (default: sem mínimo, teto 42:00).
-  const cargaMinMin = activeRestaurant?.horarioConfig?.cargaSemanalMinMin ?? CARGA_SEMANAL_MIN_DEFAULT;
+  // Mínimo fixo no código (sem mínimo); teto configurável por restaurante (default 42:00).
+  const cargaMinMin = CARGA_SEMANAL_MIN_DEFAULT;
   const cargaMaxMin = activeRestaurant?.horarioConfig?.cargaSemanalMaxMin ?? CARGA_SEMANAL_MAX_DEFAULT;
 
   // Aplica o quadro vindo da Sólides como NOVA versão do WorkSchedule do

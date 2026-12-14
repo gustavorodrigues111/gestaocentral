@@ -92,7 +92,7 @@ export function PreencherDadosBasicosModal({ admissao, cargos, activeRestaurant,
   const { pessoa: me } = useAuth();
   // Mesma config do módulo Pessoas: limites de carga semanal do restaurante.
   // Default CLT 44h/sem (entre 43h55 e 44h00).
-  const cargaMinMin = activeRestaurant.horarioConfig?.cargaSemanalMinMin ?? CARGA_SEMANAL_MIN_DEFAULT;
+  const cargaMinMin = CARGA_SEMANAL_MIN_DEFAULT; // sempre 0 (sem mínimo), fixo no código
   const cargaMaxMin = activeRestaurant.horarioConfig?.cargaSemanalMaxMin ?? CARGA_SEMANAL_MAX_DEFAULT;
   const [cargoId, setCargoId] = useState(admissao.cargoId || "");
   const [salario, setSalario] = useState(

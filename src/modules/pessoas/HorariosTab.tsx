@@ -33,7 +33,7 @@ export function HorariosTab({ empregado, restaurantId, exigeValidacao }: Props) 
   const { restaurants } = useRestaurant();
   const restaurant = restaurants.find(r => r.id === restaurantId);
 
-  const cargaMinMin = restaurant?.horarioConfig?.cargaSemanalMinMin ?? CARGA_SEMANAL_MIN_DEFAULT;
+  const cargaMinMin = CARGA_SEMANAL_MIN_DEFAULT; // sempre 0 (sem mínimo), fixo no código
   const cargaMaxMin = restaurant?.horarioConfig?.cargaSemanalMaxMin ?? CARGA_SEMANAL_MAX_DEFAULT;
   const unidadesAtivas = (restaurant?.unidades || []).filter(u => u.ativa);
   const mostraUnidade = unidadesAtivas.length > 1;

@@ -1291,10 +1291,10 @@ export type Restaurant = {
   // Admissão → Configurações → Documentos.
   documentosAdmissao?: DocumentoAdmissaoDef[];
 
-  // Limites de carga horária semanal (em minutos) usados nas validações de horário
-  // Default: SEM mínimo, teto de 42h00min (ver CARGA_SEMANAL_*_DEFAULT em core/escala/horarios)
+  // Teto de carga horária semanal (em minutos) usado nas validações de horário.
+  // Não há mínimo configurável — o mínimo é SEMPRE 0 (fixo no código,
+  // CARGA_SEMANAL_MIN_DEFAULT em core/escala/horarios). Default do teto: 2520 (42:00).
   horarioConfig?: {
-    cargaSemanalMinMin?: number;  // default 0 (sem mínimo)
     cargaSemanalMaxMin?: number;  // default 2520 (42:00)
   };
 

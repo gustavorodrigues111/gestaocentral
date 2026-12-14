@@ -23,7 +23,7 @@ export function statusHorarioEmpregado(
   const active = getActiveWorkSchedule(emp.workSchedules, todayYmd());
   if (!active) return { kind: "sem" };
 
-  const cargaMin = restaurant?.horarioConfig?.cargaSemanalMinMin ?? CARGA_SEMANAL_MIN_DEFAULT;
+  const cargaMin = CARGA_SEMANAL_MIN_DEFAULT; // sempre 0 (sem mínimo), fixo no código
   const cargaMax = restaurant?.horarioConfig?.cargaSemanalMaxMin ?? CARGA_SEMANAL_MAX_DEFAULT;
 
   if (active.type === "alternating") {

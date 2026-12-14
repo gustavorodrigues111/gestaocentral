@@ -7,7 +7,7 @@ import { sanitizeForFirestore } from "../../core/firebase/sanitize";
 import { useAuth } from "../../core/auth/AuthContext";
 import { useRestaurant } from "../../core/restaurant/RestaurantContext";
 import { canConfig } from "../../core/auth/permissions";
-import { CARGA_SEMANAL_MIN_DEFAULT, CARGA_SEMANAL_MAX_DEFAULT } from "../../core/escala/horarios";
+import { CARGA_SEMANAL_MAX_DEFAULT } from "../../core/escala/horarios";
 import { Button } from "../../core/ui/Button";
 import { Input } from "../../core/ui/Input";
 import { AREA_INFO, modulesByArea, getModule } from "../../config/modules";
@@ -225,8 +225,8 @@ export function ConfiguracoesPage({ modo }: { modo?: "dados" | "modulos" } = {})
       <section className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl p-5">
         <h2 className="text-base font-semibold mb-1 text-gray-900 dark:text-gray-100">Horário de trabalho</h2>
         <p className="text-xs text-gray-500 dark:text-gray-400 mb-4">
-          Limites de carga semanal aplicados nas validações CLT do horário de cada empregado.
-          Padrão: sem mínimo (0:00) e teto de 42:00 (lei nova). Deixe o mínimo em 0:00 pra não travar jornadas parciais.
+          Teto de carga semanal aplicado nas validações CLT do horário de cada empregado.
+          Padrão 42:00 (lei nova). Não há mínimo — jornadas parciais são sempre permitidas.
         </p>
         <CargaHorariaForm
           rid={rid}
@@ -446,33 +446,26 @@ function PortalEmpregadoToggles({ rid, atual }: { rid: string; atual: PortalConf
 
 function CargaHorariaForm({ rid, atual }: {
   rid: string;
-  atual: { cargaSemanalMinMin?: number; cargaSemanalMaxMin?: number };
+  atual: { cargaSemanalMaxMin?: number };
 }) {
-  const minMin = atual.cargaSemanalMinMin ?? CARGA_SEMANAL_MIN_DEFAULT; // sem mínimo
   const maxMin = atual.cargaSemanalMaxMin ?? CARGA_SEMANAL_MAX_DEFAULT; // 42:00
-  const [minStr, setMinStr] = useState(minToHHMM(minMin));
   const [maxStr, setMaxStr] = useState(minToHHMM(maxMin));
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState("");
   const [err, setErr] = useState("");
 
   async function salvar() {
-    const minM = hhmmToMin(minStr);
     const maxM = hhmmToMin(maxStr);
-    if (minM === null || maxM === null) {
-      setErr("Use formato HH:MM (ex: 0:00, 42:00)");
-      return;
-    }
-    if (minM > maxM) {
-      setErr("Mínimo não pode ser maior que máximo");
+    if (maxM === null) {
+      setErr("Use formato HH:MM (ex: 42:00)");
       return;
     }
     setErr("");
     setSaving(true);
     try {
+      // Só o teto é configurável. Não gravamos mínimo — ele é sempre 0, fixo no código.
       await updateDoc(doc(db, "restaurants", rid), {
         horarioConfig: {
-          cargaSemanalMinMin: minM,
           cargaSemanalMaxMin: maxM,
         },
       });
@@ -484,13 +477,7 @@ function CargaHorariaForm({ rid, atual }: {
 
   return (
     <div>
-      <div className="grid grid-cols-2 gap-3">
-        <Input
-          label="Carga semanal MÍNIMA (HH:MM)"
-          value={minStr}
-          onChange={(e) => setMinStr(e.target.value)}
-          placeholder="0:00"
-        />
+      <div className="max-w-xs">
         <Input
           label="Carga semanal MÁXIMA (HH:MM)"
           value={maxStr}
