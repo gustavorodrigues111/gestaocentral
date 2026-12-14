@@ -32,3 +32,4 @@ dist-ssr
 y/
 google-cloud-sdk/
 .vercel
+.env*

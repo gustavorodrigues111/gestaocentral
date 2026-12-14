@@ -6,6 +6,13 @@
 import type { Empregado, HorarioDia, Modalidade, ScheduleStatus, SundayCycle, WorkSchedule } from "../types";
 import { empregadoAtivoEm } from "../utils/empregado";
 
+// Limites padrão de carga semanal (em minutos), usados quando o restaurante
+// não tem `horarioConfig` próprio.
+//   - SEM limite inferior (0): permite jornadas parciais/reduzidas sem travar.
+//   - Teto de 42:00 (lei nova): acima disso ainda bloqueia o salvar.
+export const CARGA_SEMANAL_MIN_DEFAULT = 0;      // sem mínimo
+export const CARGA_SEMANAL_MAX_DEFAULT = 2520;   // 42:00
+
 export const WEEKDAYS: { idx: number; short: string; long: string }[] = [
   { idx: 0, short: "Dom", long: "Domingo" },
   { idx: 1, short: "Seg", long: "Segunda-feira" },
@@ -224,11 +231,15 @@ export function validateWorkScheduleDays(
   // ── Carga semanal: entre min/max do restaurante (Art. 58 + CF 7º XIV) ──
   const totalContract = ativos.reduce((s, a) => s + a.calc.totalContract, 0);
   if (ativos.length > 0 && (totalContract < cargaMinMin || totalContract > cargaMaxMin)) {
+    const temMin = cargaMinMin > 0;
+    const mensagem = !temMin
+      ? `Carga semanal de ${fmtHHMM(totalContract)} ultrapassa o máximo de ${fmtHHMM(cargaMaxMin)}.`
+      : `Carga semanal de ${fmtHHMM(totalContract)} fora do intervalo permitido (${fmtHHMM(cargaMinMin)} a ${fmtHHMM(cargaMaxMin)}).`;
     errors.push({
       tipo: "carga_semanal",
       artigo: "Art. 58 + CF 7º XIV",
       severidade: "erro",
-      mensagem: `Carga semanal de ${fmtHHMM(totalContract)} fora do intervalo permitido (${fmtHHMM(cargaMinMin)} a ${fmtHHMM(cargaMaxMin)}).`,
+      mensagem,
     });
   }
 

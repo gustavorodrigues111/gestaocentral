@@ -21,7 +21,7 @@ import { fetchSolidesSchedules } from "../../../core/excecoes/solidesScheduleCli
 import { onlyDigits } from "../../../core/excecoes/dayMetrics";
 import { fmtBRDateTime, todayYmd } from "../../../core/utils/date";
 import { empregadoBatePonto } from "../../../core/types";
-import { validateWorkScheduleDays } from "../../../core/escala/horarios";
+import { validateWorkScheduleDays, CARGA_SEMANAL_MIN_DEFAULT, CARGA_SEMANAL_MAX_DEFAULT } from "../../../core/escala/horarios";
 import type { Cargo, Empregado, HorarioDia, WorkSchedule } from "../../../core/types";
 
 type Props = { rid: string };
@@ -319,9 +319,9 @@ export function QuadrosSubTab({ rid }: Props) {
     });
   }
 
-  // Limites de carga semanal do restaurante (default CLT padrão 43:55–44:00).
-  const cargaMinMin = activeRestaurant?.horarioConfig?.cargaSemanalMinMin ?? 2635;
-  const cargaMaxMin = activeRestaurant?.horarioConfig?.cargaSemanalMaxMin ?? 2640;
+  // Limites de carga semanal do restaurante (default: sem mínimo, teto 42:00).
+  const cargaMinMin = activeRestaurant?.horarioConfig?.cargaSemanalMinMin ?? CARGA_SEMANAL_MIN_DEFAULT;
+  const cargaMaxMin = activeRestaurant?.horarioConfig?.cargaSemanalMaxMin ?? CARGA_SEMANAL_MAX_DEFAULT;
 
   // Aplica o quadro vindo da Sólides como NOVA versão do WorkSchedule do
   // empregado no Planejamento, com `validFrom` informado. O array é

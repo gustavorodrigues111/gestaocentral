@@ -7,6 +7,7 @@ import { sanitizeForFirestore } from "../../core/firebase/sanitize";
 import { useAuth } from "../../core/auth/AuthContext";
 import { useRestaurant } from "../../core/restaurant/RestaurantContext";
 import { canConfig } from "../../core/auth/permissions";
+import { CARGA_SEMANAL_MIN_DEFAULT, CARGA_SEMANAL_MAX_DEFAULT } from "../../core/escala/horarios";
 import { Button } from "../../core/ui/Button";
 import { Input } from "../../core/ui/Input";
 import { AREA_INFO, modulesByArea, getModule } from "../../config/modules";
@@ -225,7 +226,7 @@ export function ConfiguracoesPage({ modo }: { modo?: "dados" | "modulos" } = {})
         <h2 className="text-base font-semibold mb-1 text-gray-900 dark:text-gray-100">Horário de trabalho</h2>
         <p className="text-xs text-gray-500 dark:text-gray-400 mb-4">
           Limites de carga semanal aplicados nas validações CLT do horário de cada empregado.
-          Padrão CLT é 43:55 a 44:00.
+          Padrão: sem mínimo (0:00) e teto de 42:00 (lei nova). Deixe o mínimo em 0:00 pra não travar jornadas parciais.
         </p>
         <CargaHorariaForm
           rid={rid}
@@ -447,8 +448,8 @@ function CargaHorariaForm({ rid, atual }: {
   rid: string;
   atual: { cargaSemanalMinMin?: number; cargaSemanalMaxMin?: number };
 }) {
-  const minMin = atual.cargaSemanalMinMin ?? 2635; // 43:55
-  const maxMin = atual.cargaSemanalMaxMin ?? 2640; // 44:00
+  const minMin = atual.cargaSemanalMinMin ?? CARGA_SEMANAL_MIN_DEFAULT; // sem mínimo
+  const maxMin = atual.cargaSemanalMaxMin ?? CARGA_SEMANAL_MAX_DEFAULT; // 42:00
   const [minStr, setMinStr] = useState(minToHHMM(minMin));
   const [maxStr, setMaxStr] = useState(minToHHMM(maxMin));
   const [saving, setSaving] = useState(false);
@@ -459,7 +460,7 @@ function CargaHorariaForm({ rid, atual }: {
     const minM = hhmmToMin(minStr);
     const maxM = hhmmToMin(maxStr);
     if (minM === null || maxM === null) {
-      setErr("Use formato HH:MM (ex: 43:55, 44:00)");
+      setErr("Use formato HH:MM (ex: 0:00, 42:00)");
       return;
     }
     if (minM > maxM) {
@@ -488,13 +489,13 @@ function CargaHorariaForm({ rid, atual }: {
           label="Carga semanal MÍNIMA (HH:MM)"
           value={minStr}
           onChange={(e) => setMinStr(e.target.value)}
-          placeholder="43:55"
+          placeholder="0:00"
         />
         <Input
           label="Carga semanal MÁXIMA (HH:MM)"
           value={maxStr}
           onChange={(e) => setMaxStr(e.target.value)}
-          placeholder="44:00"
+          placeholder="42:00"
         />
       </div>
       {err && <div className="text-sm text-rose-600 mt-2">{err}</div>}

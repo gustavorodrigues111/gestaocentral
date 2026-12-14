@@ -8,7 +8,7 @@
 // pra 🔄 (sinalizando que é A/B).
 
 import type { Empregado, Restaurant } from "../../core/types";
-import { getActiveWorkSchedule, validateWorkScheduleDays } from "../../core/escala/horarios";
+import { getActiveWorkSchedule, validateWorkScheduleDays, CARGA_SEMANAL_MIN_DEFAULT, CARGA_SEMANAL_MAX_DEFAULT } from "../../core/escala/horarios";
 import { todayYmd } from "../../core/utils/date";
 
 export type HorarioStatus =
@@ -23,8 +23,8 @@ export function statusHorarioEmpregado(
   const active = getActiveWorkSchedule(emp.workSchedules, todayYmd());
   if (!active) return { kind: "sem" };
 
-  const cargaMin = restaurant?.horarioConfig?.cargaSemanalMinMin ?? 2635; // 43:55
-  const cargaMax = restaurant?.horarioConfig?.cargaSemanalMaxMin ?? 2640; // 44:00
+  const cargaMin = restaurant?.horarioConfig?.cargaSemanalMinMin ?? CARGA_SEMANAL_MIN_DEFAULT;
+  const cargaMax = restaurant?.horarioConfig?.cargaSemanalMaxMin ?? CARGA_SEMANAL_MAX_DEFAULT;
 
   if (active.type === "alternating") {
     if (!active.weeks) {

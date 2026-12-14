@@ -1292,10 +1292,10 @@ export type Restaurant = {
   documentosAdmissao?: DocumentoAdmissaoDef[];
 
   // Limites de carga horária semanal (em minutos) usados nas validações de horário
-  // Default: 43h55min a 44h00min (CLT padrão)
+  // Default: SEM mínimo, teto de 42h00min (ver CARGA_SEMANAL_*_DEFAULT em core/escala/horarios)
   horarioConfig?: {
-    cargaSemanalMinMin?: number;  // default 2635 (43:55)
-    cargaSemanalMaxMin?: number;  // default 2640 (44:00)
+    cargaSemanalMinMin?: number;  // default 0 (sem mínimo)
+    cargaSemanalMaxMin?: number;  // default 2520 (42:00)
   };
 
   // Config de Eventos — pessoas que podem aparecer nos pickers do

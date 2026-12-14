@@ -13,6 +13,7 @@ import { todayYmd } from "../../core/utils/date";
 import {
   WEEKDAYS, calcDayHours, fmtHHMM, getActiveWorkSchedule,
   emptyDays, validateWorkScheduleDays, isSunday,
+  CARGA_SEMANAL_MIN_DEFAULT, CARGA_SEMANAL_MAX_DEFAULT,
 } from "../../core/escala/horarios";
 import type {
   Empregado, HorarioDia, SundayCycle, Unidade, WorkSchedule,
@@ -32,8 +33,8 @@ export function HorariosTab({ empregado, restaurantId, exigeValidacao }: Props) 
   const { restaurants } = useRestaurant();
   const restaurant = restaurants.find(r => r.id === restaurantId);
 
-  const cargaMinMin = restaurant?.horarioConfig?.cargaSemanalMinMin ?? 2635;
-  const cargaMaxMin = restaurant?.horarioConfig?.cargaSemanalMaxMin ?? 2640;
+  const cargaMinMin = restaurant?.horarioConfig?.cargaSemanalMinMin ?? CARGA_SEMANAL_MIN_DEFAULT;
+  const cargaMaxMin = restaurant?.horarioConfig?.cargaSemanalMaxMin ?? CARGA_SEMANAL_MAX_DEFAULT;
   const unidadesAtivas = (restaurant?.unidades || []).filter(u => u.ativa);
   const mostraUnidade = unidadesAtivas.length > 1;
 
@@ -386,7 +387,7 @@ export function HorariosTab({ empregado, restaurantId, exigeValidacao }: Props) 
           {" · "}
           Semana B: <strong>{fmtHHMM(validB.totalContract)}</strong> ({validB.diasAtivos} dias)
           {" · "}
-          Cada semana é validada separadamente contra o limite {fmtHHMM(cargaMinMin)}–{fmtHHMM(cargaMaxMin)}.
+          Cada semana é validada separadamente — teto de {fmtHHMM(cargaMaxMin)}{cargaMinMin > 0 ? ` (mín. ${fmtHHMM(cargaMinMin)})` : ", sem mínimo"}.
         </div>
       )}
 

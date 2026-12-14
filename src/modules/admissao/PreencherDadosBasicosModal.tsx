@@ -24,6 +24,8 @@ import {
   fmtHHMM,
   getActiveWorkSchedule,
   validateWorkScheduleDays,
+  CARGA_SEMANAL_MIN_DEFAULT,
+  CARGA_SEMANAL_MAX_DEFAULT,
 } from "../../core/escala/horarios";
 import { todayYmd } from "../../core/utils/date";
 
@@ -90,8 +92,8 @@ export function PreencherDadosBasicosModal({ admissao, cargos, activeRestaurant,
   const { pessoa: me } = useAuth();
   // Mesma config do módulo Pessoas: limites de carga semanal do restaurante.
   // Default CLT 44h/sem (entre 43h55 e 44h00).
-  const cargaMinMin = activeRestaurant.horarioConfig?.cargaSemanalMinMin ?? 2635;
-  const cargaMaxMin = activeRestaurant.horarioConfig?.cargaSemanalMaxMin ?? 2640;
+  const cargaMinMin = activeRestaurant.horarioConfig?.cargaSemanalMinMin ?? CARGA_SEMANAL_MIN_DEFAULT;
+  const cargaMaxMin = activeRestaurant.horarioConfig?.cargaSemanalMaxMin ?? CARGA_SEMANAL_MAX_DEFAULT;
   const [cargoId, setCargoId] = useState(admissao.cargoId || "");
   const [salario, setSalario] = useState(
     typeof admissao.salario === "number" ? formatarSalarioBRL(admissao.salario) : "",
