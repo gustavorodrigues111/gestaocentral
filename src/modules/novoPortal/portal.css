@@ -96,7 +96,35 @@
 .np-side-emp{padding:12px 12px 10px;border-bottom:1px solid var(--np-line);margin-bottom:8px}
 .np-side-emp label{display:block;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;
   color:var(--np-ink-faint);margin:0 0 6px 2px}
-.np-side-emp .np-empselect{max-width:none;width:100%;height:38px}
+
+/* seletor de empresa custom (favoritas no topo) */
+.np-empsel-wrap{position:relative}
+.np-empsel{display:flex;align-items:center;gap:9px;width:100%;height:46px;padding:0 10px;
+  border:1px solid var(--np-line);border-radius:12px;background:var(--np-surface-2);text-align:left}
+.np-empsel:hover{border-color:var(--np-line-strong);background:var(--np-surface)}
+.np-empsel-av{width:27px;height:27px;border-radius:8px;color:#fff;display:grid;place-items:center;
+  font-size:10px;font-weight:700;flex:none;letter-spacing:.02em}
+.np-empsel-av.sm{width:25px;height:25px;border-radius:7px}
+.np-empsel-nm{flex:1;min-width:0;font-size:13.5px;font-weight:600;color:var(--np-ink);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.np-empsel-chev{color:var(--np-ink-faint);flex:none}
+.np-empsel-pop{position:absolute;top:calc(100% + 6px);left:0;right:0;z-index:60;background:var(--np-surface);
+  border:1px solid var(--np-line);border-radius:13px;box-shadow:var(--np-shadow);padding:6px;max-height:62vh;overflow:auto}
+.np-empsel-sec{display:flex;align-items:center;gap:5px;font-size:10px;font-weight:700;letter-spacing:.08em;
+  text-transform:uppercase;color:var(--np-ink-faint);padding:7px 8px 5px}
+.np-empsel-sec svg{color:#E8B931;fill:#E8B931}
+.np-empsel-div{height:1px;background:var(--np-line);margin:5px 6px}
+.np-empsel-row{display:flex;align-items:center;gap:9px;width:100%;padding:7px 7px;border-radius:9px;
+  text-align:left;cursor:pointer}
+.np-empsel-row:hover{background:var(--np-surface-2)}
+.np-empsel-row.on{background:var(--np-brand-soft)}
+.np-empsel-row.on .np-empsel-nm{color:var(--np-brand-ink)}
+.np-empsel-row .np-empsel-nm{font-size:13px;font-weight:600;white-space:normal}
+.np-empsel-ck{color:var(--np-brand);flex:none}
+.np-empsel-star{flex:none;width:27px;height:27px;border-radius:7px;display:grid;place-items:center;color:var(--np-ink-faint)}
+.np-empsel-star:hover{background:var(--np-line);color:var(--np-ink-soft)}
+.np-empsel-star.on{color:#E8B931}
+.np-empsel-star.on svg{fill:#E8B931}
 
 /* botões que só aparecem no mobile (menu/copiloto em gaveta) */
 .np-drawerbtn{display:none}

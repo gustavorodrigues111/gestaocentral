@@ -15,6 +15,7 @@ import type { Cargo } from "../../core/types";
 import { SURFACES, SURFACE_LABEL, type Surface, type NavItem } from "./surfaces";
 import { FichaPessoa } from "./FichaPessoa";
 import { FichaEmpresa } from "./FichaEmpresa";
+import { EmpresaSelect } from "./EmpresaSelect";
 import { Copiloto } from "./Copiloto";
 import { iniciais, corAvatar } from "./util";
 import "./portal.css";
@@ -100,9 +101,7 @@ export default function NovoPortal() {
           {restaurants.length > 1 && (
             <div className="np-side-emp">
               <label>Empresa</label>
-              <select className="np-empselect" value={activeId || ""} onChange={(e) => setActiveId(e.target.value)}>
-                {restaurants.map((r) => <option key={r.id} value={r.id}>{r.nome}</option>)}
-              </select>
+              <EmpresaSelect restaurants={restaurants} activeId={activeId} setActiveId={setActiveId} />
             </div>
           )}
           {/* switcher de superfície (só mobile) */}
