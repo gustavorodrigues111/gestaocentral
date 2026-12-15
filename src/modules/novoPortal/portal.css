@@ -108,8 +108,9 @@
 .np-empsel-nm{flex:1;min-width:0;font-size:13.5px;font-weight:600;color:var(--np-ink);
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .np-empsel-chev{color:var(--np-ink-faint);flex:none}
-.np-empsel-pop{position:absolute;top:calc(100% + 6px);left:0;right:0;z-index:60;background:var(--np-surface);
-  border:1px solid var(--np-line);border-radius:13px;box-shadow:var(--np-shadow);padding:6px;max-height:62vh;overflow:auto}
+.np-empsel-pop{position:absolute;top:calc(100% + 6px);left:0;right:auto;z-index:60;background:var(--np-surface);
+  border:1px solid var(--np-line);border-radius:13px;box-shadow:var(--np-shadow);padding:6px;
+  min-width:100%;width:max-content;max-width:300px;max-height:62vh;overflow-y:auto;overflow-x:hidden}
 .np-empsel-sec{display:flex;align-items:center;gap:5px;font-size:10px;font-weight:700;letter-spacing:.08em;
   text-transform:uppercase;color:var(--np-ink-faint);padding:7px 8px 5px}
 .np-empsel-sec svg{color:#E8B931;fill:#E8B931}
@@ -119,7 +120,7 @@
 .np-empsel-row:hover{background:var(--np-surface-2)}
 .np-empsel-row.on{background:var(--np-brand-soft)}
 .np-empsel-row.on .np-empsel-nm{color:var(--np-brand-ink)}
-.np-empsel-row .np-empsel-nm{font-size:13px;font-weight:600;white-space:normal}
+.np-empsel-row .np-empsel-nm{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .np-empsel-ck{color:var(--np-brand);flex:none}
 .np-empsel-star{flex:none;width:27px;height:27px;border-radius:7px;display:grid;place-items:center;color:var(--np-ink-faint)}
 .np-empsel-star:hover{background:var(--np-line);color:var(--np-ink-soft)}
