@@ -8,9 +8,13 @@
 // Quando admin acessa admin.planejamento.app, esse chunk é puxado via
 // Suspense e o usuário vê o splash bege por ~200-400ms até carregar.
 
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Lock, CircleHelp, Store, Tag, ClipboardList } from "lucide-react";
 import { Routes, Route, Navigate, useParams, useNavigate, useLocation } from "react-router-dom";
+
+// Portal novo (/novo) — casca nova sobre o mesmo banco, gated a Master. Lazy pra
+// não entrar no bundle de quem não usa.
+const NovoPortal = lazy(() => import("../../modules/novoPortal/NovoPortal"));
 import { useAuth } from "./AuthContext";
 import { useTelemetria } from "../telemetry/useTelemetria";
 import { RestaurantProvider, useRestaurant } from "../restaurant/RestaurantContext";
@@ -92,8 +96,13 @@ import { AvisosProvider } from "../../modules/chat/useAvisos";
 import { PrimeiroAcesso } from "./PrimeiroAcesso";
 import { canUse } from "./permissions";
 
-function ModuleRouter() {
-  const { moduleId, rid } = useParams<{ moduleId: string; rid: string }>();
+// Exportado pra o portal novo (/novo) montar as mesmas páginas sem duplicar o
+// switch. Props opcionais sobrescrevem os params da URL (quando montado fora da
+// rota /r/:rid/:moduleId).
+export function ModuleRouter({ moduleId: pModuleId, rid: pRid }: { moduleId?: string; rid?: string } = {}) {
+  const params = useParams<{ moduleId: string; rid: string }>();
+  const moduleId = pModuleId ?? params.moduleId;
+  const rid = pRid ?? params.rid;
   const { activeId, setActiveId } = useRestaurant();
   const { pessoa } = useAuth();
   const tel = useTelemetria();
@@ -244,6 +253,16 @@ export function ProtectedShell() {
       <SubdomainGuard>
         <PessoasProvider>
         <AvisosProvider>
+        {/* Portal novo em paralelo (/novo), só Master, dentro dos mesmos
+            provedores (reusa o cache de pessoas) e FORA do AppShell (chrome
+            próprio). Não-master nessa rota cai no app normal. */}
+        {window.location.pathname.startsWith("/novo") && pessoa.isMaster ? (
+          <Suspense fallback={<div className="min-h-screen flex items-center justify-center text-sm text-gray-500">Carregando portal novo…</div>}>
+            <Routes>
+              <Route path="/novo/*" element={<NovoPortal />} />
+            </Routes>
+          </Suspense>
+        ) : (
         <AppShell>
           <Routes>
             <Route path="/" element={<HomePage />} />
@@ -258,6 +277,7 @@ export function ProtectedShell() {
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </AppShell>
+        )}
         </AvisosProvider>
         </PessoasProvider>
       </SubdomainGuard>
