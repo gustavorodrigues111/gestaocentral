@@ -2,13 +2,16 @@
 // operador (recebe a pessoa logada). O "cérebro" (LLM) conecta no próximo passo
 // via endpoint; aqui já está a casca: conversa, roteador de intenções simples e
 // os CARDS DE APROVAÇÃO (nenhuma ação sensível dispara sem o seu clique).
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Sparkles, Send, Check, SlidersHorizontal } from "lucide-react";
 import type { Pessoa } from "../../core/types";
 
 type Msg = { de: "me" | "cop"; txt: string };
 
-export function Copiloto({ pessoas, onAbrirPessoa, open }: { pessoas: Pessoa[]; onAbrirPessoa: (id: string) => void; open?: boolean }) {
+export function Copiloto({ pessoas, onAbrirPessoa, open, seed, onSeedConsumed }: {
+  pessoas: Pessoa[]; onAbrirPessoa: (id: string) => void; open?: boolean;
+  seed?: string | null; onSeedConsumed?: () => void;
+}) {
   const [msgs, setMsgs] = useState<Msg[]>([
     { de: "cop", txt: "Oi! Eu opero o sistema com a sua permissão. Peça pra buscar alguém, criar/editar cadastro, montar uma admissão — toda ação sensível vira um card pra você aprovar." },
   ]);
@@ -41,6 +44,17 @@ export function Copiloto({ pessoas, onAbrirPessoa, open }: { pessoas: Pessoa[]; 
     setTxt("");
     requestAnimationFrame(() => scrollRef.current?.scrollTo(0, scrollRef.current.scrollHeight));
   }
+
+  // pergunta disparada de fora (ex.: campo da home)
+  useEffect(() => {
+    const u = (seed || "").trim();
+    if (!u) return;
+    const resp = responder(u);
+    setMsgs((m) => [...m, { de: "me", txt: u }, { de: "cop", txt: resp }]);
+    onSeedConsumed?.();
+    requestAnimationFrame(() => scrollRef.current?.scrollTo(0, scrollRef.current?.scrollHeight || 0));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [seed]);
 
   return (
     <div className={`np-cop ${open ? "open" : ""}`}>

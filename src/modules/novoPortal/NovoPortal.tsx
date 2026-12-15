@@ -16,6 +16,7 @@ import { SURFACES, SURFACE_LABEL, type Surface, type NavItem } from "./surfaces"
 import { FichaPessoa } from "./FichaPessoa";
 import { FichaEmpresa } from "./FichaEmpresa";
 import { EmpresaSelect } from "./EmpresaSelect";
+import { Inicio } from "./Inicio";
 import { Copiloto } from "./Copiloto";
 import { iniciais, corAvatar } from "./util";
 import "./portal.css";
@@ -30,14 +31,20 @@ export default function NovoPortal() {
 
   const [theme, setTheme] = useState<string>(() => { try { return localStorage.getItem(THEME_KEY) || ""; } catch { return ""; } });
   const [surface, setSurface] = useState<Surface>("adm");
-  const [navId, setNavId] = useState<string>("pessoas");
+  const [navId, setNavId] = useState<string>("inicio");
   const [busca, setBusca] = useState("");
   const [selPessoa, setSelPessoa] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);   // gaveta do menu (mobile)
   const [copOpen, setCopOpen] = useState(false);      // gaveta do copiloto (mobile/tablet)
+  const [copSeed, setCopSeed] = useState<string | null>(null); // pergunta vinda da home
 
   const restNome = useMemo(() => Object.fromEntries(restaurants.map((r) => [r.id, r.nome])), [restaurants]);
   const activeRest = useMemo(() => restaurants.find((r) => r.id === activeId) || restaurants[0] || null, [restaurants, activeId]);
+  const pessoasAtivas = useMemo(
+    () => pessoas.filter((p: any) => p.ativa !== false && (!activeId || (p.restaurantIds || []).includes(activeId))).length,
+    [pessoas, activeId],
+  );
+  function perguntarCopiloto(texto: string) { setCopSeed(texto); setCopOpen(true); }
 
   const [cargos, setCargos] = useState<Record<string, Cargo>>({});
   useEffect(() => {
@@ -127,7 +134,9 @@ export default function NovoPortal() {
 
         {/* CONTEÚDO */}
         <main className="np-col np-content">
-          {item?.kind === "fichaPessoa" ? (
+          {item?.kind === "home" ? (
+            <Inicio nome={pessoa?.nome} pessoasAtivas={pessoasAtivas} empresas={restaurants.length} onAsk={perguntarCopiloto} />
+          ) : item?.kind === "fichaPessoa" ? (
             <PessoasPane
               pessoas={pessoas} loading={loadingPessoas} busca={busca} setBusca={setBusca}
               sel={selPessoa} setSel={setSelPessoa} cargos={cargos} restNome={restNome} activeId={activeId}
@@ -157,7 +166,7 @@ export default function NovoPortal() {
         </main>
 
         {/* COPILOTO */}
-        <Copiloto open={copOpen} pessoas={pessoas} onAbrirPessoa={(id) => { setSurface("adm"); setNavId("pessoas"); setSelPessoa(id); setCopOpen(false); }} />
+        <Copiloto open={copOpen} seed={copSeed} onSeedConsumed={() => setCopSeed(null)} pessoas={pessoas} onAbrirPessoa={(id) => { setSurface("adm"); setNavId("pessoas"); setSelPessoa(id); setCopOpen(false); }} />
       </div>
     </div>
   );

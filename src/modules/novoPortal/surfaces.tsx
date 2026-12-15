@@ -21,7 +21,7 @@ export type NavItem = {
   id: string;
   label: string;
   icon: LucideIcon;
-  kind: "fichaPessoa" | "fichaEmpresa" | "empHome" | "module";
+  kind: "home" | "fichaPessoa" | "fichaEmpresa" | "empHome" | "module";
   moduleId?: string;   // quando kind === "module"
   grupo?: string;      // cabeçalho do grupo no menu
 };
@@ -33,6 +33,8 @@ export const SURFACE_LABEL: Record<Surface, string> = {
 export const SURFACES: Record<Surface, NavItem[]> = {
   // ─────────────────────────── ADMINISTRATIVO ───────────────────────────
   adm: [
+    { id: "inicio", label: "Início", icon: Home, kind: "home", grupo: "" },
+
     { id: "pessoas", label: "Pessoas", icon: Users, kind: "fichaPessoa", grupo: "Pessoas & DP" },
     { id: "escala", label: "Escala", icon: CalendarDays, kind: "module", moduleId: "escala", grupo: "Pessoas & DP" },
     { id: "ptrp", label: "Ponto", icon: Clock3, kind: "module", moduleId: "ptrp", grupo: "Pessoas & DP" },
