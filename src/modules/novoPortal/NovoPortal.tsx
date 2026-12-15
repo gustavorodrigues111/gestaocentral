@@ -95,7 +95,7 @@ export default function NovoPortal() {
         <span className="np-badge-live"><CircleDot size={12} /> Banco ao vivo</span>
         <button className="np-iconbtn" title="Tema" onClick={() => aplicarTheme(theme === "dark" ? "light" : (theme === "light" ? "" : "dark"))}><Moon size={16} /></button>
         <button className="np-iconbtn np-drawerbtn cop" title="Copiloto" onClick={() => setCopOpen((v) => !v)}><Sparkles size={16} /></button>
-        <div className="np-me"><span className="np-av">{iniciais(pessoa?.nome)}</span> {(pessoa?.nome || "").split(" ")[0]}</div>
+        <div className="np-me"><span className="np-av">{iniciais(pessoa?.nome)}</span> <span className="np-me-nm">{(pessoa?.nome || "").split(" ")[0]}</span></div>
       </header>
 
       {/* BODY */}
