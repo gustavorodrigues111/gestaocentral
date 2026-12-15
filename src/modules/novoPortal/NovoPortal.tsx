@@ -17,6 +17,7 @@ import { FichaPessoa } from "./FichaPessoa";
 import { FichaEmpresa } from "./FichaEmpresa";
 import { EmpresaSelect } from "./EmpresaSelect";
 import { Inicio } from "./Inicio";
+import { LogoMark } from "./Logo";
 import { Copiloto } from "./Copiloto";
 import { iniciais, corAvatar } from "./util";
 import "./portal.css";
@@ -84,7 +85,7 @@ export default function NovoPortal() {
       {/* TOP */}
       <header className="np-top">
         <button className="np-iconbtn np-drawerbtn menu" title="Menu" onClick={() => setMenuOpen((v) => !v)}><Menu size={16} /></button>
-        <div className="np-brand"><span className="np-logo">◆</span> planejamento.app <small>· portal novo</small></div>
+        <div className="np-brand"><LogoMark size={28} /> <span className="np-brand-nm">planejamento<span className="dot">.</span>app</span> <small>· portal novo</small></div>
         <div className="np-seg">
           {(Object.keys(SURFACE_LABEL) as Surface[]).map((s) => (
             <button key={s} className={surface === s ? "on" : ""} onClick={() => trocarSurface(s)}>{SURFACE_LABEL[s]}</button>

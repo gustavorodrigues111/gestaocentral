@@ -67,9 +67,10 @@
 .np-app{height:100vh;overflow:hidden;display:flex;flex-direction:column;background:var(--np-ground)}
 .np-top{flex:none;display:flex;align-items:center;gap:var(--np-4);padding:10px 20px;background:var(--np-surface);
   border-bottom:1px solid var(--np-line);z-index:30}
-.np-brand{display:flex;align-items:center;gap:var(--np-2);font-weight:700;letter-spacing:-.02em}
-.np-brand .np-logo{width:26px;height:26px;border-radius:8px;background:var(--np-brand);color:#fff;
-  display:grid;place-items:center;font-size:14px}
+.np-brand{display:flex;align-items:center;gap:9px;font-weight:700;letter-spacing:-.02em}
+.np-brand svg{flex:none;border-radius:8px}
+.np-brand-nm{font-size:15px;font-weight:700;letter-spacing:-.02em;color:var(--np-ink)}
+.np-brand-nm .dot{color:#B5673E}
 .np-brand small{font-weight:500;color:var(--np-ink-faint);font-size:12px}
 .np-seg{display:flex;background:var(--np-surface-2);border-radius:11px;padding:3px;gap:2px}
 .np-seg button{padding:6px 13px;border-radius:8px;font-size:13px;font-weight:600;color:var(--np-ink-soft);
