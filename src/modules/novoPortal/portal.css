@@ -85,8 +85,47 @@
 .np-me{display:flex;align-items:center;gap:8px;padding:4px 10px 4px 4px;border:1px solid var(--np-line);border-radius:var(--np-r-pill);font-size:13px;font-weight:600}
 .np-me .np-av{width:26px;height:26px;border-radius:50%;background:var(--np-brand);color:#fff;display:grid;place-items:center;font-size:11px;font-weight:700}
 
-.np-body{flex:1;display:grid;min-height:0}
+/* seletor global de empresa */
+.np-empselect{height:34px;border:1px solid var(--np-line);background:var(--np-surface-2);color:var(--np-ink);
+  border-radius:10px;padding:0 30px 0 11px;font:inherit;font-size:13px;font-weight:600;outline:none;cursor:pointer;
+  max-width:170px;appearance:none;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238C8880' stroke-width='3'><path d='M6 9l6 6 6-6'/></svg>");
+  background-repeat:no-repeat;background-position:right 10px center}
+
+/* botões que só aparecem no mobile (menu/copiloto em gaveta) */
+.np-drawerbtn{display:none}
+
+.np-body{flex:1;display:grid;min-height:0;grid-template-columns:220px 1fr 340px}
 .np-col{overflow-y:auto;height:100%}
+.np-backdrop{display:none}
+
+/* ── responsivo ── */
+@media(max-width:1100px){
+  .np-body{grid-template-columns:220px 1fr}
+  .np-cop{position:fixed;top:54px;right:0;bottom:0;width:min(340px,86vw);transform:translateX(100%);transition:transform .22s ease;z-index:50;box-shadow:var(--np-shadow)}
+  .np-cop.open{transform:none}
+  .np-drawerbtn.cop{display:grid}
+}
+@media(max-width:760px){
+  .np-body{grid-template-columns:1fr}
+  .np-side{position:fixed;top:54px;left:0;bottom:0;width:min(250px,82vw);transform:translateX(-100%);transition:transform .22s ease;z-index:50;box-shadow:var(--np-shadow)}
+  .np-side.open{transform:none}
+  .np-drawerbtn.menu{display:grid}
+  .np-seg{display:none}            /* superfícies viram menu de seleção no mobile */
+  .np-seg.mobile{display:flex;position:static}
+  .np-backdrop.show{display:block;position:fixed;inset:54px 0 0 0;background:rgba(0,0,0,.35);z-index:45}
+  .np-main{padding:16px 16px 48px}
+  .np-content{flex-direction:column;overflow:auto}
+  .np-pplist{width:100% !important;flex:none;max-height:240px;border-right:none !important;border-bottom:1px solid var(--np-line)}
+  .np-side-surfaces{display:flex !important}
+}
+.np-content{display:flex;flex:1;overflow:hidden}
+@media(max-width:900px){ .np-badge-live{display:none} }
+
+/* switcher de superfície dentro do menu (só mobile) */
+.np-side-surfaces{display:none;flex-wrap:wrap;gap:6px;margin:4px 6px 10px}
+.np-side-surfaces button{padding:6px 11px;border-radius:8px;font-size:12.5px;font-weight:600;border:1px solid var(--np-line);color:var(--np-ink-soft)}
+.np-side-surfaces button.on{background:var(--np-brand-soft);color:var(--np-brand-ink);border-color:color-mix(in srgb,var(--np-brand) 25%,transparent)}
 
 /* ── sidebar menu (superfície) ── */
 .np-side{border-right:1px solid var(--np-line);background:var(--np-surface);padding:12px 10px}
@@ -167,7 +206,7 @@
 .np-empty{display:grid;place-items:center;text-align:center;color:var(--np-ink-faint);font-size:13.5px;padding:60px 20px}
 
 /* ── host de módulo existente (superfícies plugando telas atuais) ── */
-.np-modhost{height:100%;overflow:auto;background:var(--np-ground)}
+.np-modhost{flex:1;min-width:0;height:100%;overflow:auto;background:var(--np-ground)}
 
 /* ── copiloto ── */
 .np-cop{border-left:1px solid var(--np-line);background:var(--np-surface);display:flex;flex-direction:column;height:100%}

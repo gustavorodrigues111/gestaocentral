@@ -8,7 +8,7 @@ import type { Pessoa } from "../../core/types";
 
 type Msg = { de: "me" | "cop"; txt: string };
 
-export function Copiloto({ pessoas, onAbrirPessoa }: { pessoas: Pessoa[]; onAbrirPessoa: (id: string) => void }) {
+export function Copiloto({ pessoas, onAbrirPessoa, open }: { pessoas: Pessoa[]; onAbrirPessoa: (id: string) => void; open?: boolean }) {
   const [msgs, setMsgs] = useState<Msg[]>([
     { de: "cop", txt: "Oi! Eu opero o sistema com a sua permissão. Peça pra buscar alguém, criar/editar cadastro, montar uma admissão — toda ação sensível vira um card pra você aprovar." },
   ]);
@@ -43,7 +43,7 @@ export function Copiloto({ pessoas, onAbrirPessoa }: { pessoas: Pessoa[]; onAbri
   }
 
   return (
-    <div className="np-cop">
+    <div className={`np-cop ${open ? "open" : ""}`}>
       <div className="np-cop-head">
         <span className="np-spark"><Sparkles size={16} /></span>
         <div><h3>Copiloto</h3><small>opera com a sua permissão · confere CLT + Convenção</small></div>

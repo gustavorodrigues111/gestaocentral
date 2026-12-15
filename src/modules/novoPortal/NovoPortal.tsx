@@ -4,7 +4,7 @@
 //  (Pessoa/Empresa) + copiloto. Reusa os provedores e as PÁGINAS existentes.
 // ════════════════════════════════════════════════════════════════════════════
 import { useEffect, useMemo, useState } from "react";
-import { Search, Moon, CircleDot } from "lucide-react";
+import { Search, Moon, CircleDot, Menu, Sparkles } from "lucide-react";
 import { collection, onSnapshot } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
 import { useAuth } from "../../core/auth/AuthContext";
@@ -32,6 +32,8 @@ export default function NovoPortal() {
   const [navId, setNavId] = useState<string>("pessoas");
   const [busca, setBusca] = useState("");
   const [selPessoa, setSelPessoa] = useState<string | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);   // gaveta do menu (mobile)
+  const [copOpen, setCopOpen] = useState(false);      // gaveta do copiloto (mobile/tablet)
 
   const restNome = useMemo(() => Object.fromEntries(restaurants.map((r) => [r.id, r.nome])), [restaurants]);
 
@@ -51,6 +53,7 @@ export default function NovoPortal() {
     const first = SURFACES[s][0];
     setNavId(first.id);
   }
+  function abrirNav(id: string) { setNavId(id); setMenuOpen(false); }
   function aplicarTheme(next: string) {
     setTheme(next);
     try { next ? localStorage.setItem(THEME_KEY, next) : localStorage.removeItem(THEME_KEY); } catch { /* */ }
@@ -72,6 +75,7 @@ export default function NovoPortal() {
     <div className="np-root np-app" data-np-theme={theme || undefined}>
       {/* TOP */}
       <header className="np-top">
+        <button className="np-iconbtn np-drawerbtn menu" title="Menu" onClick={() => setMenuOpen((v) => !v)}><Menu size={16} /></button>
         <div className="np-brand"><span className="np-logo">◆</span> Gestão&nbsp;Central <small>· portal novo</small></div>
         <div className="np-seg">
           {(Object.keys(SURFACE_LABEL) as Surface[]).map((s) => (
@@ -79,22 +83,36 @@ export default function NovoPortal() {
           ))}
         </div>
         <div className="np-spacer" />
-        <span className="np-badge-live"><CircleDot size={12} /> Banco ao vivo · teste</span>
+        {restaurants.length > 1 && (
+          <select className="np-empselect" value={activeId || ""} onChange={(e) => setActiveId(e.target.value)} title="Empresa ativa">
+            {restaurants.map((r) => <option key={r.id} value={r.id}>{r.nome}</option>)}
+          </select>
+        )}
+        <span className="np-badge-live"><CircleDot size={12} /> Banco ao vivo</span>
         <button className="np-iconbtn" title="Tema" onClick={() => aplicarTheme(theme === "dark" ? "light" : (theme === "light" ? "" : "dark"))}><Moon size={16} /></button>
+        <button className="np-iconbtn np-drawerbtn cop" title="Copiloto" onClick={() => setCopOpen((v) => !v)}><Sparkles size={16} /></button>
         <div className="np-me"><span className="np-av">{iniciais(pessoa?.nome)}</span> {(pessoa?.nome || "").split(" ")[0]}</div>
       </header>
 
       {/* BODY */}
-      <div className="np-body" style={{ gridTemplateColumns: "220px 1fr 340px" }}>
+      <div className="np-body">
+        {/* backdrop das gavetas (mobile) */}
+        <div className={`np-backdrop ${menuOpen || copOpen ? "show" : ""}`} onClick={() => { setMenuOpen(false); setCopOpen(false); }} />
         {/* MENU */}
-        <aside className="np-col np-side">
+        <aside className={`np-col np-side ${menuOpen ? "open" : ""}`}>
+          {/* switcher de superfície (só mobile) */}
+          <div className="np-side-surfaces">
+            {(Object.keys(SURFACE_LABEL) as Surface[]).map((s) => (
+              <button key={s} className={surface === s ? "on" : ""} onClick={() => trocarSurface(s)}>{SURFACE_LABEL[s]}</button>
+            ))}
+          </div>
           {grupos.map((g) => (
             <div key={g.nome}>
               {g.nome && <h4>{g.nome}</h4>}
               {g.itens.map((it) => {
                 const Icon = it.icon;
                 return (
-                  <button key={it.id} className={`np-navitem ${item?.id === it.id ? "on" : ""}`} onClick={() => setNavId(it.id)}>
+                  <button key={it.id} className={`np-navitem ${item?.id === it.id ? "on" : ""}`} onClick={() => abrirNav(it.id)}>
                     <Icon size={16} /> {it.label}
                   </button>
                 );
@@ -104,7 +122,7 @@ export default function NovoPortal() {
         </aside>
 
         {/* CONTEÚDO */}
-        <main className="np-col" style={{ overflow: "hidden", display: "flex" }}>
+        <main className="np-col np-content">
           {item?.kind === "fichaPessoa" ? (
             <PessoasPane
               pessoas={pessoas} loading={loadingPessoas} busca={busca} setBusca={setBusca}
@@ -130,7 +148,7 @@ export default function NovoPortal() {
         </main>
 
         {/* COPILOTO */}
-        <Copiloto pessoas={pessoas} onAbrirPessoa={(id) => { setSurface("adm"); setNavId("pessoas"); setSelPessoa(id); }} />
+        <Copiloto open={copOpen} pessoas={pessoas} onAbrirPessoa={(id) => { setSurface("adm"); setNavId("pessoas"); setSelPessoa(id); setCopOpen(false); }} />
       </div>
     </div>
   );
@@ -152,7 +170,7 @@ function PessoasPane({ pessoas, loading, busca, setBusca, sel, setSel, cargos, r
 
   return (
     <>
-      <div className="np-col" style={{ width: 262, flex: "none", borderRight: "1px solid var(--np-line)", background: "var(--np-surface)", padding: "14px 10px" }}>
+      <div className="np-col np-pplist" style={{ width: 262, flex: "none", borderRight: "1px solid var(--np-line)", background: "var(--np-surface)", padding: "14px 10px" }}>
         <div className="np-search" style={{ marginBottom: 10 }}>
           <Search size={15} />
           <input placeholder="Buscar por nome ou CPF…" value={busca} onChange={(e) => setBusca(e.target.value)} />
