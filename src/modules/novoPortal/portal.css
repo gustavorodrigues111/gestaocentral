@@ -340,3 +340,35 @@
 .np-emp-hero p{font-size:13px;color:var(--np-ink-soft);margin-top:3px}
 .np-note{display:flex;gap:11px;align-items:flex-start;margin-top:16px;padding:13px 15px;border-radius:14px;background:var(--np-ai-soft);color:var(--np-ai-ink);font-size:13px;line-height:1.5}
 .np-note svg{flex:none;margin-top:1px;color:var(--np-ai)}
+
+/* ── Kiosk do Operacional ── */
+.np-opbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 14px;margin:-4px 0 14px;border-radius:12px;background:var(--np-surface-2);border:1px solid var(--np-line);font-size:13px}
+.np-opbar .np-av.sm{width:22px;height:22px;font-size:10px;border-radius:7px;margin-right:4px}
+.np-opbar button{border:1px solid var(--np-line);background:var(--np-surface);color:var(--np-ink-soft);border-radius:8px;padding:5px 11px;font-size:12.5px;font-weight:600;cursor:pointer}
+.np-opbar button:hover{border-color:var(--np-line-strong)}
+
+.np-kiosk{flex:1;display:flex;align-items:center;justify-content:center;padding:24px;min-height:0}
+.np-kiosk-card{width:100%;max-width:560px}
+.np-kiosk-head{text-align:center;margin-bottom:22px}
+.np-kiosk-tt{font-family:var(--np-display);font-size:22px;font-weight:700;letter-spacing:-.02em}
+.np-kiosk-sub{font-size:13.5px;color:var(--np-ink-soft);margin-top:4px}
+.np-kiosk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:12px}
+.np-kiosk-person{display:flex;flex-direction:column;align-items:center;gap:8px;padding:16px 8px;border:1px solid var(--np-line);border-radius:16px;background:var(--np-surface);cursor:pointer;transition:transform .08s,border-color .12s}
+.np-kiosk-person:hover{border-color:var(--np-brand);transform:translateY(-2px)}
+.np-kiosk-av{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;color:#fff;font-weight:700;font-size:16px;flex:none}
+.np-kiosk-av.big{width:60px;height:60px;border-radius:18px;font-size:21px}
+.np-kiosk-nm{font-size:13px;font-weight:600;color:var(--np-ink);text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.np-kiosk-pin{max-width:300px;margin:0 auto;text-align:center}
+.np-kiosk-back{display:inline-flex;align-items:center;gap:5px;border:none;background:none;color:var(--np-ink-soft);font-size:13px;cursor:pointer;margin-bottom:14px}
+.np-kiosk-who{display:flex;flex-direction:column;align-items:center;gap:9px;margin-bottom:16px}
+.np-kiosk-who b{font-size:16px}
+.np-kiosk-dots{display:flex;justify-content:center;gap:12px;margin-bottom:22px}
+.np-kiosk-dots span{width:12px;height:12px;border-radius:50%;border:2px solid var(--np-line-strong);transition:background .1s}
+.np-kiosk-dots span.on{background:var(--np-brand);border-color:var(--np-brand)}
+.np-kiosk-pad{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.np-kiosk-pad button{height:58px;border:1px solid var(--np-line);border-radius:14px;background:var(--np-surface);font-size:21px;font-weight:600;color:var(--np-ink);cursor:pointer}
+.np-kiosk-pad button:hover{border-color:var(--np-line-strong);background:var(--np-surface-2)}
+.np-kiosk-pad button.ghost{color:var(--np-ink-soft)}
+.np-kiosk-pad button.ok{font-size:14px;font-weight:700;background:var(--np-brand);color:var(--np-brand-fg,#fff);border-color:var(--np-brand)}
+.np-kiosk-pad button.ok:disabled{opacity:.45;cursor:not-allowed}
+.np-kiosk-preview{margin-top:16px;font-size:11.5px;color:var(--np-ai-ink);background:var(--np-ai-soft);border-radius:10px;padding:8px 11px;line-height:1.45}

@@ -18,7 +18,9 @@ import { FichaEmpresa } from "./FichaEmpresa";
 import { EmpresaSelect } from "./EmpresaSelect";
 import { Inicio } from "./Inicio";
 import { EmpregadoHome, FaleDpForm } from "./Empregado";
+import { OperacionalKiosk } from "./OperacionalKiosk";
 import { LogoMark } from "./Logo";
+import type { Pessoa } from "../../core/types";
 import { Copiloto } from "./Copiloto";
 import { iniciais, corAvatar } from "./util";
 import "./portal.css";
@@ -40,6 +42,7 @@ export default function NovoPortal() {
   const [copOpen, setCopOpen] = useState(false);      // gaveta do copiloto (mobile/tablet)
   const [copSeed, setCopSeed] = useState<string | null>(null); // pergunta vinda da home
   const [copActive, setCopActive] = useState(false);            // copiloto "ligado" (depois de 1ª fala)
+  const [operador, setOperador] = useState<Pessoa | null>(null); // kiosk do Operacional: quem está operando
 
   const restNome = useMemo(() => Object.fromEntries(restaurants.map((r) => [r.id, r.nome])), [restaurants]);
   const activeRest = useMemo(() => restaurants.find((r) => r.id === activeId) || restaurants[0] || null, [restaurants, activeId]);
@@ -55,13 +58,16 @@ export default function NovoPortal() {
 
   const items = SURFACES[surface];
   const item: NavItem | undefined = items.find((i) => i.id === navId) || items[0];
+  // kiosk: o Operacional fica "trancado" até identificar o operador (toque + PIN)
+  const locked = surface === "op" && !operador;
   // na Início o copiloto some (só a caixa clean); aparece ao falar; ancorado nas demais telas
-  const showCop = item?.kind !== "home" || copActive || copOpen;
+  const showCop = !locked && (item?.kind !== "home" || copActive || copOpen);
 
   function trocarSurface(s: Surface) {
     setSurface(s);
     const first = SURFACES[s][0];
     setNavId(first.id);
+    if (s !== "op") setOperador(null);   // sair do Operacional re-tranca o kiosk
   }
   function abrirNav(id: string) { setNavId(id); setMenuOpen(false); }
   function aplicarTheme(next: string) {
@@ -135,6 +141,16 @@ export default function NovoPortal() {
 
         {/* CONTEÚDO */}
         <main className="np-col np-content">
+          {locked ? (
+            <OperacionalKiosk pessoas={pessoas} restaurantId={activeId} restNome={restNome} onEntrar={setOperador} />
+          ) : (
+          <>
+          {surface === "op" && operador && (
+            <div className="np-opbar">
+              <span><span className="np-av sm">{iniciais(operador.nome)}</span> Operando: <b>{(operador.nome || "").split(" ")[0]}</b></span>
+              <button onClick={() => setOperador(null)}>Trocar operador</button>
+            </div>
+          )}
           {item?.kind === "home" ? (
             <Inicio nome={pessoa?.nome} onAsk={perguntarCopiloto} />
           ) : item?.kind === "fichaPessoa" ? (
@@ -159,6 +175,8 @@ export default function NovoPortal() {
             <div className="np-modhost">
               <ModuleRouter key={`${item?.moduleId}:${activeId}`} moduleId={item?.moduleId} rid={activeId || undefined} />
             </div>
+          )}
+          </>
           )}
         </main>
 
