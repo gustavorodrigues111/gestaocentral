@@ -325,3 +325,9 @@
 @media(max-width:440px){
   .np-brand-nm{display:none}
 }
+
+/* copiloto: estado "consultando" + rodapé de ferramentas usadas */
+.np-cop-tools{font-size:10.5px;color:var(--np-ink-faint);margin:3px 2px 2px;line-height:1.4}
+.np-cop-think{display:inline-flex;align-items:center;gap:7px;color:var(--np-ink-soft);font-size:12.5px}
+.np-spin{animation:np-spin 1s linear infinite}
+@keyframes np-spin{to{transform:rotate(360deg)}}

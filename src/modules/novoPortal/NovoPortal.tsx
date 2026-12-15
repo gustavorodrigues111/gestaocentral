@@ -167,7 +167,7 @@ export default function NovoPortal() {
 
         {/* COPILOTO — some na Início até você falar; ancorado nas demais telas */}
         {showCop && (
-          <Copiloto open={copOpen} seed={copSeed} onSeedConsumed={() => setCopSeed(null)} pessoas={pessoas} onAbrirPessoa={(id) => { setSurface("adm"); setNavId("pessoas"); setSelPessoa(id); setCopOpen(false); }} />
+          <Copiloto open={copOpen} seed={copSeed} onSeedConsumed={() => setCopSeed(null)} />
         )}
       </div>
     </div>

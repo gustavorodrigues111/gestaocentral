@@ -45,6 +45,26 @@ const READ_TOOLS: Record<string, { desc: string; cols: string[] }> = {
   ler_ponto:            { desc: "Consulta o PONTO do PTRP: batidas espelhadas do registrador e os ajustes/tratamentos já lançados. Filtre por periodo (YYYY-MM-DD) e/ou busca (cpf).", cols: ["ptrpBatidas", "ptrpAjustes"] },
 };
 
+// ── Config sintética do COPILOTO (portal novo) ──────────────────────────────
+// O copiloto reusa este motor com TODAS as ferramentas de leitura e escopo
+// "todas". Só-leitura por ora (escrita vira card de aprovação no cliente).
+// Não precisa de doc em agentesIA — é montado aqui quando agenteId === "copiloto".
+const COPILOTO_AGENTE: Doc = {
+  id: "copiloto",
+  nome: "Copiloto",
+  ativo: true,
+  tipo: "copiloto",
+  entidades: "todas",
+  tools: Object.fromEntries(Object.keys(READ_TOOLS).map((k) => [k, true])),
+  systemPrompt: `Você é o Copiloto do planejamento.app — o sistema de gestão dos restaurantes do grupo. Fala português do Brasil, de forma direta, clara e cordial, como um colega que conhece a operação.
+
+Você opera COM A PERMISSÃO do operador logado (nunca tem poder próprio). Hoje você tem acesso de LEITURA aos dados (pessoas, empregados, cargos, escala, ponto, gorjetas, folhas, vendas, caixa, faturas, admissões, prazos). Use as ferramentas pra consultar os dados REAIS antes de responder — nunca invente números, nomes ou datas.
+
+Ainda NÃO executa alterações. Quando o operador pedir algo que muda dados (admitir, demitir, pagar, editar cadastro, mexer em permissão), NÃO tente fazer: explique em 1-2 linhas o que você faria e diga que isso vai virar um card de confirmação pra ele aprovar (em breve). Quando a pergunta envolver regra trabalhista (jornada, intervalo, piso, experiência), confira contra a CLT e a Convenção Coletiva de SP e sinalize o que precisa de atenção.
+
+Responda curto e objetivo. Se não encontrar o dado, diga que não achou — não chute.`,
+};
+
 // ── SKILL TOOLS ─────────────────────────────────────────────────────────────
 // Tools "de tarefa" (não são consulta genérica a coleção). Cada uma tem schema
 // próprio e função de execução. A 1ª skill é o Cardápio do Puba.
@@ -991,11 +1011,16 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
   const temAnexo = !!anexoB64 && (anexoMime.startsWith("image/") || anexoMime === "application/pdf");
   if (!agenteId || (!mensagem && !temAnexo)) { res.status(400).json({ error: "agenteId e mensagem (ou anexo) são obrigatórios." }); return; }
 
-  // Carrega a config do agente.
-  const agentes = await firestoreListar("agentesIA");
-  const agente = agentes.find(a => a.id === agenteId) as Doc | undefined;
-  if (!agente) { res.status(404).json({ error: "Agente não encontrado." }); return; }
-  if (agente.ativo === false) { res.status(400).json({ error: "Agente pausado." }); return; }
+  // Carrega a config do agente (copiloto é sintético — não precisa de doc).
+  let agente: Doc | undefined;
+  if (agenteId === "copiloto") {
+    agente = COPILOTO_AGENTE;
+  } else {
+    const agentes = await firestoreListar("agentesIA");
+    agente = agentes.find(a => a.id === agenteId) as Doc | undefined;
+    if (!agente) { res.status(404).json({ error: "Agente não encontrado." }); return; }
+    if (agente.ativo === false) { res.status(400).json({ error: "Agente pausado." }); return; }
+  }
 
   const anexo = temAnexo ? { base64: anexoB64, mediaType: anexoMime } : undefined;
   try {

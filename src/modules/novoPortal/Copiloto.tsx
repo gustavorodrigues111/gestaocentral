@@ -1,58 +1,60 @@
-// Copiloto embarcado — painel + framework de aprovação. Age COM a permissão do
-// operador (recebe a pessoa logada). O "cérebro" (LLM) conecta no próximo passo
-// via endpoint; aqui já está a casca: conversa, roteador de intenções simples e
-// os CARDS DE APROVAÇÃO (nenhuma ação sensível dispara sem o seu clique).
+// Copiloto embarcado — painel ancorado na direita. Fala com o motor real
+// (/api/agente, config "copiloto": todas as leituras, dados ao vivo). Só-leitura
+// por ora; ações que mudam dados viram card de aprovação (próximo passo).
 import { useEffect, useRef, useState } from "react";
-import { Sparkles, Send, Check, SlidersHorizontal } from "lucide-react";
-import type { Pessoa } from "../../core/types";
+import { Sparkles, Send, Loader2 } from "lucide-react";
+import { useAuth } from "../../core/auth/AuthContext";
+import { authHeader } from "../../core/firebase/idToken";
 
-type Msg = { de: "me" | "cop"; txt: string };
+type Msg = { de: "me" | "cop"; txt: string; tools?: string[] };
 
-export function Copiloto({ pessoas, onAbrirPessoa, open, seed, onSeedConsumed }: {
-  pessoas: Pessoa[]; onAbrirPessoa: (id: string) => void; open?: boolean;
-  seed?: string | null; onSeedConsumed?: () => void;
+const INTRO = "Oi! Sou o copiloto. Pergunta o que quiser sobre a operação — pessoas, escala, gorjeta, ponto, vendas, caixa… Eu consulto os dados reais. (Alterações ainda viram card de aprovação.)";
+
+export function Copiloto({ open, seed, onSeedConsumed }: {
+  open?: boolean; seed?: string | null; onSeedConsumed?: () => void;
 }) {
-  const [msgs, setMsgs] = useState<Msg[]>([
-    { de: "cop", txt: "Oi! Eu opero o sistema com a sua permissão. Peça pra buscar alguém, criar/editar cadastro, montar uma admissão — toda ação sensível vira um card pra você aprovar." },
-  ]);
+  const { pessoa } = useAuth();
+  const [msgs, setMsgs] = useState<Msg[]>([{ de: "cop", txt: INTRO }]);
   const [txt, setTxt] = useState("");
-  const [card, setCard] = useState<null | "admissao">(null);
+  const [enviando, setEnviando] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const bump = () => requestAnimationFrame(() => scrollRef.current?.scrollTo(0, scrollRef.current?.scrollHeight || 0));
 
-  function responder(user: string) {
-    const q = user.trim().toLowerCase();
-    // roteador local simples (placeholder do motor LLM)
-    if (q.startsWith("buscar ") || q.startsWith("busca ") || q.startsWith("achar ")) {
-      const termo = user.replace(/^\s*(buscar|busca|achar)\s+/i, "").trim().toLowerCase();
-      const achados = pessoas.filter((p) => (p.nome || "").toLowerCase().includes(termo)).slice(0, 5);
-      if (achados.length === 0) return `Não achei ninguém com “${termo}”.`;
-      if (achados.length === 1) { onAbrirPessoa(achados[0].id); return `Abri a ficha de ${achados[0].nome}.`; }
-      return `Achei ${achados.length}: ${achados.map((a) => a.nome).join(", ")}. Clique na lista à esquerda pra abrir.`;
-    }
-    if (q.includes("admiss") || q.includes("admitir") || q.includes("contratar")) {
-      setCard("admissao");
-      return "Montei uma admissão de exemplo — confira os pontos legais e aprove abaixo. (A leitura da Convenção/CLT e o preenchimento real entram quando o motor conectar.)";
-    }
-    return "Entendi. O motor que interpreta linguagem livre e opera de ponta a ponta conecta no próximo passo; por ora eu já busco pessoas (ex.: “buscar Mariana”) e demonstro o card de aprovação (ex.: “admitir garçonete”).";
-  }
-
-  function enviar() {
-    const u = txt.trim();
-    if (!u) return;
-    const resp = responder(u);
-    setMsgs((m) => [...m, { de: "me", txt: u }, { de: "cop", txt: resp }]);
+  async function enviarMsg(entrada: string) {
+    const msg = (entrada || "").trim();
+    if (!msg || enviando) return;
+    const historico = msgs.map((m) => ({ role: m.de === "me" ? "user" : "assistant", texto: m.txt }));
+    setMsgs((m) => [...m, { de: "me", txt: msg }]);
     setTxt("");
-    requestAnimationFrame(() => scrollRef.current?.scrollTo(0, scrollRef.current.scrollHeight));
+    setEnviando(true);
+    bump();
+    try {
+      const r = await fetch("/api/agente", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...(await authHeader()) },
+        body: JSON.stringify({ agenteId: "copiloto", mensagem: msg, historico, pessoaNome: pessoa?.nome || "" }),
+      });
+      const raw = await r.text();
+      let j: { resposta?: string; toolCalls?: { tool: string; resumo: string }[]; error?: string } = {};
+      try { j = raw ? JSON.parse(raw) : {}; } catch { j = { error: `O servidor demorou pra responder (HTTP ${r.status}).` }; }
+      if (!r.ok) setMsgs((m) => [...m, { de: "cop", txt: "⚠️ " + (j.error || "Falha na resposta.") }]);
+      else setMsgs((m) => [...m, { de: "cop", txt: j.resposta || "(sem resposta)", tools: (j.toolCalls || []).map((t) => t.resumo).filter(Boolean) }]);
+    } catch (e) {
+      setMsgs((m) => [...m, { de: "cop", txt: "⚠️ " + (e instanceof Error ? e.message : "Erro de rede.") }]);
+    } finally {
+      setEnviando(false);
+      bump();
+    }
   }
 
-  // pergunta disparada de fora (ex.: campo da home)
+  function enviar() { enviarMsg(txt); }
+
+  // pergunta disparada de fora (campo da home)
   useEffect(() => {
     const u = (seed || "").trim();
     if (!u) return;
-    const resp = responder(u);
-    setMsgs((m) => [...m, { de: "me", txt: u }, { de: "cop", txt: resp }]);
+    enviarMsg(u);
     onSeedConsumed?.();
-    requestAnimationFrame(() => scrollRef.current?.scrollTo(0, scrollRef.current?.scrollHeight || 0));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [seed]);
 
@@ -60,33 +62,21 @@ export function Copiloto({ pessoas, onAbrirPessoa, open, seed, onSeedConsumed }:
     <div className={`np-cop ${open ? "open" : ""}`}>
       <div className="np-cop-head">
         <span className="np-spark"><Sparkles size={16} /></span>
-        <div><h3>Copiloto</h3><small>opera com a sua permissão · confere CLT + Convenção</small></div>
+        <div><h3>Copiloto</h3><small>opera com a sua permissão · dados ao vivo</small></div>
       </div>
       <div className="np-cop-scroll" ref={scrollRef}>
         {msgs.map((m, i) => (
-          <div key={i} className={`np-bubble ${m.de === "me" ? "me" : "them"}`}>{m.txt}</div>
-        ))}
-        {card === "admissao" && (
-          <div className="np-actcard">
-            <div className="ah"><Sparkles size={13} /> Admissão · exemplo</div>
-            <div className="ab">
-              <div className="np-arow"><span className="k">Cargo</span><span className="v">Garçonete</span></div>
-              <div className="np-arow"><span className="k">Jornada</span><span className="v">42h · 6×1</span></div>
-              <div className="np-chk"><span className="i ok">✓</span><div>Jornada 42h dentro do teto<cite>CLT art. 58</cite></div></div>
-              <div className="np-chk"><span className="i ok">✓</span><div>Intervalo de 1h previsto<cite>CLT art. 71</cite></div></div>
-              <div className="np-chk"><span className="i warn">!</span><div>Revisar piso da Convenção SP<cite>CCT Sinthoresp</cite></div></div>
-            </div>
-            <div className="np-actbtns">
-              <button className="np-btn ghost" style={{ flex: 1, justifyContent: "center" }} onClick={() => setCard(null)}><SlidersHorizontal size={13} /> Ajustar</button>
-              <button className="np-btn ai" style={{ flex: 1, justifyContent: "center" }} onClick={() => { setCard(null); setMsgs((m) => [...m, { de: "cop", txt: "Aprovado (exemplo). Com o motor conectado, eu criaria a Pessoa + vínculo e geraria o contrato na Fábrica." }]); }}><Check size={13} /> Aprovar</button>
-            </div>
+          <div key={i}>
+            <div className={`np-bubble ${m.de === "me" ? "me" : "them"}`}>{m.txt}</div>
+            {m.tools && m.tools.length > 0 && <div className="np-cop-tools">🔎 {m.tools.join(" · ")}</div>}
           </div>
-        )}
+        ))}
+        {enviando && <div className="np-bubble them np-cop-think"><Loader2 size={14} className="np-spin" /> consultando os dados…</div>}
       </div>
       <div className="np-cop-ask">
         <Sparkles size={15} style={{ color: "var(--np-ai)" }} />
-        <input value={txt} onChange={(e) => setTxt(e.target.value)} onKeyDown={(e) => e.key === "Enter" && enviar()} placeholder="Peça algo ao copiloto…" />
-        <button className="send" onClick={enviar}><Send size={14} /></button>
+        <input value={txt} onChange={(e) => setTxt(e.target.value)} onKeyDown={(e) => e.key === "Enter" && enviar()} placeholder="Peça algo ao copiloto…" disabled={enviando} />
+        <button className="send" onClick={enviar} disabled={enviando}><Send size={14} /></button>
       </div>
     </div>
   );
