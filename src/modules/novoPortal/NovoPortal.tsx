@@ -17,6 +17,7 @@ import { FichaPessoa } from "./FichaPessoa";
 import { FichaEmpresa } from "./FichaEmpresa";
 import { EmpresaSelect } from "./EmpresaSelect";
 import { Inicio } from "./Inicio";
+import { EmpregadoHome, FaleDpForm } from "./Empregado";
 import { LogoMark } from "./Logo";
 import { Copiloto } from "./Copiloto";
 import { iniciais, corAvatar } from "./util";
@@ -149,15 +150,11 @@ export default function NovoPortal() {
               <ModuleRouter key={`cfg:${activeId}`} moduleId="configuracoes" rid={activeId || undefined} />
             </div>
           ) : item?.kind === "empHome" ? (
-            <div className="np-main" style={{ flex: 1, overflow: "auto" }}>
-              <div className="np-empty">
-                <div>
-                  <div style={{ fontSize: 26, marginBottom: 8 }}>📱</div>
-                  <b>{item.label}</b><br />
-                  Superfície do empregado (self-service). Entra na Fase 3 — mostra escala, gorjeta, benefícios e o canal Fale com DP.
-                </div>
-              </div>
-            </div>
+            pessoa ? (
+              item.id === "faleDp"
+                ? <FaleDpForm pessoa={pessoa} restaurantId={activeId} restNome={restNome} />
+                : <EmpregadoHome pessoa={pessoa} restNome={restNome} />
+            ) : <div className="np-empty">Carregando…</div>
           ) : (
             <div className="np-modhost">
               <ModuleRouter key={`${item?.moduleId}:${activeId}`} moduleId={item?.moduleId} rid={activeId || undefined} />
