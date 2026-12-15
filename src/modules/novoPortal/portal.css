@@ -7,11 +7,11 @@
 
 .np-root{
   /* cores — claro */
-  --np-ground:#FAF8F4; --np-surface:#FFFFFF; --np-surface-2:#F2EFE9;
+  --np-ground:#F6F1E8; --np-surface:#FFFFFF; --np-surface-2:#EFE9DD;
   --np-ink:#1B1A18; --np-ink-soft:#57544E; --np-ink-faint:#8C8880;
-  --np-line:#E7E2D9; --np-line-strong:#D7D1C5;
-  --np-brand:#0E5F63; --np-brand-soft:#E2EFEE; --np-brand-ink:#09484B;
-  --np-ai:#5B50D6; --np-ai-soft:#ECEAFB; --np-ai-ink:#3F37A0;
+  --np-line:#E6DFD2; --np-line-strong:#D5CDBD;
+  --np-brand:#1A2A47; --np-brand-soft:#E7EAF1; --np-brand-ink:#16233C;
+  --np-ai:#BA7153; --np-ai-soft:#F6E7DE; --np-ai-ink:#8C4E33;
   --np-ok:#2E7D55; --np-ok-soft:#E3F1E9;
   --np-warn:#B07017; --np-warn-soft:#FAEEDB;
   --np-crit:#B23B3B; --np-crit-soft:#F7E5E3;
@@ -38,8 +38,8 @@
     --np-ground:#141619; --np-surface:#1B1E23; --np-surface-2:#232730;
     --np-ink:#ECEAE3; --np-ink-soft:#A8A59D; --np-ink-faint:#76736B;
     --np-line:#2B2F37; --np-line-strong:#3A3F49;
-    --np-brand:#4CB5B2; --np-brand-soft:#15302F; --np-brand-ink:#8FD8D4;
-    --np-ai:#9A91F0; --np-ai-soft:#221E3B; --np-ai-ink:#C4BDFF;
+    --np-brand:#8FA9DA; --np-brand-soft:#1C2740; --np-brand-ink:#BCCDEC;
+    --np-ai:#D99A7C; --np-ai-soft:#35231A; --np-ai-ink:#ECB69B;
     --np-ok:#5FBF8A; --np-ok-soft:#153026;
     --np-warn:#D7A15A; --np-warn-soft:#2F2412;
     --np-crit:#E08C86; --np-crit-soft:#321D1C;
@@ -70,7 +70,7 @@
 .np-brand{display:flex;align-items:center;gap:9px;font-weight:700;letter-spacing:-.02em}
 .np-brand svg{flex:none;border-radius:8px}
 .np-brand-nm{font-size:15px;font-weight:700;letter-spacing:-.02em;color:var(--np-ink)}
-.np-brand-nm .dot{color:#B5673E}
+.np-brand-nm .dot{color:var(--np-ai)}
 .np-brand small{font-weight:500;color:var(--np-ink-faint);font-size:12px}
 .np-seg{display:flex;background:var(--np-surface-2);border-radius:11px;padding:3px;gap:2px}
 .np-seg button{padding:6px 13px;border-radius:8px;font-size:13px;font-weight:600;color:var(--np-ink-soft);
