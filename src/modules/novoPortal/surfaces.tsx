@@ -8,7 +8,7 @@
 //   "module"                         → monta a PÁGINA EXISTENTE (moduleId do ModuleRouter)
 import type { LucideIcon } from "lucide-react";
 import {
-  Users, Building2, CalendarDays, Clock3, Coins, Wallet, Megaphone, Lightbulb,
+  Users, CalendarDays, Clock3, Coins, Wallet, Megaphone, Lightbulb,
   CalendarCheck2, ListChecks, Map as MapIcon, FileSpreadsheet, Boxes, Package,
   Utensils, BookOpen, FolderOpen, Store, ShoppingCart, Music4, ShieldCheck, Fish,
   Receipt, CreditCard, PiggyBank, Cog, Plug, Bot, FileCode2, Download, MonitorSmartphone,
@@ -33,9 +33,7 @@ export const SURFACE_LABEL: Record<Surface, string> = {
 export const SURFACES: Record<Surface, NavItem[]> = {
   // ─────────────────────────── ADMINISTRATIVO ───────────────────────────
   adm: [
-    { id: "pessoas", label: "Pessoas", icon: Users, kind: "fichaPessoa", grupo: "Cadastro único" },
-    { id: "empresas", label: "Empresas", icon: Building2, kind: "fichaEmpresa", grupo: "Cadastro único" },
-
+    { id: "pessoas", label: "Pessoas", icon: Users, kind: "fichaPessoa", grupo: "Pessoas & DP" },
     { id: "escala", label: "Escala", icon: CalendarDays, kind: "module", moduleId: "escala", grupo: "Pessoas & DP" },
     { id: "ptrp", label: "Ponto", icon: Clock3, kind: "module", moduleId: "ptrp", grupo: "Pessoas & DP" },
     { id: "beneficios2", label: "Benefícios", icon: Wallet, kind: "module", moduleId: "beneficios2", grupo: "Pessoas & DP" },

@@ -36,6 +36,7 @@ export default function NovoPortal() {
   const [copOpen, setCopOpen] = useState(false);      // gaveta do copiloto (mobile/tablet)
 
   const restNome = useMemo(() => Object.fromEntries(restaurants.map((r) => [r.id, r.nome])), [restaurants]);
+  const activeRest = useMemo(() => restaurants.find((r) => r.id === activeId) || restaurants[0] || null, [restaurants, activeId]);
 
   const [cargos, setCargos] = useState<Record<string, Cargo>>({});
   useEffect(() => {
@@ -83,11 +84,6 @@ export default function NovoPortal() {
           ))}
         </div>
         <div className="np-spacer" />
-        {restaurants.length > 1 && (
-          <select className="np-empselect" value={activeId || ""} onChange={(e) => setActiveId(e.target.value)} title="Empresa ativa">
-            {restaurants.map((r) => <option key={r.id} value={r.id}>{r.nome}</option>)}
-          </select>
-        )}
         <span className="np-badge-live"><CircleDot size={12} /> Banco ao vivo</span>
         <button className="np-iconbtn" title="Tema" onClick={() => aplicarTheme(theme === "dark" ? "light" : (theme === "light" ? "" : "dark"))}><Moon size={16} /></button>
         <button className="np-iconbtn np-drawerbtn cop" title="Copiloto" onClick={() => setCopOpen((v) => !v)}><Sparkles size={16} /></button>
@@ -100,6 +96,15 @@ export default function NovoPortal() {
         <div className={`np-backdrop ${menuOpen || copOpen ? "show" : ""}`} onClick={() => { setMenuOpen(false); setCopOpen(false); }} />
         {/* MENU */}
         <aside className={`np-col np-side ${menuOpen ? "open" : ""}`}>
+          {/* empresa ativa — manda em toda a superfície */}
+          {restaurants.length > 1 && (
+            <div className="np-side-emp">
+              <label>Empresa</label>
+              <select className="np-empselect" value={activeId || ""} onChange={(e) => setActiveId(e.target.value)}>
+                {restaurants.map((r) => <option key={r.id} value={r.id}>{r.nome}</option>)}
+              </select>
+            </div>
+          )}
           {/* switcher de superfície (só mobile) */}
           <div className="np-side-surfaces">
             {(Object.keys(SURFACE_LABEL) as Surface[]).map((s) => (
@@ -126,10 +131,15 @@ export default function NovoPortal() {
           {item?.kind === "fichaPessoa" ? (
             <PessoasPane
               pessoas={pessoas} loading={loadingPessoas} busca={busca} setBusca={setBusca}
-              sel={selPessoa} setSel={setSelPessoa} cargos={cargos} restNome={restNome}
+              sel={selPessoa} setSel={setSelPessoa} cargos={cargos} restNome={restNome} activeId={activeId}
             />
-          ) : item?.kind === "fichaEmpresa" ? (
-            <EmpresaPane restaurants={restaurants} activeId={activeId} setActiveId={setActiveId} masterPessoa={pessoa} />
+          ) : item?.moduleId === "configuracoes" ? (
+            <div className="np-modhost">
+              <div className="np-main">
+                {activeRest ? <FichaEmpresa rest={activeRest} masterPessoa={pessoa} /> : <div className="np-empty">Selecione uma empresa.</div>}
+              </div>
+              <ModuleRouter key={`cfg:${activeId}`} moduleId="configuracoes" rid={activeId || undefined} />
+            </div>
           ) : item?.kind === "empHome" ? (
             <div className="np-main" style={{ flex: 1, overflow: "auto" }}>
               <div className="np-empty">
@@ -154,28 +164,39 @@ export default function NovoPortal() {
   );
 }
 
-// ── Painel Pessoas: busca + lista + ficha ──
-function PessoasPane({ pessoas, loading, busca, setBusca, sel, setSel, cargos, restNome }: any) {
+// ── Painel Pessoas: escopo por empresa + busca + lista + ficha ──
+function PessoasPane({ pessoas, loading, busca, setBusca, sel, setSel, cargos, restNome, activeId }: any) {
+  const [escopo, setEscopo] = useState<"empresa" | "todas">("empresa");
+
   const lista = useMemo(() => {
     const q = (busca as string).trim().toLowerCase();
+    const qd = q.replace(/\D/g, "");
     return (pessoas as any[])
       .filter((p) => p.nome)
-      .filter((p) => !q || (p.nome || "").toLowerCase().includes(q) || (p.cpf || "").replace(/\D/g, "").includes(q.replace(/\D/g, "")))
-      .sort((a, b) => (a.ativa === false ? 1 : 0) - (b.ativa === false ? 1 : 0) || (a.nome || "").localeCompare(b.nome || ""))
-      .slice(0, 80);
-  }, [pessoas, busca]);
+      .filter((p) => escopo === "todas" || !activeId || (p.restaurantIds || []).includes(activeId))
+      .filter((p) => !q || (p.nome || "").toLowerCase().includes(q) || (qd && (p.cpf || "").replace(/\D/g, "").includes(qd)))
+      .sort((a, b) => (a.ativa === false ? 1 : 0) - (b.ativa === false ? 1 : 0) || (a.nome || "").localeCompare(b.nome || ""));
+  }, [pessoas, busca, escopo, activeId]);
 
-  useEffect(() => { if (!sel && lista[0]) setSel(lista[0].id); }, [lista, sel, setSel]);
+  // mantém uma seleção válida dentro da lista corrente
+  useEffect(() => {
+    if (lista.length === 0) return;
+    if (!sel || !lista.some((p: any) => p.id === sel)) setSel(lista[0].id);
+  }, [lista, sel, setSel]);
   const selecionada = (pessoas as any[]).find((p) => p.id === sel) || null;
 
   return (
     <>
-      <div className="np-col np-pplist" style={{ width: 262, flex: "none", borderRight: "1px solid var(--np-line)", background: "var(--np-surface)", padding: "14px 10px" }}>
+      <div className="np-col np-pplist" style={{ width: 268, flex: "none", borderRight: "1px solid var(--np-line)", background: "var(--np-surface)", padding: "14px 10px" }}>
+        <div className="np-scope">
+          <button className={escopo === "empresa" ? "on" : ""} onClick={() => setEscopo("empresa")}>Desta empresa</button>
+          <button className={escopo === "todas" ? "on" : ""} onClick={() => setEscopo("todas")}>Todas</button>
+        </div>
         <div className="np-search" style={{ marginBottom: 10 }}>
           <Search size={15} />
           <input placeholder="Buscar por nome ou CPF…" value={busca} onChange={(e) => setBusca(e.target.value)} />
         </div>
-        {loading && lista.length === 0 && <div className="np-val empty" style={{ padding: "12px" }}>Carregando…</div>}
+        <div className="np-ppcount">{loading && lista.length === 0 ? "Carregando…" : `${lista.length} pessoa${lista.length === 1 ? "" : "s"}`}</div>
         {lista.map((p: any) => (
           <button key={p.id} className={`np-pcard ${sel === p.id ? "on" : ""}`} onClick={() => setSel(p.id)}>
             <span className="np-pav" style={{ background: corAvatar(p.id) }}>{iniciais(p.nome)}</span>
@@ -189,23 +210,8 @@ function PessoasPane({ pessoas, loading, busca, setBusca, sel, setSel, cargos, r
       <div className="np-col np-main" style={{ flex: 1 }}>
         {selecionada
           ? <FichaPessoa pessoa={selecionada} cargos={cargos} restNome={restNome} />
-          : <div className="np-empty">Selecione uma pessoa.</div>}
+          : <div className="np-empty">Nenhuma pessoa nesta empresa. Tente “Todas”.</div>}
       </div>
     </>
-  );
-}
-
-// ── Painel Empresa: seletor + ficha ──
-function EmpresaPane({ restaurants, activeId, setActiveId, masterPessoa }: any) {
-  const atual = (restaurants as any[]).find((r) => r.id === activeId) || restaurants[0];
-  return (
-    <div className="np-col np-main" style={{ flex: 1 }}>
-      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 18 }}>
-        {(restaurants as any[]).map((r) => (
-          <button key={r.id} className={`np-btn ${atual?.id === r.id ? "brand" : "ghost"}`} style={{ padding: "7px 13px" }} onClick={() => setActiveId(r.id)}>{r.nome}</button>
-        ))}
-      </div>
-      {atual ? <FichaEmpresa rest={atual} masterPessoa={masterPessoa} /> : <div className="np-empty">Nenhuma empresa.</div>}
-    </div>
   );
 }
