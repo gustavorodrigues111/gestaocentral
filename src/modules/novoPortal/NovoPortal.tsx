@@ -37,14 +37,11 @@ export default function NovoPortal() {
   const [menuOpen, setMenuOpen] = useState(false);   // gaveta do menu (mobile)
   const [copOpen, setCopOpen] = useState(false);      // gaveta do copiloto (mobile/tablet)
   const [copSeed, setCopSeed] = useState<string | null>(null); // pergunta vinda da home
+  const [copActive, setCopActive] = useState(false);            // copiloto "ligado" (depois de 1ª fala)
 
   const restNome = useMemo(() => Object.fromEntries(restaurants.map((r) => [r.id, r.nome])), [restaurants]);
   const activeRest = useMemo(() => restaurants.find((r) => r.id === activeId) || restaurants[0] || null, [restaurants, activeId]);
-  const pessoasAtivas = useMemo(
-    () => pessoas.filter((p: any) => p.ativa !== false && (!activeId || (p.restaurantIds || []).includes(activeId))).length,
-    [pessoas, activeId],
-  );
-  function perguntarCopiloto(texto: string) { setCopSeed(texto); setCopOpen(true); }
+  function perguntarCopiloto(texto: string) { setCopActive(true); setCopSeed(texto); setCopOpen(true); }
 
   const [cargos, setCargos] = useState<Record<string, Cargo>>({});
   useEffect(() => {
@@ -56,6 +53,8 @@ export default function NovoPortal() {
 
   const items = SURFACES[surface];
   const item: NavItem | undefined = items.find((i) => i.id === navId) || items[0];
+  // na Início o copiloto some (só a caixa clean); aparece ao falar; ancorado nas demais telas
+  const showCop = item?.kind !== "home" || copActive || copOpen;
 
   function trocarSurface(s: Surface) {
     setSurface(s);
@@ -85,7 +84,7 @@ export default function NovoPortal() {
       {/* TOP */}
       <header className="np-top">
         <button className="np-iconbtn np-drawerbtn menu" title="Menu" onClick={() => setMenuOpen((v) => !v)}><Menu size={16} /></button>
-        <div className="np-brand"><span className="np-logo">◆</span> Gestão&nbsp;Central <small>· portal novo</small></div>
+        <div className="np-brand"><span className="np-logo">◆</span> planejamento.app <small>· portal novo</small></div>
         <div className="np-seg">
           {(Object.keys(SURFACE_LABEL) as Surface[]).map((s) => (
             <button key={s} className={surface === s ? "on" : ""} onClick={() => trocarSurface(s)}>{SURFACE_LABEL[s]}</button>
@@ -99,7 +98,7 @@ export default function NovoPortal() {
       </header>
 
       {/* BODY */}
-      <div className="np-body">
+      <div className={`np-body ${showCop ? "" : "np-body--nocop"}`}>
         {/* backdrop das gavetas (mobile) */}
         <div className={`np-backdrop ${menuOpen || copOpen ? "show" : ""}`} onClick={() => { setMenuOpen(false); setCopOpen(false); }} />
         {/* MENU */}
@@ -135,7 +134,7 @@ export default function NovoPortal() {
         {/* CONTEÚDO */}
         <main className="np-col np-content">
           {item?.kind === "home" ? (
-            <Inicio nome={pessoa?.nome} pessoasAtivas={pessoasAtivas} empresas={restaurants.length} onAsk={perguntarCopiloto} />
+            <Inicio nome={pessoa?.nome} onAsk={perguntarCopiloto} />
           ) : item?.kind === "fichaPessoa" ? (
             <PessoasPane
               pessoas={pessoas} loading={loadingPessoas} busca={busca} setBusca={setBusca}
@@ -165,8 +164,10 @@ export default function NovoPortal() {
           )}
         </main>
 
-        {/* COPILOTO */}
-        <Copiloto open={copOpen} seed={copSeed} onSeedConsumed={() => setCopSeed(null)} pessoas={pessoas} onAbrirPessoa={(id) => { setSurface("adm"); setNavId("pessoas"); setSelPessoa(id); setCopOpen(false); }} />
+        {/* COPILOTO — some na Início até você falar; ancorado nas demais telas */}
+        {showCop && (
+          <Copiloto open={copOpen} seed={copSeed} onSeedConsumed={() => setCopSeed(null)} pessoas={pessoas} onAbrirPessoa={(id) => { setSurface("adm"); setNavId("pessoas"); setSelPessoa(id); setCopOpen(false); }} />
+        )}
       </div>
     </div>
   );
