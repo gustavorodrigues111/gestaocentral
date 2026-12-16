@@ -5,6 +5,7 @@
 // ════════════════════════════════════════════════════════════════════════════
 import { useEffect, useMemo, useState } from "react";
 import { Search, Moon, CircleDot, Menu, Sparkles, LogOut } from "lucide-react";
+import { MemoryRouter, Routes, Route } from "react-router-dom";
 import { collection, onSnapshot } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
 import { useAuth } from "../../core/auth/AuthContext";
@@ -205,7 +206,7 @@ export default function NovoPortal() {
               <div className="np-main">
                 {activeRest ? <FichaEmpresa rest={activeRest} masterPessoa={pessoa} /> : <div className="np-empty">Selecione uma empresa.</div>}
               </div>
-              <ModuleRouter key={`cfg:${activeId}`} moduleId="configuracoes" rid={activeId || undefined} />
+              <ModuloEmbed moduleId="configuracoes" rid={activeId} />
             </div>
           ) : item?.kind === "empHome" ? (
             pessoa ? (
@@ -215,7 +216,7 @@ export default function NovoPortal() {
             ) : <div className="np-empty">Carregando…</div>
           ) : (
             <div className="np-modhost">
-              <ModuleRouter key={`${item?.moduleId}:${activeId}`} moduleId={item?.moduleId} rid={activeId || undefined} />
+              <ModuloEmbed moduleId={item?.moduleId} rid={activeId} />
             </div>
           )}
           </>
@@ -228,6 +229,24 @@ export default function NovoPortal() {
         )}
       </div>
     </div>
+  );
+}
+
+// Host de módulo pro /novo. As páginas legadas (Escala, Gorjetas, Benefícios…)
+// leem o restaurante do :rid da URL via useParams — e o /novo não tem esse
+// param na barra. Montamos um MemoryRouter que injeta /r/:rid/:moduleId com a
+// empresa ativa, então elas enxergam o restaurante sem precisar tocar em cada
+// página. Navegações internas pra /r/:rid/:outroModulo continuam casando aqui;
+// qualquer outra cai no "*" e re-renderiza o módulo atual (nunca em branco).
+function ModuloEmbed({ moduleId, rid }: { moduleId?: string; rid?: string | null }) {
+  if (!rid) return <ModuleRouter moduleId={moduleId} rid={undefined} />;
+  return (
+    <MemoryRouter key={`${moduleId}:${rid}`} initialEntries={[`/r/${rid}/${moduleId || ""}`]}>
+      <Routes>
+        <Route path="/r/:rid/:moduleId" element={<ModuleRouter />} />
+        <Route path="*" element={<ModuleRouter moduleId={moduleId} rid={rid} />} />
+      </Routes>
+    </MemoryRouter>
   );
 }
 
