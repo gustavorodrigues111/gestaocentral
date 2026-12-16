@@ -2,6 +2,7 @@
 // Ao enviar, a pergunta vai pro painel lateral do Copiloto (que então aparece).
 import { useState, type FormEvent } from "react";
 import { Sparkles, Send } from "lucide-react";
+import { LogoMark } from "./Logo";
 
 const SUGESTOES = [
   "Buscar uma pessoa",
@@ -26,7 +27,7 @@ export function Inicio({ nome, onAsk }: { nome?: string; onAsk: (texto: string) 
   return (
     <div className="np-col np-inicio">
       <div className="np-hero">
-        <div className="np-hero-spark"><Sparkles size={20} /></div>
+        <div className="np-hero-spark"><LogoMark size={56} /></div>
         <h1>{saud}{primeiro ? `, ${primeiro}` : ""}.</h1>
         <p>No que posso ajudar? Peça pra buscar alguém, montar uma admissão ou ver o que está pendente.</p>
         <form className="np-hero-ask" onSubmit={enviar}>
