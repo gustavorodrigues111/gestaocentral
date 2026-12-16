@@ -4,7 +4,7 @@
 //  (Pessoa/Empresa) + copiloto. Reusa os provedores e as PÁGINAS existentes.
 // ════════════════════════════════════════════════════════════════════════════
 import { useEffect, useMemo, useState } from "react";
-import { Search, Moon, CircleDot, Menu, Sparkles } from "lucide-react";
+import { Search, Moon, CircleDot, Menu, Sparkles, LogOut } from "lucide-react";
 import { collection, onSnapshot } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
 import { useAuth } from "../../core/auth/AuthContext";
@@ -23,15 +23,17 @@ import { LogoMark } from "./Logo";
 import type { Pessoa } from "../../core/types";
 import { Copiloto } from "./Copiloto";
 import { iniciais, corAvatar } from "./util";
+import { APP_VERSION_LABEL } from "../../core/version";
 import "./portal.css";
 
 const THEME_KEY = "np_theme";
 
 export default function NovoPortal() {
-  const { pessoa } = useAuth();
+  const { pessoa, signOut } = useAuth();
   const { restaurants, activeId, setActiveId } = useRestaurant();
   const pessoas = useTodasPessoas();
   const loadingPessoas = usePessoasLoading();
+  const [meOpen, setMeOpen] = useState(false);   // menu do usuário (versão + sair)
 
   const [theme, setTheme] = useState<string>(() => { try { return localStorage.getItem(THEME_KEY) || ""; } catch { return ""; } });
   const [surface, setSurface] = useState<Surface>("adm");
@@ -53,6 +55,22 @@ export default function NovoPortal() {
     const unsub = onSnapshot(collection(db, "cargos"), (snap) => {
       setCargos(Object.fromEntries(snap.docs.map((d) => [d.id, { id: d.id, ...d.data() } as Cargo])));
     });
+    return () => unsub();
+  }, []);
+
+  // Quem é EMPREGADO (tem vínculo de trabalho) e em quais empresas — mesma fonte
+  // que a ficha (coleção `empregados`). Um listener só, aqui no topo da casca.
+  const [empRestsByPessoa, setEmpRestsByPessoa] = useState<Record<string, string[]>>({});
+  useEffect(() => {
+    const unsub = onSnapshot(collection(db, "empregados"), (snap) => {
+      const m: Record<string, string[]> = {};
+      snap.docs.forEach((d) => {
+        const e = d.data() as { pessoaId?: string; restaurantId?: string };
+        if (!e.pessoaId || !e.restaurantId) return;
+        (m[e.pessoaId] ||= []).push(e.restaurantId);
+      });
+      setEmpRestsByPessoa(m);
+    }, () => setEmpRestsByPessoa({}));
     return () => unsub();
   }, []);
 
@@ -102,7 +120,30 @@ export default function NovoPortal() {
         <span className="np-badge-live"><CircleDot size={12} /> Banco ao vivo</span>
         <button className="np-iconbtn" title="Tema" onClick={() => aplicarTheme(theme === "dark" ? "light" : (theme === "light" ? "" : "dark"))}><Moon size={16} /></button>
         <button className="np-iconbtn np-drawerbtn cop" title="Copiloto" onClick={() => setCopOpen((v) => !v)}><Sparkles size={16} /></button>
-        <div className="np-me"><span className="np-av">{iniciais(pessoa?.nome)}</span> <span className="np-me-nm">{(pessoa?.nome || "").split(" ")[0]}</span></div>
+        <div className="np-mewrap">
+          <button className="np-me" onClick={() => setMeOpen((v) => !v)} title={pessoa?.nome || ""}>
+            <span className="np-av">{iniciais(pessoa?.nome)}</span>
+            <span className="np-me-nm">{(pessoa?.nome || "").split(" ")[0]}</span>
+          </button>
+          {meOpen && (
+            <>
+              <div className="np-menu-backdrop" onClick={() => setMeOpen(false)} />
+              <div className="np-memenu">
+                <div className="np-memenu-hd">
+                  <span className="np-av">{iniciais(pessoa?.nome)}</span>
+                  <span>
+                    <b>{pessoa?.nome || "—"}</b>
+                    <small>{pessoa?.email || ""}</small>
+                  </span>
+                </div>
+                <button className="np-memenu-sair" onClick={() => { setMeOpen(false); void signOut(); }}>
+                  <LogOut size={15} /> Sair
+                </button>
+                <div className="np-memenu-ver">{APP_VERSION_LABEL}</div>
+              </div>
+            </>
+          )}
+        </div>
       </header>
 
       {/* BODY */}
@@ -157,6 +198,7 @@ export default function NovoPortal() {
             <PessoasPane
               pessoas={pessoas} loading={loadingPessoas} busca={busca} setBusca={setBusca}
               sel={selPessoa} setSel={setSelPessoa} cargos={cargos} restNome={restNome} activeId={activeId}
+              empRestsByPessoa={empRestsByPessoa}
             />
           ) : item?.moduleId === "configuracoes" ? (
             <div className="np-modhost">
@@ -190,8 +232,16 @@ export default function NovoPortal() {
 }
 
 // ── Painel Pessoas: escopo por empresa + busca + lista + ficha ──
-function PessoasPane({ pessoas, loading, busca, setBusca, sel, setSel, cargos, restNome, activeId }: any) {
+function PessoasPane({ pessoas, loading, busca, setBusca, sel, setSel, cargos, restNome, activeId, empRestsByPessoa }: any) {
   const [escopo, setEscopo] = useState<"empresa" | "todas">("empresa");
+  const [tipo, setTipo] = useState<"todos" | "emp" | "outros">("todos");
+  const [mostrarInativos, setMostrarInativos] = useState(false);
+
+  // é empregado (tem vínculo de trabalho) no escopo corrente?
+  const ehEmpregado = (p: any) => {
+    const rids: string[] = empRestsByPessoa?.[p.id] || [];
+    return escopo === "empresa" && activeId ? rids.includes(activeId) : rids.length > 0;
+  };
 
   const lista = useMemo(() => {
     const q = (busca as string).trim().toLowerCase();
@@ -199,9 +249,12 @@ function PessoasPane({ pessoas, loading, busca, setBusca, sel, setSel, cargos, r
     return (pessoas as any[])
       .filter((p) => p.nome)
       .filter((p) => escopo === "todas" || !activeId || (p.restaurantIds || []).includes(activeId))
+      .filter((p) => mostrarInativos || p.ativa !== false)   // regra: só ativos, salvo toggle
+      .filter((p) => tipo === "todos" || (tipo === "emp" ? ehEmpregado(p) : !ehEmpregado(p)))
       .filter((p) => !q || (p.nome || "").toLowerCase().includes(q) || (qd && (p.cpf || "").replace(/\D/g, "").includes(qd)))
       .sort((a, b) => (a.ativa === false ? 1 : 0) - (b.ativa === false ? 1 : 0) || (a.nome || "").localeCompare(b.nome || ""));
-  }, [pessoas, busca, escopo, activeId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pessoas, busca, escopo, activeId, tipo, mostrarInativos, empRestsByPessoa]);
 
   // mantém uma seleção válida dentro da lista corrente
   useEffect(() => {
@@ -221,6 +274,15 @@ function PessoasPane({ pessoas, loading, busca, setBusca, sel, setSel, cargos, r
           <Search size={15} />
           <input placeholder="Buscar por nome ou CPF…" value={busca} onChange={(e) => setBusca(e.target.value)} />
         </div>
+        <div className="np-filtros">
+          <button className={tipo === "todos" ? "on" : ""} onClick={() => setTipo("todos")}>Todos</button>
+          <button className={tipo === "emp" ? "on" : ""} onClick={() => setTipo("emp")}>Empregados</button>
+          <button className={tipo === "outros" ? "on" : ""} onClick={() => setTipo("outros")}>Outros vínculos</button>
+        </div>
+        <label className="np-inativos">
+          <input type="checkbox" checked={mostrarInativos} onChange={(e) => setMostrarInativos(e.target.checked)} />
+          Mostrar inativos
+        </label>
         <div className="np-ppcount">{loading && lista.length === 0 ? "Carregando…" : `${lista.length} pessoa${lista.length === 1 ? "" : "s"}`}</div>
         {lista.map((p: any) => (
           <button key={p.id} className={`np-pcard ${sel === p.id ? "on" : ""}`} onClick={() => setSel(p.id)}>

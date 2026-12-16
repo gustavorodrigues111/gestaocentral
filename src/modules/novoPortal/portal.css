@@ -83,8 +83,29 @@
 .np-badge-live{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:600;
   padding:4px 10px;border-radius:var(--np-r-pill);background:var(--np-warn-soft);color:var(--np-warn);
   border:1px solid color-mix(in srgb,var(--np-warn) 30%,transparent)}
-.np-me{display:flex;align-items:center;gap:8px;padding:4px 10px 4px 4px;border:1px solid var(--np-line);border-radius:var(--np-r-pill);font-size:13px;font-weight:600}
+.np-mewrap{position:relative}
+.np-me{display:flex;align-items:center;gap:8px;padding:4px 10px 4px 4px;border:1px solid var(--np-line);border-radius:var(--np-r-pill);font-size:13px;font-weight:600;cursor:pointer;color:var(--np-ink);background:none}
+.np-me:hover{background:var(--np-surface-2)}
 .np-me .np-av{width:26px;height:26px;border-radius:50%;background:var(--np-brand);color:#fff;display:grid;place-items:center;font-size:11px;font-weight:700}
+.np-menu-backdrop{position:fixed;inset:0;z-index:40}
+.np-memenu{position:absolute;right:0;top:calc(100% + 8px);z-index:41;width:250px;background:var(--np-surface);
+  border:1px solid var(--np-line);border-radius:14px;box-shadow:0 18px 40px -12px rgba(26,42,71,.3);padding:8px;animation:np-pop .12s ease}
+@keyframes np-pop{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+.np-memenu-hd{display:flex;align-items:center;gap:10px;padding:8px 8px 10px}
+.np-memenu-hd .np-av{width:34px;height:34px;border-radius:50%;background:var(--np-brand);color:#fff;display:grid;place-items:center;font-size:12px;font-weight:700;flex:none}
+.np-memenu-hd b{display:block;font-size:13.5px;color:var(--np-ink);line-height:1.2}
+.np-memenu-hd small{display:block;font-size:11.5px;color:var(--np-ink-faint);margin-top:2px;word-break:break-all}
+.np-memenu-sair{display:flex;align-items:center;gap:8px;width:100%;padding:9px 10px;border-radius:9px;font-size:13.5px;font-weight:600;
+  color:var(--np-crit,#b4232a);cursor:pointer;background:none}
+.np-memenu-sair:hover{background:color-mix(in srgb,var(--np-crit,#b4232a) 10%,transparent)}
+.np-memenu-ver{border-top:1px solid var(--np-line);margin-top:6px;padding:8px 10px 4px;font-size:10.5px;color:var(--np-ink-faint);
+  font-variant-numeric:tabular-nums;letter-spacing:.01em}
+.np-filtros{display:flex;gap:4px;margin-bottom:8px}
+.np-filtros button{flex:1;padding:5px 4px;border-radius:8px;font-size:11.5px;font-weight:600;color:var(--np-ink-soft);
+  border:1px solid var(--np-line);background:var(--np-surface);cursor:pointer;white-space:nowrap}
+.np-filtros button.on{background:var(--np-ink);color:var(--np-surface);border-color:var(--np-ink)}
+.np-inativos{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:500;color:var(--np-ink-soft);cursor:pointer;padding:0 2px 9px}
+.np-inativos input{width:14px;height:14px;accent-color:var(--np-ai);cursor:pointer}
 
 /* seletor global de empresa */
 .np-empselect{height:34px;border:1px solid var(--np-line);background:var(--np-surface-2);color:var(--np-ink);
