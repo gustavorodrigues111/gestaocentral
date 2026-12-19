@@ -924,16 +924,20 @@ function OperadoresEditor({ rid }: { rid: string }) {
 // ── Impressoras / estações (multi-impressora por categoria) ────────────────
 function EstacoesPanel({ rid, estacoes, categorias }: { rid: string; estacoes: ComandaEstacao[]; categorias: ComandaCategoria[] }) {
   const [nome, setNome] = useState("");
+  const [ip, setIp] = useState("");
   const [cats, setCats] = useState<string[]>([]);
   function toggleCat(id: string) { setCats((c) => c.includes(id) ? c.filter((x) => x !== id) : [...c, id]); }
   async function add() {
     if (!nome.trim()) return;
-    await salvarEstacao({ id: uid(), restaurantId: rid, nome: nome.trim(), categorias: cats, ativo: true });
-    setNome(""); setCats([]);
+    await salvarEstacao({ id: uid(), restaurantId: rid, nome: nome.trim(), categorias: cats, ip: ip.trim() || null, ativo: true });
+    setNome(""); setIp(""); setCats([]);
   }
   async function toggleCatDaEstacao(e: ComandaEstacao, catId: string) {
     const atual = e.categorias || [];
     await salvarEstacao({ ...e, categorias: atual.includes(catId) ? atual.filter((x) => x !== catId) : [...atual, catId] });
+  }
+  async function setIpDaEstacao(e: ComandaEstacao, novoIp: string) {
+    await salvarEstacao({ ...e, ip: novoIp.trim() || null });
   }
   return (
     <div className="max-w-lg space-y-4">
@@ -945,6 +949,7 @@ function EstacoesPanel({ rid, estacoes, categorias }: { rid: string; estacoes: C
       <div className="rounded-2xl border border-gray-200 dark:border-gray-800 p-3">
         <div className="text-[12px] font-bold uppercase tracking-wider text-gray-500 mb-2">Nova impressora / estação</div>
         <input value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Nome (ex.: Cozinha, Bar, Caixa)" className="w-full h-10 px-3 text-sm rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900" />
+        <input value={ip} onChange={(e) => setIp(e.target.value)} placeholder="IP da impressora (ex.: 192.168.4.104) — opcional" inputMode="decimal" className="w-full h-10 px-3 mt-2 text-sm rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900" />
         {categorias.length > 0 && (
           <div className="mt-2">
             <div className="text-[11px] text-gray-400 mb-1">Imprime quais categorias? (nenhuma = todas)</div>
@@ -966,6 +971,10 @@ function EstacoesPanel({ rid, estacoes, categorias }: { rid: string; estacoes: C
               <span className="font-bold text-gray-900 dark:text-gray-100 flex-1">{e.nome}</span>
               <a href={`?estacao=${e.id}`} target="_blank" rel="noreferrer" className="text-[12px] px-2 py-1 rounded-lg bg-indigo-600 text-white font-semibold inline-flex items-center gap-1"><Printer size={12} /> Abrir</a>
               <button onClick={() => { if (confirm(`Excluir estação "${e.nome}"?`)) void excluirEstacao(e.id); }} className="text-gray-300 hover:text-rose-500"><Trash2 size={15} /></button>
+            </div>
+            <div className="flex items-center gap-2 mt-2">
+              <span className="text-[11px] text-gray-400 shrink-0">IP</span>
+              <input defaultValue={e.ip || ""} onBlur={(ev) => { if ((ev.target.value.trim() || null) !== (e.ip || null)) void setIpDaEstacao(e, ev.target.value); }} placeholder="192.168.x.x (opcional)" inputMode="decimal" className="flex-1 h-8 px-2 text-[12px] rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900" />
             </div>
             {categorias.length > 0 && (
               <div className="flex flex-wrap gap-1.5 mt-2">

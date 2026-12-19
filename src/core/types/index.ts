@@ -7058,6 +7058,7 @@ export type ComandaEstacao = {
   restaurantId: string;
   nome: string;                        // ex.: "Cozinha", "Bar"
   categorias?: string[];               // categoriaIds que imprime; vazio = todas
+  ip?: string | null;                  // IP da impressora de rede (ESC/POS :9100); usado pelo app PDV p/ rotear por estação
   ativo: boolean;
 };
 
