@@ -10,13 +10,20 @@ const uid = () => { try { return crypto.randomUUID(); } catch { return "t" + Dat
 
 type Fase = "escolher" | "processando" | "aprovado" | "recusado" | "erro";
 
-export function TefCobranca({ valor, serialPos, cpf, nome, rid, onAprovado, onFechar }: {
-  valor: number; serialPos?: string; cpf?: string; nome?: string; rid?: string;
+type Maquininha = { id: string; nome: string; serial: string; ativo?: boolean };
+
+export function TefCobranca({ valor, serialPos, maquininhas, cpf, nome, rid, onAprovado, onFechar }: {
+  valor: number; serialPos?: string; maquininhas?: Maquininha[]; cpf?: string; nome?: string; rid?: string;
   onAprovado: (info: { valor: number; forma: string; nsu?: string; autorizacao?: string; bandeira?: string }) => void;
   onFechar: () => void;
 }) {
+  // Maquininhas ativas deste restaurante. Se o restaurante tem máquinas
+  // cadastradas, o operador escolhe em qual cobrar; senão, usa o serial padrão
+  // (serialPos / env) — comportamento de quem tem 1 só (SP).
+  const maqs = (maquininhas || []).filter((m) => m.ativo !== false && (m.serial || "").trim());
   const [fase, setFase] = useState<Fase>("escolher");
   const [tipo, setTipo] = useState("CREDIT");   // enum do Smart TEF: CREDIT | DEBIT | PIX | VOUCHER | OTHERS
+  const [maqSerial, setMaqSerial] = useState<string>(() => maqs[0]?.serial || serialPos || "");
   const [parcelas, setParcelas] = useState(1);
   const [erro, setErro] = useState("");
   const [leitura, setLeitura] = useState<TefLeitura | null>(null);
@@ -32,7 +39,7 @@ export function TefCobranca({ valor, serialPos, cpf, nome, rid, onAprovado, onFe
     const chargeId = uid();
     idRef.current = chargeId;
     try {
-      const resp = await tefCriar({ value: valor, payment_type: tipo, charge_id: chargeId, serial_pos: serialPos, installments: parcelas, cpf, nome, rid });
+      const resp = await tefCriar({ value: valor, payment_type: tipo, charge_id: chargeId, serial_pos: maqSerial || serialPos, installments: parcelas, cpf, nome, rid });
       setCriarRaw(resp.data);
       const l0 = lerTef(resp); setLeitura(l0);
       if (l0.identifier) idRef.current = l0.identifier;
@@ -80,6 +87,22 @@ export function TefCobranca({ valor, serialPos, cpf, nome, rid, onAprovado, onFe
 
         {fase === "escolher" && (
           <>
+            {maqs.length > 0 && (
+              <div className="mb-3">
+                <div className="text-[10px] uppercase font-bold text-gray-400 mb-1">Maquininha</div>
+                {maqs.length <= 3 ? (
+                  <div className={`grid gap-2 ${maqs.length === 1 ? "grid-cols-1" : maqs.length === 2 ? "grid-cols-2" : "grid-cols-3"}`}>
+                    {maqs.map((m) => (
+                      <button key={m.id} onClick={() => setMaqSerial(m.serial)} className={`h-10 rounded-xl border-2 font-bold text-sm px-2 truncate ${maqSerial === m.serial ? "border-indigo-500 bg-indigo-50 text-indigo-700 dark:bg-indigo-950/30 dark:text-indigo-300" : "border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300"}`}>{m.nome}</button>
+                    ))}
+                  </div>
+                ) : (
+                  <select value={maqSerial} onChange={(e) => setMaqSerial(e.target.value)} className="w-full h-11 px-2 text-sm rounded-xl border-2 border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 font-bold text-gray-700 dark:text-gray-200">
+                    {maqs.map((m) => <option key={m.id} value={m.serial}>{m.nome}</option>)}
+                  </select>
+                )}
+              </div>
+            )}
             <div className="grid grid-cols-3 gap-2 mb-2">
               {[{ v: "CREDIT", l: "Crédito" }, { v: "DEBIT", l: "Débito" }, { v: "PIX", l: "Pix" }].map((o) => (
                 <button key={o.v} onClick={() => setTipo(o.v)} className={`h-11 rounded-xl border-2 font-bold text-sm ${tipo === o.v ? "border-indigo-500 bg-indigo-50 text-indigo-700 dark:bg-indigo-950/30 dark:text-indigo-300" : "border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300"}`}>{o.l}</button>
@@ -91,7 +114,7 @@ export function TefCobranca({ valor, serialPos, cpf, nome, rid, onAprovado, onFe
                 <input type="number" min={1} max={12} value={parcelas} onChange={(e) => setParcelas(Math.max(1, Math.min(12, parseInt(e.target.value, 10) || 1)))} className="w-16 h-9 px-2 text-center rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 tabular-nums" />
               </div>
             )}
-            <button onClick={() => void cobrar()} className="w-full h-12 rounded-xl bg-indigo-600 text-white font-bold inline-flex items-center justify-center gap-2"><CreditCard size={18} /> Cobrar na maquininha</button>
+            <button onClick={() => void cobrar()} disabled={maqs.length > 0 && !maqSerial} className="w-full h-12 rounded-xl bg-indigo-600 text-white font-bold inline-flex items-center justify-center gap-2 disabled:opacity-40"><CreditCard size={18} /> Cobrar na maquininha</button>
           </>
         )}
 
@@ -99,7 +122,7 @@ export function TefCobranca({ valor, serialPos, cpf, nome, rid, onAprovado, onFe
           <div className="text-center py-3">
             <Loader2 size={40} className="mx-auto text-indigo-500 animate-spin mb-2" />
             <div className="font-semibold text-gray-900 dark:text-gray-100">Aguardando o cartão na maquininha…</div>
-            <div className="text-[12px] text-gray-500 mt-0.5">Peça pro cliente passar/aproximar o cartão na Laranjinha. {leitura?.status ? `(status: ${leitura.status})` : ""}</div>
+            <div className="text-[12px] text-gray-500 mt-0.5">Peça pro cliente passar/aproximar o cartão{maqs.find((m) => m.serial === maqSerial) ? ` na ${maqs.find((m) => m.serial === maqSerial)!.nome}` : " na maquininha"}. {leitura?.status ? `(status: ${leitura.status})` : ""}</div>
             <button onClick={() => void cancelar()} className="mt-4 h-10 px-4 rounded-lg border border-gray-300 dark:border-gray-700 text-sm font-semibold">Cancelar cobrança</button>
           </div>
         )}

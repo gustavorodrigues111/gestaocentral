@@ -2359,6 +2359,7 @@ function FecharModal({ comanda, meNome, nomeRest, rid, logoUrl, fiscalCfg, onClo
         <TefCobranca
           valor={Math.max(0, Math.min(tefValor > 0 ? tefValor : restante, restante))}
           rid={rid}
+          maquininhas={fiscalCfg?.tefMaquininhas || undefined}
           cpf={comanda.cpf || undefined}
           nome={comanda.clienteNome}
           onAprovado={(info) => { setLinhas((l) => [...l, { forma: info.forma + (info.nsu ? ` · NSU ${info.nsu}` : ""), valor: +info.valor.toFixed(2), em: new Date().toISOString(), porNome: meNome }]); setAutoFechar(true); }}
@@ -2775,6 +2776,60 @@ function FiscalPadraoEditor({ rid, cfg }: { rid: string; cfg: ComandaFiscalConfi
   );
 }
 
+// Maquininhas do Smart TEF deste restaurante. Quem tem mais de uma (ex.: Paraty
+// = 4) cadastra aqui; no fechamento o operador escolhe em qual cobrar. Vazio =
+// usa o serial padrão do ambiente (SP, 1 maquininha). Colapsado por padrão.
+function TefMaquininhasEditor({ rid, cfg }: { rid: string; cfg: ComandaFiscalConfig | null }) {
+  const novoId = () => { try { return crypto.randomUUID(); } catch { return "maq_" + Date.now() + Math.random().toString(36).slice(2); } };
+  const [aberto, setAberto] = useState(false);
+  const [lista, setLista] = useState<{ id: string; nome: string; serial: string; ativo?: boolean }[]>([]);
+  const [salvando, setSalvando] = useState(false); const [okMsg, setOkMsg] = useState(false);
+  useEffect(() => { setLista((cfg?.tefMaquininhas || []).map((m) => ({ ...m }))); }, [cfg]);
+  const add = () => setLista((l) => [...l, { id: novoId(), nome: "", serial: "", ativo: true }]);
+  const upd = (id: string, campo: "nome" | "serial", v: string) => setLista((l) => l.map((m) => m.id === id ? { ...m, [campo]: v } : m));
+  const toggle = (id: string) => setLista((l) => l.map((m) => m.id === id ? { ...m, ativo: m.ativo === false } : m));
+  const remove = (id: string) => setLista((l) => l.filter((m) => m.id !== id));
+  async function salvar() {
+    setSalvando(true);
+    try {
+      const limpo = lista.map((m) => ({ id: m.id, nome: (m.nome || "").trim(), serial: (m.serial || "").trim(), ativo: m.ativo !== false })).filter((m) => m.nome || m.serial);
+      await salvarFiscalConfig(rid, { restaurantId: rid, tefMaquininhas: limpo });
+      setOkMsg(true); setTimeout(() => setOkMsg(false), 2500);
+    } catch (e) { alert("Erro ao salvar: " + (e instanceof Error ? e.message : "?")); }
+    finally { setSalvando(false); }
+  }
+  const qtd = (cfg?.tefMaquininhas || []).filter((m) => m.ativo !== false && (m.serial || "").trim()).length;
+  const inp = "h-10 px-2 text-sm rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 w-full";
+  return (
+    <div className="mb-3 rounded-xl border border-gray-200 dark:border-gray-800 overflow-hidden">
+      <button type="button" onClick={() => setAberto((v) => !v)} className="w-full flex items-center justify-between px-3 py-2.5 text-sm font-semibold text-gray-700 dark:text-gray-200">
+        <span className="inline-flex items-center gap-1.5"><CreditCard size={15} /> Maquininhas (TEF){qtd > 0 ? <span className="text-emerald-600 text-[11px]">✓ {qtd}</span> : <span className="text-gray-400 text-[11px]">• usa a padrão</span>}</span>
+        <span className={`transition-transform ${aberto ? "rotate-90" : ""}`}>▶</span>
+      </button>
+      {aberto && (
+        <div className="px-3 pb-3 space-y-2 border-t border-gray-100 dark:border-gray-800 pt-3">
+          <p className="text-[11px] text-gray-500 dark:text-gray-400">Cadastre as maquininhas do Smart TEF deste restaurante (nome + <b>serial</b> do aparelho, que aparece no POS Controle). No fechamento o operador escolhe em qual cobrar. <b>Deixe vazio</b> se o restaurante usa só a maquininha padrão.</p>
+          <div className="space-y-2">
+            {lista.map((m) => (
+              <div key={m.id} className="grid grid-cols-[1fr_1fr_auto_auto] gap-1.5 items-center">
+                <input value={m.nome} onChange={(e) => upd(m.id, "nome", e.target.value)} placeholder="Nome (ex.: Caixa 1)" className={inp} />
+                <input value={m.serial} onChange={(e) => upd(m.id, "serial", e.target.value)} placeholder="Serial do aparelho" className={inp + " tabular-nums"} />
+                <button type="button" onClick={() => toggle(m.id)} title={m.ativo === false ? "Inativa — clique p/ ativar" : "Ativa — clique p/ inativar"} className={`h-10 w-10 shrink-0 rounded-lg border grid place-items-center ${m.ativo === false ? "border-gray-200 dark:border-gray-700 text-gray-300" : "border-emerald-300 text-emerald-600 bg-emerald-50 dark:bg-emerald-950/30"}`}><Check size={16} /></button>
+                <button type="button" onClick={() => remove(m.id)} className="h-10 w-10 shrink-0 rounded-lg border border-gray-200 dark:border-gray-700 text-rose-500 grid place-items-center"><Trash2 size={15} /></button>
+              </div>
+            ))}
+          </div>
+          <button type="button" onClick={add} className="h-9 px-3 rounded-lg border border-dashed border-gray-300 dark:border-gray-700 text-sm font-semibold text-gray-600 dark:text-gray-300 inline-flex items-center gap-1.5"><Plus size={15} /> Adicionar maquininha</button>
+          <div className="flex items-center gap-2 pt-1">
+            <button onClick={() => void salvar()} disabled={salvando} className="flex-1 h-10 rounded-lg bg-indigo-600 text-white text-sm font-bold disabled:opacity-40">{salvando ? "Salvando…" : "Salvar maquininhas"}</button>
+            {okMsg && <span className="text-[12px] text-emerald-600 font-semibold">salvo ✓</span>}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ── Cadastro de produtos (aba Config › Produtos) ───────────────────────────
 function ProdutosPanel({ rid, produtos, categorias, fiscalCfg }: { rid: string; produtos: ComandaProduto[]; categorias: ComandaCategoria[]; fiscalCfg: ComandaFiscalConfig | null }) {
   const [editId, setEditId] = useState<string | null>(null);
@@ -3136,7 +3191,7 @@ function CadastrosPanel({ rid, produtos, categorias, estacoes, fiscalCfg, podePr
       {atual === "categorias" && <CategoriasPanel rid={rid} produtos={produtos} categorias={categorias} />}
       {atual === "produtos" && <ProdutosPanel rid={rid} produtos={produtos} categorias={categorias} fiscalCfg={fiscalCfg} />}
       {atual === "gorjeta" && <GorjetaEditor rid={rid} cfg={fiscalCfg} categorias={categorias} produtos={produtos} />}
-      {atual === "fiscal" && <FiscalPadraoEditor rid={rid} cfg={fiscalCfg} />}
+      {atual === "fiscal" && <><FiscalPadraoEditor rid={rid} cfg={fiscalCfg} /><TefMaquininhasEditor rid={rid} cfg={fiscalCfg} /></>}
       {atual === "impressoras" && <EstacoesPanel rid={rid} estacoes={estacoes} categorias={categorias} />}
       {atual === "operadores" && <OperadoresEditor rid={rid} />}
     </div>

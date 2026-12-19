@@ -6849,6 +6849,10 @@ export type ComandaFiscalConfig = {
   gorjetaPercentual?: number | null;   // ex.: 10
   gorjetaCategoriaIds?: string[];      // categorias com gorjeta em TODOS os produtos
   gorjetaProdutoIds?: string[];        // produtos avulsos com gorjeta
+  // Maquininhas do Smart TEF deste restaurante. Cada cobrança no cartão escolhe
+  // uma; o serial vai pro backend como serial_pos. Vazio = usa o serial padrão
+  // do ambiente (SMARTTEF_SERIAL_POS) — é o caso de SP (1 maquininha).
+  tefMaquininhas?: { id: string; nome: string; serial: string; ativo?: boolean }[] | null;
   atualizadoEm?: string | null;
 };
 
