@@ -687,6 +687,13 @@ service cloud.firestore {
       allow delete: if authed() && (resource.data.anonUid == request.auth.uid || isMaster());
     }
 
+    // QR de acesso do Comandas: guarda o SECRET (token) + email da conta de
+    // máquina. Só master lê/escreve; o cliente NUNCA lê (recebe o token pelo QR).
+    // A Cloud Function de pareamento lê por fora das regras (Admin SDK).
+    match /comandasQrAcesso/{rid} {
+      allow read, write: if isMaster();
+    }
+
     match /admissoes/{id} {
       allow read: if true;
       allow create, update, delete: if authed();

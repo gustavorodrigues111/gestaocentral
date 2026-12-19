@@ -325,7 +325,41 @@ export const processarPareamento = onDocumentWritten("pareamentosMaquina/{id}", 
   const d = after.data() as {
     status?: string; loginEmail?: string; machineId?: string;
     aprovadoPorUid?: string; aprovadoPorEmail?: string; customToken?: string;
+    qrToken?: string; qrRid?: string;
   };
+
+  // ── Acesso por QR (login sem aprovação do master) ──────────────────────────
+  // O aparelho escaneou o QR do restaurante e criou o pedido com qrToken+qrRid.
+  // Validamos o token contra comandasQrAcesso/{rid} (secret só legível no
+  // servidor); batendo, cunhamos o token da conta de máquina — sem aprovação.
+  // Revogação: master gera novo token na config (o antigo deixa de validar).
+  if (d.status === "aguardando" && d.qrToken && d.qrRid && !d.customToken) {
+    const db = admin.firestore();
+    const erroQr = (msg: string) =>
+      after.ref.update({ status: "erro", erro: msg, resolvidoEm: new Date().toISOString() });
+    try {
+      const cfgSnap = await db.doc(`comandasQrAcesso/${d.qrRid}`).get();
+      const cfg = cfgSnap.data() as { token?: string; loginEmail?: string; ativo?: boolean } | undefined;
+      if (!cfg || cfg.ativo === false || !cfg.token || cfg.token !== d.qrToken) {
+        await erroQr("QR inválido ou revogado. Peça um QR novo."); return;
+      }
+      const emailQr = (cfg.loginEmail || "").trim().toLowerCase();
+      if (!emailQr) { await erroQr("Conta de acesso do QR não configurada."); return; }
+      let userQr: admin.auth.UserRecord;
+      try { userQr = await admin.auth().getUserByEmail(emailQr); }
+      catch { await erroQr("A conta de acesso do QR não existe mais. Gere o QR de novo."); return; }
+      const tokenQr = await admin.auth().createCustomToken(userQr.uid, { qr: d.qrRid });
+      await after.ref.update({
+        status: "pronto", customToken: tokenQr, uid: userQr.uid, rid: d.qrRid,
+        expiraEm: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+        resolvidoEm: new Date().toISOString(),
+      });
+    } catch (e) {
+      await erroQr(e instanceof Error ? e.message : "Erro no acesso por QR.");
+    }
+    return;
+  }
+
   // Só age quando o master acabou de APROVAR e ainda não há token (idempotência).
   if (d.status !== "aprovado" || d.customToken) return;
 

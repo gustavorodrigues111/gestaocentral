@@ -6,7 +6,7 @@
 // Produto pode ser por PESO (preço/kg, lança-se o peso) — balança Prix 4 depois.
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
-import { Plus, Printer, Trash2, X, Scale, Package, Search, Check, Receipt, Minus, User, Tag, Eye, Clock, ChevronLeft, LogOut, Menu, BarChart3, Store, CreditCard, Banknote, Copy, Pencil, MapPin, ShieldCheck, KeyRound, RotateCcw, UserCheck, Coffee, Users } from "lucide-react";
+import { Plus, Printer, Trash2, X, Scale, Package, Search, Check, Receipt, Minus, User, Tag, Eye, Clock, ChevronLeft, LogOut, Menu, BarChart3, Store, CreditCard, Banknote, Copy, Pencil, MapPin, ShieldCheck, KeyRound, RotateCcw, UserCheck, Coffee, Users, QrCode } from "lucide-react";
 import { useAuth } from "../../core/auth/AuthContext";
 import { useCanAcao } from "../../core/auth/useCanAcao";
 import { useRestaurant } from "../../core/restaurant/RestaurantContext";
@@ -27,6 +27,7 @@ import {
 } from "./comandasRepo";
 import type { NivelOperador } from "./comandasRepo";
 import { EstacaoImpressao, AppCaixaConfig } from "./EstacaoImpressao";
+import { ComandasQrAcessoModal } from "./ComandasQrAcessoModal";
 import { MesaLayoutEditor } from "./MesaLayoutEditor";
 import { TefCobranca } from "./TefCobranca";
 import { montarNfce, nfceEmitir, nfceCancelar, lerNfce } from "./nfceClient";
@@ -142,6 +143,7 @@ export function ComandasPage({ onLogout, onSwitchRestaurant }: { onLogout?: () =
   const [menuAberto, setMenuAberto] = useState(false);   // menu hambúrguer (Relatórios/Config/Estação/Sair)
   const [cfgApp, setCfgApp] = useState(false);           // modal de ajustes da impressora (só no app de caixa)
   const [editorSalao, setEditorSalao] = useState(false); // editor da planta do salão
+  const [qrAcesso, setQrAcesso] = useState(false);        // modal do QR de acesso (garçom)
   const [mesaAbrir, setMesaAbrir] = useState<string | null>(null); // mesa pré-selecionada ao abrir comanda pela planta
   // Estação EMBUTIDA: este dispositivo também imprime (pro PC único do balcão
   // com a Epson — dispensa a aba separada). Lembrado por dispositivo.
@@ -398,6 +400,7 @@ export function ComandasPage({ onLogout, onSwitchRestaurant }: { onLogout?: () =
                 {temBridge && <button onClick={() => void acaoGestao(() => setCfgApp(true))} className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-left text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800/50"><Printer size={16} /> Impressora do caixa (IP) <KeyRound size={12} className="ml-auto text-gray-300 dark:text-gray-600" /></button>}
                 <button onClick={() => void acaoGestao(() => window.open("?estacao=1", "_blank"))} className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-left text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800/50"><Printer size={16} /> Estação (outra tela/PC) <KeyRound size={12} className="ml-auto text-gray-300 dark:text-gray-600" /></button>
                 {podeOperar && <button onClick={() => void acaoGestao(() => setEditorSalao(true))} className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-left text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800/50"><MapPin size={16} /> Locais e mesas <KeyRound size={12} className="ml-auto text-gray-300 dark:text-gray-600" /></button>}
+                {me?.isMaster && <button onClick={() => { setMenuAberto(false); setQrAcesso(true); }} className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-left text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800/50"><QrCode size={16} /> QR de acesso (garçom)</button>}
                 {imprimirAqui && <div className="px-3 py-1 text-[10px] text-gray-400">"Imprimir aqui" está ON — este PC imprime direto. Não abra a Estação em outra aba junto, pra não duplicar.</div>}
                 {(onSwitchRestaurant || onLogout) && <div className="my-1 border-t border-gray-100 dark:border-gray-800" />}
                 {onSwitchRestaurant && <button onClick={() => void acaoGestao(() => onSwitchRestaurant())} className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-left text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800/50"><Store size={16} /> Trocar restaurante <KeyRound size={12} className="ml-auto text-gray-300 dark:text-gray-600" /></button>}
@@ -579,6 +582,7 @@ export function ComandasPage({ onLogout, onSwitchRestaurant }: { onLogout?: () =
       )}
       {abrindo && <AbrirComandaModal modo={abrindo} clientes={clientes} mesas={layout?.mesas || []} blocos={layout?.blocos || []} mesasOcupadas={new Set(abertas.map((c) => c.mesaId).filter(Boolean) as string[])} mesaInicial={mesaAbrir} onClose={() => { setAbrindo(null); setMesaAbrir(null); }} onAbrir={abrirComanda} />}
       {editorSalao && <MesaLayoutEditor rid={rid} onClose={() => setEditorSalao(false)} />}
+      {qrAcesso && <ComandasQrAcessoModal rid={rid} nomeRest={activeRestaurant?.nome || ""} onClose={() => setQrAcesso(false)} />}
       {caixaModal === "abrir" && <AbrirCaixaModal onClose={() => setCaixaModal(null)} onAbrir={abrirCaixa} />}
       {(caixaModal === "sangria" || caixaModal === "reforco") && caixa && (
         <MovimentoCaixaModal tipo={caixaModal} meNome={meNome} onClose={() => setCaixaModal(null)} onConfirmar={addMovimentoCaixa} />
@@ -1438,7 +1442,7 @@ function ComandaDetalhe({ comanda, produtos, categorias, estacoes, logoUrl, fisc
   const fechada = comanda.status === "fechada";
   const editavel = podeOperar && !fechada;
   const [busca, setBusca] = useState("");
-  const [catSel, setCatSel] = useState<string>("todas");   // "todas" | categoriaId | "sem"
+  const [catSel, setCatSel] = useState<string>("");   // "" = mostra cards de categoria | categoriaId | "sem"
   const [abaMob, setAbaMob] = useState<"produtos" | "itens">("produtos");   // mobile: alterna grade de produtos × itens lançados (desktop mostra os dois)
   const [editNome, setEditNome] = useState(false);          // edição inline do nome do cliente
   const [nomeDraft, setNomeDraft] = useState("");
@@ -1456,37 +1460,23 @@ function ComandaDetalhe({ comanda, produtos, categorias, estacoes, logoUrl, fisc
   const voltarAposRef = useRef(false);                   // após emitir/cancelar CPF → volta pra lista
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
-  // Só categorias que têm produtos ativos.
+  // Só categorias que têm produtos ativos (com contagem pro card).
   const catsComProd = useMemo(() => {
-    const ids = new Set(produtos.map((p) => p.categoriaId || "sem"));
-    const out = categorias.filter((c) => ids.has(c.id)).map((c) => ({ id: c.id, nome: c.nome }));
-    if (ids.has("sem")) out.push({ id: "sem", nome: "Outros" });
-    // "Cozinha" (aberta) sempre primeiro.
-    out.sort((a, b) => {
-      const ca = a.nome.trim().toLowerCase().includes("cozinha") ? 0 : 1;
-      const cb = b.nome.trim().toLowerCase().includes("cozinha") ? 0 : 1;
-      return ca - cb;
-    });
+    const cont = new Map<string, number>();
+    for (const p of produtos) { const k = p.categoriaId || "sem"; cont.set(k, (cont.get(k) || 0) + 1); }
+    const out = categorias.filter((c) => cont.has(c.id)).map((c) => ({ id: c.id, nome: c.nome, n: cont.get(c.id) || 0 }));
+    if (cont.has("sem")) out.push({ id: "sem", nome: "Outros", n: cont.get("sem") || 0 });
     return out;
   }, [produtos, categorias]);
-  // Seleciona "Cozinha" por padrão ao abrir a comanda (se existir).
-  const catInitRef = useRef(false);
-  useEffect(() => {
-    if (catInitRef.current || catsComProd.length === 0) return;
-    catInitRef.current = true;
-    const ca = catsComProd.find((c) => c.nome.trim().toLowerCase().includes("cozinha"));
-    setCatSel(ca ? ca.id : "todas");
-  }, [catsComProd]);
+  const catAbertaNome = catSel ? (catsComProd.find((c) => c.id === catSel)?.nome || "") : "";
 
   const filtrados = useMemo(() => {
     const q = busca.trim().toLowerCase();
-    return produtos.filter((p) => {
-      // Com texto, a busca é GLOBAL (ignora a aba de categoria) — acha o produto
-      // em qualquer categoria pelo nome ou pelo código. Sem texto, respeita a aba.
-      if (q) return p.nome.toLowerCase().includes(q) || (p.codigo || "").toLowerCase().includes(q);
-      if (catSel !== "todas") { const k = p.categoriaId || "sem"; if (k !== catSel) return false; }
-      return true;
-    });
+    // Com texto, a busca é GLOBAL (acha em qualquer categoria por nome/código).
+    if (q) return produtos.filter((p) => p.nome.toLowerCase().includes(q) || (p.codigo || "").toLowerCase().includes(q));
+    // Sem texto: só mostra produtos quando uma categoria está ABERTA.
+    if (!catSel) return [];
+    return produtos.filter((p) => (p.categoriaId || "sem") === catSel);
   }, [produtos, busca, catSel]);
 
   function recompor(itens: ComandaItem[]): Partial<Comanda> {
@@ -1843,36 +1833,53 @@ function ComandaDetalhe({ comanda, produtos, categorias, estacoes, logoUrl, fisc
         {/* Grade de produtos (só quando a comanda está aberta) */}
         {editavel && (
           <div className={`${abaMob === "produtos" ? "flex" : "hidden"} sm:flex flex-1 min-h-0 flex-col order-1 sm:order-2`}>
-            {/* Abas de categoria */}
-            {catsComProd.length > 0 && (
-              <div className="flex gap-1.5 overflow-x-auto px-2 pt-2 pb-1 border-b border-gray-100 dark:border-gray-800 no-scrollbar">
-                {[...catsComProd, { id: "todas", nome: "Todas" }].map((c) => (
-                  <button key={c.id} onClick={() => setCatSel(c.id)} className={`shrink-0 px-3 h-8 rounded-full text-[13px] font-semibold border ${catSel === c.id ? "bg-indigo-600 border-indigo-600 text-white" : "bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300"}`}>{c.nome}</button>
-                ))}
-              </div>
-            )}
+            {/* Busca (global — acha em qualquer categoria) */}
             <div className="p-2 border-b border-gray-100 dark:border-gray-800">
               <div className="relative">
                 <Search size={15} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
-                <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar em todas as categorias (nome ou código)…" className="w-full h-9 pl-8 pr-8 text-sm rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900" />
+                <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar produto (nome ou código)…" className="w-full h-9 pl-8 pr-8 text-sm rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900" />
                 {busca && <button onClick={() => setBusca("")} className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"><X size={14} /></button>}
               </div>
             </div>
             <div className="flex-1 overflow-y-auto p-2">
-              {filtrados.length === 0 ? (
+              {(busca || catSel) ? (
+                <>
+                  {/* Voltar pros cards de categoria (quando navegou por categoria, sem busca) */}
+                  {catSel && !busca && (
+                    <div className="flex items-center gap-2 mb-2">
+                      <button onClick={() => setCatSel("")} className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-gray-200 dark:border-gray-700 text-[13px] font-semibold text-gray-600 dark:text-gray-300"><ChevronLeft size={15} /> Categorias</button>
+                      <span className="text-sm font-bold text-gray-900 dark:text-gray-100 truncate">{catAbertaNome}</span>
+                    </div>
+                  )}
+                  {filtrados.length === 0 ? (
+                    <div className="text-sm text-gray-400 text-center py-6">{busca ? "Nenhum produto encontrado." : "Nenhum produto nesta categoria."}</div>
+                  ) : (
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                      {filtrados.map((p) => (
+                        <button key={p.id} onClick={() => tapProduto(p)}
+                          className={`text-left rounded-xl border p-2.5 hover:brightness-95 active:scale-[0.98] transition ${corCategoria(p.categoria)}`}>
+                          {p.codigo && <div className="text-[10px] font-mono text-gray-400">#{p.codigo}</div>}
+                          <div className="text-[13px] font-semibold text-gray-900 dark:text-gray-100 leading-tight line-clamp-2">{p.nome}</div>
+                          <div className="text-[12px] text-indigo-700 dark:text-indigo-300 font-bold tabular-nums mt-1">{fmtR(p.preco)}{p.porPeso ? "/kg" : ""}</div>
+                          <div className="flex items-center gap-1.5 mt-0.5">
+                            {p.porPeso && <span className="text-[10px] text-gray-400 inline-flex items-center gap-0.5"><Scale size={10} /> peso</span>}
+                            {p.producao && <span className="text-[10px] text-amber-500">cozinha</span>}
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </>
+              ) : catsComProd.length === 0 ? (
                 <div className="text-sm text-gray-400 text-center py-6">Nenhum produto. Cadastre em “Produtos”.</div>
               ) : (
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                  {filtrados.map((p) => (
-                    <button key={p.id} onClick={() => tapProduto(p)}
-                      className={`text-left rounded-xl border p-2.5 hover:brightness-95 active:scale-[0.98] transition ${corCategoria(p.categoria)}`}>
-                      {p.codigo && <div className="text-[10px] font-mono text-gray-400">#{p.codigo}</div>}
-                      <div className="text-[13px] font-semibold text-gray-900 dark:text-gray-100 leading-tight line-clamp-2">{p.nome}</div>
-                      <div className="text-[12px] text-indigo-700 dark:text-indigo-300 font-bold tabular-nums mt-1">{fmtR(p.preco)}{p.porPeso ? "/kg" : ""}</div>
-                      <div className="flex items-center gap-1.5 mt-0.5">
-                        {p.porPeso && <span className="text-[10px] text-gray-400 inline-flex items-center gap-0.5"><Scale size={10} /> peso</span>}
-                        {p.producao && <span className="text-[10px] text-amber-500">cozinha</span>}
-                      </div>
+                /* CARDS DE CATEGORIA — toca pra ver os produtos */
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                  {catsComProd.map((c) => (
+                    <button key={c.id} onClick={() => setCatSel(c.id)}
+                      className="text-left rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-3 min-h-[76px] flex flex-col justify-center hover:border-indigo-300 dark:hover:border-indigo-700 active:scale-[0.98] transition">
+                      <div className="text-[14px] font-bold text-gray-900 dark:text-gray-100 leading-tight">{c.nome}</div>
+                      <div className="text-[11px] text-gray-400 mt-0.5">{c.n} {c.n === 1 ? "item" : "itens"}</div>
                     </button>
                   ))}
                 </div>

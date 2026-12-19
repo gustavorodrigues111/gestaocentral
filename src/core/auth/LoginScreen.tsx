@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from "react";
-import { House, Smartphone } from "lucide-react";
+import { useState, useEffect, type FormEvent } from "react";
+import { House, Smartphone, Loader2 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { sendPasswordResetEmail } from "firebase/auth";
 import { auth } from "../firebase/config";
@@ -8,6 +8,7 @@ import { Button } from "../ui/Button";
 import { Input } from "../ui/Input";
 import { detectSubdomain, isEtiquetasKioskHost } from "../restaurant/subdomain";
 import { iniciarPareamento } from "./pareamentoMaquina";
+import { lerQrLoginDaUrl, limparQrLoginDaUrl, loginPorQr } from "./qrLoginComandas";
 
 export function LoginScreen() {
   const { signIn } = useAuth();
@@ -37,6 +38,53 @@ export function LoginScreen() {
   }
   function pararPareamento() {
     cancelarPare?.(); setCancelarPare(null); setPareando(false); setPareCodigo(""); setPareErro("");
+  }
+
+  // Login por QR: se a URL tem ?qrlogin=<rid>.<token>, entra sozinho (garçom só
+  // escaneia o QR). Em sucesso a instância primária loga e o app troca de tela.
+  const [qrEntrando, setQrEntrando] = useState<boolean>(() => !!lerQrLoginDaUrl());
+  const [mostrarLink, setMostrarLink] = useState(false);
+  const [linkAcesso, setLinkAcesso] = useState("");
+  async function entrarPorLink() {
+    const raw = linkAcesso.trim();
+    if (!raw) return;
+    let rid = "", token = "";
+    try {
+      if (raw.includes("qrlogin=")) {
+        const v = new URL(raw).searchParams.get("qrlogin") || "";
+        const i = v.indexOf("."); if (i > 0) { rid = v.slice(0, i); token = v.slice(i + 1); }
+      } else if (raw.includes(".")) {
+        const i = raw.indexOf("."); rid = raw.slice(0, i).trim(); token = raw.slice(i + 1).trim();
+      }
+    } catch { /* link malformado */ }
+    if (!rid || !token) { setError("Link de acesso inválido. Copie de novo no QR (botão Copiar link)."); return; }
+    setError(""); setQrEntrando(true);
+    await loginPorQr(rid, token, {
+      onErro: (msg) => { setError(msg); setQrEntrando(false); },
+      onSucesso: () => {},
+    });
+  }
+  useEffect(() => {
+    const qr = lerQrLoginDaUrl();
+    if (!qr) return;
+    let cancelar: (() => void) | null = null;
+    void loginPorQr(qr.rid, qr.token, {
+      onErro: (msg) => { setError(msg); setQrEntrando(false); limparQrLoginDaUrl(); },
+      onSucesso: () => { limparQrLoginDaUrl(); },
+    }).then((c) => { cancelar = c; });
+    return () => { cancelar?.(); };
+  }, []);
+
+  if (qrEntrando) {
+    return (
+      <div className="min-h-screen flex items-center justify-center px-4 bg-gray-50 dark:bg-gray-950">
+        <div className="w-full max-w-sm bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-8 shadow-sm text-center">
+          <div className="flex justify-center mb-3 text-indigo-500"><Loader2 size={34} className="animate-spin" /></div>
+          <h1 className="text-lg font-bold text-gray-900 dark:text-gray-100">Entrando no Comandas…</h1>
+          <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">Só um instante.</p>
+        </div>
+      </div>
+    );
   }
 
   async function handleReset() {
@@ -136,6 +184,22 @@ export function LoginScreen() {
           <Button type="submit" disabled={loading || !email || !password} size="lg" className="mt-2">
             {loading ? "Entrando..." : "Entrar"}
           </Button>
+
+          {/* Entrar por link de acesso (QR) — pro caixa/PC sem câmera: cola o link do QR */}
+          {mostrarLink ? (
+            <div className="rounded-xl border border-indigo-200 dark:border-indigo-900 bg-indigo-50/50 dark:bg-indigo-950/20 p-3 space-y-2">
+              <div className="text-[12px] text-gray-600 dark:text-gray-300">Cole o <b>link do QR</b> de acesso (botão “Copiar link” na tela do QR):</div>
+              <Input value={linkAcesso} onChange={(e) => setLinkAcesso(e.target.value)} placeholder="https://comandas.planejamento.app/?qrlogin=…" autoComplete="off" />
+              <div className="flex gap-2">
+                <Button type="button" onClick={() => void entrarPorLink()} disabled={!linkAcesso.trim()} className="flex-1">Entrar por link</Button>
+                <button type="button" onClick={() => { setMostrarLink(false); setLinkAcesso(""); }} className="px-3 text-xs text-gray-400">cancelar</button>
+              </div>
+            </div>
+          ) : (
+            <button type="button" onClick={() => setMostrarLink(true)} className="text-xs text-indigo-600 dark:text-indigo-400 hover:underline inline-flex items-center justify-center gap-1.5">
+              <Smartphone size={13} /> Entrar por link de acesso (QR)
+            </button>
+          )}
 
           {ehKioskEtiq && (
             <>
