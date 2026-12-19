@@ -6985,6 +6985,8 @@ export type ComandaMesa = {
   x: number; y: number;                // centro da mesa em % do canvas
   w?: number; h?: number;              // tamanho em % (default ~10 × ~14)
   formato?: "quad" | "red";            // quadrada (default) ou redonda
+  area?: string | null;                // setor do salão (ex.: "Salão / Bar", "Quintal") — agrupa os cards
+  lugares?: number | null;             // capacidade de lugares (exibida no card)
 };
 // Bloco de REFERÊNCIA pra se situar (não é mesa): calçada, rua, nosso imóvel,
 // vizinho (de qualquer lado) — nome livre/editável.

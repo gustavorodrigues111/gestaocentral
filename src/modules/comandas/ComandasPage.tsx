@@ -6,7 +6,7 @@
 // Produto pode ser por PESO (preço/kg, lança-se o peso) — balança Prix 4 depois.
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
-import { Plus, Printer, Trash2, X, Scale, Package, Search, Check, Receipt, Minus, User, Tag, Eye, Clock, ChevronLeft, LogOut, Menu, BarChart3, Store, CreditCard, Banknote, Copy, Pencil, MapPin, ShieldCheck, KeyRound, RotateCcw, UserCheck, Coffee } from "lucide-react";
+import { Plus, Printer, Trash2, X, Scale, Package, Search, Check, Receipt, Minus, User, Tag, Eye, Clock, ChevronLeft, LogOut, Menu, BarChart3, Store, CreditCard, Banknote, Copy, Pencil, MapPin, ShieldCheck, KeyRound, RotateCcw, UserCheck, Coffee, Users } from "lucide-react";
 import { useAuth } from "../../core/auth/AuthContext";
 import { useCanAcao } from "../../core/auth/useCanAcao";
 import { useRestaurant } from "../../core/restaurant/RestaurantContext";
@@ -2138,6 +2138,46 @@ function VariacaoModal({ produto, onClose, onEscolher }: { produto: ComandaProdu
 // ── MODO MESA — grid de cards das mesas pré-cadastradas ─────────────────────
 // Cada mesa é um card: livre (toca → abre comanda à la carte, sem cliente) ou
 // ocupada (mostra total/tempo → toca → abre o detalhe). 1 comanda aberta/mesa.
+function MesaCard({ mesa, comanda, onAbrirMesa, onAbrirComanda }: {
+  mesa: ComandaMesa; comanda?: Comanda;
+  onAbrirMesa: (mesa: ComandaMesa) => void; onAbrirComanda: (c: Comanda) => void;
+}) {
+  const lug = mesa.lugares ? `${mesa.lugares} lug` : null;
+  if (!comanda) {
+    return (
+      <button onClick={() => onAbrirMesa(mesa)} className="rounded-2xl border-2 border-dashed border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 h-28 p-3 flex flex-col items-center justify-center gap-1 hover:border-indigo-300 dark:hover:border-indigo-700">
+        <span className="font-extrabold text-lg text-gray-700 dark:text-gray-200">{mesa.nome}</span>
+        {lug && <span className="text-[10px] text-gray-400 inline-flex items-center gap-0.5"><Users size={10} /> {lug}</span>}
+        <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">livre</span>
+      </button>
+    );
+  }
+  const c = comanda;
+  const parcial = (c.valorPago || 0) > 0.001;
+  const ultPed = ultimoPedidoEm(c);
+  const minsUlt = ultPed ? (Date.now() - new Date(ultPed).getTime()) / 60000 : 0;
+  const frac = Math.max(0, Math.min(1, minsUlt / 30));
+  const hue = Math.round(140 * (1 - frac));
+  const alpha = (0.09 + 0.32 * frac).toFixed(2);
+  const corTempo = frac >= 0.8 ? "text-rose-600 dark:text-rose-400" : frac >= 0.5 ? "text-amber-600 dark:text-amber-400" : "text-gray-500";
+  return (
+    <button onClick={() => onAbrirComanda(c)} style={{ backgroundImage: `linear-gradient(0deg, hsla(${hue},85%,48%,${alpha}), hsla(${hue},85%,48%,${alpha}))` }} className="rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 h-28 p-3 flex flex-col justify-between text-left hover:border-indigo-300 dark:hover:border-indigo-700">
+      <div className="flex items-center justify-between gap-1">
+        <span className="font-extrabold text-lg text-gray-900 dark:text-gray-100 truncate">{mesa.nome}</span>
+        {parcial ? <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-300 shrink-0">parcial</span>
+          : <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-rose-50 text-rose-600 dark:bg-rose-950/30 dark:text-rose-300 shrink-0">ocupada</span>}
+      </div>
+      <div>
+        <div className="text-[11px] text-gray-500 flex items-center gap-1.5">
+          <span>{c.itens.length} item(ns)</span>
+          {ultPed && <span className={`inline-flex items-center gap-0.5 tabular-nums ${corTempo}`}><Clock size={10} /> {tempoVivo(ultPed)}</span>}
+        </div>
+        <div className="text-base font-extrabold text-indigo-700 dark:text-indigo-300 tabular-nums">{fmtR(totalAPagarComanda(c))}</div>
+      </div>
+    </button>
+  );
+}
+
 function MesaCardsView({ mesas, abertas, onAbrirMesa, onAbrirComanda }: {
   mesas: ComandaMesa[]; abertas: Comanda[];
   onAbrirMesa: (mesa: ComandaMesa) => void; onAbrirComanda: (c: Comanda) => void;
@@ -2147,7 +2187,19 @@ function MesaCardsView({ mesas, abertas, onAbrirMesa, onAbrirComanda }: {
     for (const c of abertas) if (c.mesaId) m.set(c.mesaId, c);
     return m;
   }, [abertas]);
-  const ordenadas = useMemo(() => [...mesas].sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR", { numeric: true })), [mesas]);
+  // Agrupa por setor (area), preservando a ordem em que os setores aparecem no
+  // cadastro; dentro do setor, ordena por nome (numérico). Sem área → "Mesas".
+  const grupos = useMemo(() => {
+    const idx = new Map<string, number>();
+    const gs: { area: string; mesas: ComandaMesa[] }[] = [];
+    for (const m of mesas) {
+      const a = (m.area || "").trim() || "Mesas";
+      if (!idx.has(a)) { idx.set(a, gs.length); gs.push({ area: a, mesas: [] }); }
+      gs[idx.get(a)!].mesas.push(m);
+    }
+    for (const g of gs) g.mesas.sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR", { numeric: true }));
+    return gs;
+  }, [mesas]);
   // Comandas abertas sem mesa (ex.: avulsas) — aparecem numa faixa à parte.
   const semMesa = abertas.filter((c) => !c.mesaId || !mesas.some((m) => m.id === c.mesaId));
   if (mesas.length === 0) return (
@@ -2157,46 +2209,29 @@ function MesaCardsView({ mesas, abertas, onAbrirMesa, onAbrirComanda }: {
       <div className="text-sm mt-1">Cadastre as mesas em <b>Menu → Cadastros → Mesas</b>.</div>
     </div>
   );
-  const ocupadas = ordenadas.filter((m) => porMesa.get(m.id)).length;
+  const ocupTotal = mesas.filter((m) => porMesa.get(m.id)).length;
   return (
     <div>
-      <div className="flex items-center justify-between mb-2 text-[12px] text-gray-500">
-        <span>{mesas.length} mesas · <b className="text-indigo-600 dark:text-indigo-300">{ocupadas} ocupadas</b></span>
-        <span>{mesas.length - ocupadas} livres</span>
+      <div className="flex items-center justify-between mb-3 text-[12px] text-gray-500">
+        <span>{mesas.length} mesas · <b className="text-rose-600 dark:text-rose-300">{ocupTotal} ocupadas</b></span>
+        <span className="text-emerald-600 dark:text-emerald-400">{mesas.length - ocupTotal} livres</span>
       </div>
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
-        {ordenadas.map((mesa) => {
-          const c = porMesa.get(mesa.id);
-          if (!c) {
-            return (
-              <button key={mesa.id} onClick={() => onAbrirMesa(mesa)} className="rounded-2xl border-2 border-dashed border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 h-28 p-3 flex flex-col items-center justify-center gap-1 hover:border-indigo-300 dark:hover:border-indigo-700">
-                <span className="font-extrabold text-lg text-gray-700 dark:text-gray-200">{mesa.nome}</span>
-                <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">livre · tocar p/ abrir</span>
-              </button>
-            );
-          }
-          const parcial = (c.valorPago || 0) > 0.001;
-          const ultPed = ultimoPedidoEm(c);
-          const minsUlt = ultPed ? (Date.now() - new Date(ultPed).getTime()) / 60000 : 0;
-          const frac = Math.max(0, Math.min(1, minsUlt / 30));
-          const hue = Math.round(140 * (1 - frac));
-          const alpha = (0.09 + 0.32 * frac).toFixed(2);
-          const corTempo = frac >= 0.8 ? "text-rose-600 dark:text-rose-400" : frac >= 0.5 ? "text-amber-600 dark:text-amber-400" : "text-gray-500";
+      <div className="space-y-4">
+        {grupos.map((g) => {
+          const ocup = g.mesas.filter((m) => porMesa.get(m.id)).length;
           return (
-            <button key={mesa.id} onClick={() => onAbrirComanda(c)} style={{ backgroundImage: `linear-gradient(0deg, hsla(${hue},85%,48%,${alpha}), hsla(${hue},85%,48%,${alpha}))` }} className="rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 h-28 p-3 flex flex-col justify-between text-left hover:border-indigo-300 dark:hover:border-indigo-700">
-              <div className="flex items-center justify-between">
-                <span className="font-extrabold text-lg text-gray-900 dark:text-gray-100">{mesa.nome}</span>
-                {parcial ? <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-300">parcial</span>
-                  : <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-rose-50 text-rose-600 dark:bg-rose-950/30 dark:text-rose-300">ocupada</span>}
+            <div key={g.area}>
+              <div className="flex items-center gap-2 mb-1.5 sticky top-0 bg-[var(--bg,#fff)]/0 z-[1]">
+                <span className="text-[13px] font-bold text-gray-700 dark:text-gray-200 inline-flex items-center gap-1.5"><MapPin size={13} className="text-indigo-500" /> {g.area}</span>
+                <span className="text-[11px] text-gray-400">{g.mesas.length} mesas{ocup ? ` · ${ocup} ocupada(s)` : ""}</span>
+                <div className="flex-1 border-t border-gray-100 dark:border-gray-800" />
               </div>
-              <div>
-                <div className="text-[11px] text-gray-500 flex items-center gap-1.5">
-                  <span>{c.itens.length} item(ns)</span>
-                  {ultPed && <span className={`inline-flex items-center gap-0.5 tabular-nums ${corTempo}`}><Clock size={10} /> {tempoVivo(ultPed)}</span>}
-                </div>
-                <div className="text-base font-extrabold text-indigo-700 dark:text-indigo-300 tabular-nums">{fmtR(totalAPagarComanda(c))}</div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
+                {g.mesas.map((mesa) => (
+                  <MesaCard key={mesa.id} mesa={mesa} comanda={porMesa.get(mesa.id)} onAbrirMesa={onAbrirMesa} onAbrirComanda={onAbrirComanda} />
+                ))}
               </div>
-            </button>
+            </div>
           );
         })}
       </div>
@@ -3358,18 +3393,24 @@ function MesasConfigPanel({ rid, cfg, layout }: { rid: string; cfg: ComandaFisca
   const [lista, setLista] = useState<ComandaMesa[]>([]);
   const [nova, setNova] = useState("");
   const [qtd, setQtd] = useState("");
+  const [area, setArea] = useState("");
   const [salvando, setSalvando] = useState(false); const [okMsg, setOkMsg] = useState(false);
   useEffect(() => { setLista((layout?.mesas || []).map((m) => ({ ...m }))); }, [layout]);
   async function setModo(m: "totem" | "mesa") { try { await salvarFiscalConfig(rid, { restaurantId: rid, modoComanda: m }); } catch (e) { alert("Erro: " + (e instanceof Error ? e.message : "?")); } }
   const posFor = (i: number): { x: number; y: number } => ({ x: 8 + (i % 8) * 11.5, y: 10 + Math.floor(i / 8) * 16 });
-  const addUma = () => { const n = nova.trim(); if (!n) return; setLista((l) => [...l, { id: novoId(), nome: n, ...posFor(l.length), formato: "quad" }]); setNova(""); };
-  const addVarias = () => { const q = Math.max(0, Math.min(100, parseInt(qtd, 10) || 0)); if (!q) return; setLista((l) => { const base = l.length; const add = Array.from({ length: q }, (_, k) => ({ id: novoId(), nome: `Mesa ${base + k + 1}`, ...posFor(base + k), formato: "quad" as const })); return [...l, ...add]; }); setQtd(""); };
+  const areaAtual = () => area.trim() || null;
+  const addUma = () => { const n = nova.trim(); if (!n) return; setLista((l) => [...l, { id: novoId(), nome: n, ...posFor(l.length), formato: "quad", area: areaAtual(), lugares: null }]); setNova(""); };
+  const addVarias = () => { const q = Math.max(0, Math.min(100, parseInt(qtd, 10) || 0)); if (!q) return; setLista((l) => { const base = l.length; const add = Array.from({ length: q }, (_, k) => ({ id: novoId(), nome: `Mesa ${base + k + 1}`, ...posFor(base + k), formato: "quad" as const, area: areaAtual(), lugares: null })); return [...l, ...add]; }); setQtd(""); };
   const rename = (id: string, v: string) => setLista((l) => l.map((m) => m.id === id ? { ...m, nome: v } : m));
+  const updArea = (id: string, v: string) => setLista((l) => l.map((m) => m.id === id ? { ...m, area: v.trim() || null } : m));
+  const updLug = (id: string, v: string) => setLista((l) => l.map((m) => m.id === id ? { ...m, lugares: v ? Math.max(0, parseInt(v, 10) || 0) : null } : m));
   const remove = (id: string) => setLista((l) => l.filter((m) => m.id !== id));
+  // Setores já usados → chips pra reaplicar rápido.
+  const setores = useMemo(() => Array.from(new Set(lista.map((m) => (m.area || "").trim()).filter(Boolean))), [lista]);
   async function salvar() {
     setSalvando(true);
     try {
-      const limpo = lista.map((m, i) => ({ ...m, nome: (m.nome || "").trim() || `Mesa ${i + 1}`, x: m.x ?? posFor(i).x, y: m.y ?? posFor(i).y, formato: m.formato || "quad" }));
+      const limpo = lista.map((m, i) => ({ ...m, nome: (m.nome || "").trim() || `Mesa ${i + 1}`, x: m.x ?? posFor(i).x, y: m.y ?? posFor(i).y, formato: m.formato || "quad", area: (m.area || "").trim() || null, lugares: m.lugares ?? null }));
       await salvarLayout(rid, limpo, layout?.blocos || []);
       setOkMsg(true); setTimeout(() => setOkMsg(false), 2500);
     } catch (e) { alert("Erro ao salvar: " + (e instanceof Error ? e.message : "?")); }
@@ -3398,20 +3439,37 @@ function MesasConfigPanel({ rid, cfg, layout }: { rid: string; cfg: ComandaFisca
         <div className="flex items-center justify-between">
           <div className="text-sm font-semibold text-gray-700 dark:text-gray-200 inline-flex items-center gap-1.5"><MapPin size={15} /> Mesas{lista.length ? ` (${lista.length})` : ""}</div>
         </div>
+        {/* Setor aplicado às mesas que você adicionar agora */}
+        <div>
+          <input value={area} onChange={(e) => setArea(e.target.value)} placeholder="Setor p/ as próximas mesas (ex.: Salão / Bar, Quintal)" className={inp} />
+          {setores.length > 0 && (
+            <div className="flex gap-1 flex-wrap mt-1.5">
+              {setores.map((s) => (
+                <button key={s} onClick={() => setArea(s)} className={`text-[11px] px-2 py-0.5 rounded-full border ${area.trim() === s ? "bg-indigo-600 border-indigo-600 text-white" : "bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300"}`}>{s}</button>
+              ))}
+            </div>
+          )}
+        </div>
         <div className="flex gap-2">
           <input value={nova} onChange={(e) => setNova(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") addUma(); }} placeholder="Nome da mesa (ex.: Mesa 1, Varanda 2)" className={inp} />
           <button onClick={addUma} className="h-10 px-3 rounded-lg bg-indigo-600 text-white text-sm font-bold inline-flex items-center gap-1 shrink-0"><Plus size={15} /></button>
         </div>
         <div className="flex gap-2 items-center">
           <input value={qtd} onChange={(e) => setQtd(e.target.value)} inputMode="numeric" placeholder="qtd" className="h-10 px-2.5 text-sm rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 w-20 tabular-nums" />
-          <button onClick={addVarias} className="h-10 px-3 rounded-lg border border-dashed border-gray-300 dark:border-gray-700 text-sm font-semibold text-gray-600 dark:text-gray-300">+ criar várias (Mesa 1…N)</button>
+          <button onClick={addVarias} className="h-10 px-3 rounded-lg border border-dashed border-gray-300 dark:border-gray-700 text-sm font-semibold text-gray-600 dark:text-gray-300">+ criar várias (Mesa 1…N){area.trim() ? ` em "${area.trim()}"` : ""}</button>
         </div>
         {lista.length > 0 && (
-          <div className="space-y-1.5 pt-1">
+          <div className="space-y-2 pt-1">
             {lista.map((m) => (
-              <div key={m.id} className="flex gap-1.5 items-center">
-                <input value={m.nome} onChange={(e) => rename(m.id, e.target.value)} className={inp} />
-                <button onClick={() => remove(m.id)} className="h-10 w-10 shrink-0 rounded-lg border border-gray-200 dark:border-gray-700 text-rose-500 grid place-items-center"><Trash2 size={15} /></button>
+              <div key={m.id} className="rounded-lg border border-gray-100 dark:border-gray-800 p-1.5 space-y-1">
+                <div className="flex gap-1.5 items-center">
+                  <input value={m.nome} onChange={(e) => rename(m.id, e.target.value)} placeholder="Nome" className={inp} />
+                  <button onClick={() => remove(m.id)} className="h-10 w-10 shrink-0 rounded-lg border border-gray-200 dark:border-gray-700 text-rose-500 grid place-items-center"><Trash2 size={15} /></button>
+                </div>
+                <div className="flex gap-1.5">
+                  <input value={m.area || ""} onChange={(e) => updArea(m.id, e.target.value)} placeholder="Setor" className="h-9 px-2.5 text-[13px] rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 flex-1" />
+                  <input value={m.lugares ?? ""} onChange={(e) => updLug(m.id, e.target.value)} inputMode="numeric" placeholder="lug" className="h-9 px-2.5 text-[13px] rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 w-16 tabular-nums" />
+                </div>
               </div>
             ))}
           </div>
@@ -3420,7 +3478,7 @@ function MesasConfigPanel({ rid, cfg, layout }: { rid: string; cfg: ComandaFisca
           <button onClick={() => void salvar()} disabled={salvando} className="flex-1 h-10 rounded-lg bg-indigo-600 text-white text-sm font-bold disabled:opacity-40">{salvando ? "Salvando…" : "Salvar mesas"}</button>
           {okMsg && <span className="text-[12px] text-emerald-600 font-semibold">salvo ✓</span>}
         </div>
-        <p className="text-[10px] text-gray-400">As mesas aparecem como cards na tela de vendas quando o modo é <b>Mesa / Garçom</b>. A posição na planta é gerada automática (dá pra ajustar em Menu → Locais e mesas).</p>
+        <p className="text-[10px] text-gray-400">As mesas viram cards agrupados <b>por setor</b> na tela de vendas (modo <b>Mesa / Garçom</b>). O número de lugares aparece no card. A posição na planta é gerada automática (ajuste em Menu → Locais e mesas).</p>
       </div>
     </div>
   );
