@@ -19,7 +19,7 @@ import {
   ouvirComandas, salvarComanda, excluirComanda, criarPrintJob, superseedContaJobs,
   ouvirCategorias, salvarCategoria, excluirCategoria,
   ouvirEstacoes, salvarEstacao, excluirEstacao, lerLogoSite,
-  ouvirFiscalConfig, salvarFiscalConfig, ouvirLayout,
+  ouvirFiscalConfig, salvarFiscalConfig, ouvirLayout, salvarLayout,
   ouvirCaixaAberto, salvarCaixa, lerClientes, criarCliente,
   ouvirOperadores, salvarOperador, excluirOperador, conferirPin, hashPin, operadorTemNivel, operadoresDoNivel,
   ouvirExclusoes, salvarExclusao,
@@ -318,6 +318,23 @@ export function ComandasPage({ onLogout, onSwitchRestaurant }: { onLogout?: () =
     setNovaComanda(c); setDetalhe(c.id);   // abre direto na seleção de produtos (otimista)
     await salvarComanda(c);
   }
+  // Modo mesa: abre (ou reabre) a comanda de uma mesa pré-cadastrada, sem pedir
+  // nome de cliente. 1 comanda aberta por mesa; se já houver, só abre o detalhe.
+  async function abrirMesaComanda(mesa: ComandaMesa, op?: ComandaOperador | null) {
+    if (!caixa) { alert("Abra o caixa antes de iniciar uma venda."); return; }
+    const jaAberta = comandas.find((c) => c.status === "aberta" && c.mesaId === mesa.id);
+    if (jaAberta) { setDetalhe(jaAberta.id); return; }
+    const oper = op ?? operadorAtivo;
+    const c: Comanda = {
+      id: uid(), restaurantId: rid, numero: proximoNumero(), clienteNome: "",
+      mesaId: mesa.id, local: mesa.nome, cpf: null, telefone: null, pessoas: 1,
+      status: "aberta", caixaId: caixa.id, modo: "conta", itens: [], total: 0, pagamentos: [], valorPago: 0,
+      criadoEm: nowIso(), criadoPor: me?.id, criadoPorNome: meNome,
+      operadorId: oper?.id || null, operadorNome: oper?.nome || null,
+    };
+    setNovaComanda(c); setDetalhe(c.id);
+    await salvarComanda(c);
+  }
   async function abrirCaixa(fundoTroco: number) {
     const c: ComandaCaixa = { id: uid(), restaurantId: rid, status: "aberto", abertoPor: me?.id, abertoPorNome: meNome, abertoEm: nowIso(), fundoTroco, movimentos: [] };
     await salvarCaixa(c); setCaixaModal(null);
@@ -397,7 +414,23 @@ export function ComandasPage({ onLogout, onSwitchRestaurant }: { onLogout?: () =
           onClose={fecharDetalhe}
         />
       ) : (<>
-      {tabEfetiva === "comandas" && (
+      {/* MODO MESA (garçom): grid de cards de mesas pré-cadastradas. */}
+      {tabEfetiva === "comandas" && fiscalCfg?.modoComanda === "mesa" && (
+        <>
+          {podeOperar && !caixa && <AbrirCaixaTile onAbrir={() => setCaixaModal("abrir")} />}
+          {caixa && (
+            <MesaCardsView
+              mesas={layout?.mesas || []}
+              abertas={abertas}
+              onAbrirMesa={(mesa) => pedirOperadorEntao((op) => void abrirMesaComanda(mesa, op))}
+              onAbrirComanda={(c) => { if (c.status !== "fechada") pedirOperadorEntao(() => setDetalhe(c.id)); else setDetalhe(c.id); }}
+            />
+          )}
+        </>
+      )}
+
+      {/* MODO TOTEM (atual). */}
+      {tabEfetiva === "comandas" && fiscalCfg?.modoComanda !== "mesa" && (
         <>
           {/* Sem caixa aberto: gate central. O controle do caixa (reforço/sangria/
               fechar) fica no Menu → Caixa, não aqui na tela de vendas. */}
@@ -522,7 +555,7 @@ export function ComandasPage({ onLogout, onSwitchRestaurant }: { onLogout?: () =
       )}
 
       {tabEfetiva === "cadastros" && (podeProdutos || podeEstacoes) && (
-        <CadastrosPanel rid={rid} produtos={produtos} categorias={categorias} estacoes={estacoes} fiscalCfg={fiscalCfg} podeProdutos={podeProdutos} podeEstacoes={podeEstacoes} />
+        <CadastrosPanel rid={rid} produtos={produtos} categorias={categorias} estacoes={estacoes} fiscalCfg={fiscalCfg} layout={layout} podeProdutos={podeProdutos} podeEstacoes={podeEstacoes} />
       )}
       </>)}
 
@@ -2102,6 +2135,88 @@ function VariacaoModal({ produto, onClose, onEscolher }: { produto: ComandaProdu
   );
 }
 
+// ── MODO MESA — grid de cards das mesas pré-cadastradas ─────────────────────
+// Cada mesa é um card: livre (toca → abre comanda à la carte, sem cliente) ou
+// ocupada (mostra total/tempo → toca → abre o detalhe). 1 comanda aberta/mesa.
+function MesaCardsView({ mesas, abertas, onAbrirMesa, onAbrirComanda }: {
+  mesas: ComandaMesa[]; abertas: Comanda[];
+  onAbrirMesa: (mesa: ComandaMesa) => void; onAbrirComanda: (c: Comanda) => void;
+}) {
+  const porMesa = useMemo(() => {
+    const m = new Map<string, Comanda>();
+    for (const c of abertas) if (c.mesaId) m.set(c.mesaId, c);
+    return m;
+  }, [abertas]);
+  const ordenadas = useMemo(() => [...mesas].sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR", { numeric: true })), [mesas]);
+  // Comandas abertas sem mesa (ex.: avulsas) — aparecem numa faixa à parte.
+  const semMesa = abertas.filter((c) => !c.mesaId || !mesas.some((m) => m.id === c.mesaId));
+  if (mesas.length === 0) return (
+    <div className="rounded-2xl border border-dashed border-gray-300 dark:border-gray-700 p-10 text-center text-gray-400">
+      <MapPin size={38} className="mx-auto mb-2 text-gray-300" />
+      <div className="font-semibold text-gray-600 dark:text-gray-300">Nenhuma mesa cadastrada</div>
+      <div className="text-sm mt-1">Cadastre as mesas em <b>Menu → Cadastros → Mesas</b>.</div>
+    </div>
+  );
+  const ocupadas = ordenadas.filter((m) => porMesa.get(m.id)).length;
+  return (
+    <div>
+      <div className="flex items-center justify-between mb-2 text-[12px] text-gray-500">
+        <span>{mesas.length} mesas · <b className="text-indigo-600 dark:text-indigo-300">{ocupadas} ocupadas</b></span>
+        <span>{mesas.length - ocupadas} livres</span>
+      </div>
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
+        {ordenadas.map((mesa) => {
+          const c = porMesa.get(mesa.id);
+          if (!c) {
+            return (
+              <button key={mesa.id} onClick={() => onAbrirMesa(mesa)} className="rounded-2xl border-2 border-dashed border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 h-28 p-3 flex flex-col items-center justify-center gap-1 hover:border-indigo-300 dark:hover:border-indigo-700">
+                <span className="font-extrabold text-lg text-gray-700 dark:text-gray-200">{mesa.nome}</span>
+                <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">livre · tocar p/ abrir</span>
+              </button>
+            );
+          }
+          const parcial = (c.valorPago || 0) > 0.001;
+          const ultPed = ultimoPedidoEm(c);
+          const minsUlt = ultPed ? (Date.now() - new Date(ultPed).getTime()) / 60000 : 0;
+          const frac = Math.max(0, Math.min(1, minsUlt / 30));
+          const hue = Math.round(140 * (1 - frac));
+          const alpha = (0.09 + 0.32 * frac).toFixed(2);
+          const corTempo = frac >= 0.8 ? "text-rose-600 dark:text-rose-400" : frac >= 0.5 ? "text-amber-600 dark:text-amber-400" : "text-gray-500";
+          return (
+            <button key={mesa.id} onClick={() => onAbrirComanda(c)} style={{ backgroundImage: `linear-gradient(0deg, hsla(${hue},85%,48%,${alpha}), hsla(${hue},85%,48%,${alpha}))` }} className="rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 h-28 p-3 flex flex-col justify-between text-left hover:border-indigo-300 dark:hover:border-indigo-700">
+              <div className="flex items-center justify-between">
+                <span className="font-extrabold text-lg text-gray-900 dark:text-gray-100">{mesa.nome}</span>
+                {parcial ? <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-300">parcial</span>
+                  : <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-rose-50 text-rose-600 dark:bg-rose-950/30 dark:text-rose-300">ocupada</span>}
+              </div>
+              <div>
+                <div className="text-[11px] text-gray-500 flex items-center gap-1.5">
+                  <span>{c.itens.length} item(ns)</span>
+                  {ultPed && <span className={`inline-flex items-center gap-0.5 tabular-nums ${corTempo}`}><Clock size={10} /> {tempoVivo(ultPed)}</span>}
+                </div>
+                <div className="text-base font-extrabold text-indigo-700 dark:text-indigo-300 tabular-nums">{fmtR(totalAPagarComanda(c))}</div>
+              </div>
+            </button>
+          );
+        })}
+      </div>
+      {semMesa.length > 0 && (
+        <div className="mt-4">
+          <div className="text-[12px] font-semibold text-gray-500 mb-1.5">Sem mesa ({semMesa.length})</div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
+            {semMesa.map((c) => (
+              <button key={c.id} onClick={() => onAbrirComanda(c)} className="rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 h-24 p-3 flex flex-col justify-between text-left hover:border-indigo-300 dark:hover:border-indigo-700">
+                <span className="font-bold text-gray-900 dark:text-gray-100 truncate">#{c.numero}{c.clienteNome ? ` · ${c.clienteNome}` : ""}</span>
+                <div className="text-base font-extrabold text-indigo-700 dark:text-indigo-300 tabular-nums">{fmtR(totalAPagarComanda(c))}</div>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ── Fechar / pagar (com split: vários pagamentos nomeados) ──────────────────
 function FecharModal({ comanda, meNome, nomeRest, rid, logoUrl, fiscalCfg, onClose, onFechado }: {
   comanda: Comanda; meNome: string; nomeRest: string; rid: string; logoUrl: string | null; fiscalCfg: ComandaFiscalConfig | null; onClose: () => void; onFechado: () => void;
@@ -3235,13 +3350,89 @@ function GorjetaEditor({ rid, cfg, categorias, produtos }: { rid: string; cfg: C
   );
 }
 
-function CadastrosPanel({ rid, produtos, categorias, estacoes, fiscalCfg, podeProdutos, podeEstacoes }: {
-  rid: string; produtos: ComandaProduto[]; categorias: ComandaCategoria[]; estacoes: ComandaEstacao[]; fiscalCfg: ComandaFiscalConfig | null; podeProdutos: boolean; podeEstacoes: boolean;
+// Cadastro de mesas (modo mesa) + seletor de modo de operação. Mesas ficam em
+// comandaLayout.mesas (mesma fonte da planta); aqui é o cadastro simples (nome).
+function MesasConfigPanel({ rid, cfg, layout }: { rid: string; cfg: ComandaFiscalConfig | null; layout: ComandaLayout | null }) {
+  const novoId = () => { try { return crypto.randomUUID(); } catch { return "mesa_" + Date.now() + Math.random().toString(36).slice(2); } };
+  const modo = cfg?.modoComanda || "totem";
+  const [lista, setLista] = useState<ComandaMesa[]>([]);
+  const [nova, setNova] = useState("");
+  const [qtd, setQtd] = useState("");
+  const [salvando, setSalvando] = useState(false); const [okMsg, setOkMsg] = useState(false);
+  useEffect(() => { setLista((layout?.mesas || []).map((m) => ({ ...m }))); }, [layout]);
+  async function setModo(m: "totem" | "mesa") { try { await salvarFiscalConfig(rid, { restaurantId: rid, modoComanda: m }); } catch (e) { alert("Erro: " + (e instanceof Error ? e.message : "?")); } }
+  const posFor = (i: number): { x: number; y: number } => ({ x: 8 + (i % 8) * 11.5, y: 10 + Math.floor(i / 8) * 16 });
+  const addUma = () => { const n = nova.trim(); if (!n) return; setLista((l) => [...l, { id: novoId(), nome: n, ...posFor(l.length), formato: "quad" }]); setNova(""); };
+  const addVarias = () => { const q = Math.max(0, Math.min(100, parseInt(qtd, 10) || 0)); if (!q) return; setLista((l) => { const base = l.length; const add = Array.from({ length: q }, (_, k) => ({ id: novoId(), nome: `Mesa ${base + k + 1}`, ...posFor(base + k), formato: "quad" as const })); return [...l, ...add]; }); setQtd(""); };
+  const rename = (id: string, v: string) => setLista((l) => l.map((m) => m.id === id ? { ...m, nome: v } : m));
+  const remove = (id: string) => setLista((l) => l.filter((m) => m.id !== id));
+  async function salvar() {
+    setSalvando(true);
+    try {
+      const limpo = lista.map((m, i) => ({ ...m, nome: (m.nome || "").trim() || `Mesa ${i + 1}`, x: m.x ?? posFor(i).x, y: m.y ?? posFor(i).y, formato: m.formato || "quad" }));
+      await salvarLayout(rid, limpo, layout?.blocos || []);
+      setOkMsg(true); setTimeout(() => setOkMsg(false), 2500);
+    } catch (e) { alert("Erro ao salvar: " + (e instanceof Error ? e.message : "?")); }
+    finally { setSalvando(false); }
+  }
+  const inp = "h-10 px-2.5 text-sm rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 w-full";
+  return (
+    <div className="space-y-4">
+      {/* Modo de operação */}
+      <div className="rounded-xl border border-gray-200 dark:border-gray-800 p-3">
+        <div className="text-sm font-semibold text-gray-700 dark:text-gray-200 mb-2">Modo de operação</div>
+        <div className="grid grid-cols-2 gap-2">
+          <button onClick={() => void setModo("totem")} className={`rounded-xl border-2 p-3 text-left ${modo === "totem" ? "border-indigo-500 bg-indigo-50 dark:bg-indigo-950/30" : "border-gray-200 dark:border-gray-700"}`}>
+            <div className="font-bold text-sm text-gray-900 dark:text-gray-100">Totem {modo === "totem" && <Check size={14} className="inline text-indigo-600" />}</div>
+            <div className="text-[11px] text-gray-500 mt-0.5">Fluxo atual: abrir comanda / venda rápida, lista por tempo.</div>
+          </button>
+          <button onClick={() => void setModo("mesa")} className={`rounded-xl border-2 p-3 text-left ${modo === "mesa" ? "border-indigo-500 bg-indigo-50 dark:bg-indigo-950/30" : "border-gray-200 dark:border-gray-700"}`}>
+            <div className="font-bold text-sm text-gray-900 dark:text-gray-100">Mesa / Garçom {modo === "mesa" && <Check size={14} className="inline text-indigo-600" />}</div>
+            <div className="text-[11px] text-gray-500 mt-0.5">Cards de mesa; abre à la carte sem cadastro de cliente.</div>
+          </button>
+        </div>
+      </div>
+
+      {/* Cadastro de mesas */}
+      <div className="rounded-xl border border-gray-200 dark:border-gray-800 p-3 space-y-2">
+        <div className="flex items-center justify-between">
+          <div className="text-sm font-semibold text-gray-700 dark:text-gray-200 inline-flex items-center gap-1.5"><MapPin size={15} /> Mesas{lista.length ? ` (${lista.length})` : ""}</div>
+        </div>
+        <div className="flex gap-2">
+          <input value={nova} onChange={(e) => setNova(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") addUma(); }} placeholder="Nome da mesa (ex.: Mesa 1, Varanda 2)" className={inp} />
+          <button onClick={addUma} className="h-10 px-3 rounded-lg bg-indigo-600 text-white text-sm font-bold inline-flex items-center gap-1 shrink-0"><Plus size={15} /></button>
+        </div>
+        <div className="flex gap-2 items-center">
+          <input value={qtd} onChange={(e) => setQtd(e.target.value)} inputMode="numeric" placeholder="qtd" className="h-10 px-2.5 text-sm rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 w-20 tabular-nums" />
+          <button onClick={addVarias} className="h-10 px-3 rounded-lg border border-dashed border-gray-300 dark:border-gray-700 text-sm font-semibold text-gray-600 dark:text-gray-300">+ criar várias (Mesa 1…N)</button>
+        </div>
+        {lista.length > 0 && (
+          <div className="space-y-1.5 pt-1">
+            {lista.map((m) => (
+              <div key={m.id} className="flex gap-1.5 items-center">
+                <input value={m.nome} onChange={(e) => rename(m.id, e.target.value)} className={inp} />
+                <button onClick={() => remove(m.id)} className="h-10 w-10 shrink-0 rounded-lg border border-gray-200 dark:border-gray-700 text-rose-500 grid place-items-center"><Trash2 size={15} /></button>
+              </div>
+            ))}
+          </div>
+        )}
+        <div className="flex items-center gap-2 pt-1">
+          <button onClick={() => void salvar()} disabled={salvando} className="flex-1 h-10 rounded-lg bg-indigo-600 text-white text-sm font-bold disabled:opacity-40">{salvando ? "Salvando…" : "Salvar mesas"}</button>
+          {okMsg && <span className="text-[12px] text-emerald-600 font-semibold">salvo ✓</span>}
+        </div>
+        <p className="text-[10px] text-gray-400">As mesas aparecem como cards na tela de vendas quando o modo é <b>Mesa / Garçom</b>. A posição na planta é gerada automática (dá pra ajustar em Menu → Locais e mesas).</p>
+      </div>
+    </div>
+  );
+}
+
+function CadastrosPanel({ rid, produtos, categorias, estacoes, fiscalCfg, layout, podeProdutos, podeEstacoes }: {
+  rid: string; produtos: ComandaProduto[]; categorias: ComandaCategoria[]; estacoes: ComandaEstacao[]; fiscalCfg: ComandaFiscalConfig | null; layout: ComandaLayout | null; podeProdutos: boolean; podeEstacoes: boolean;
 }) {
   const subs = useMemo(() => {
     const a: { id: string; label: string }[] = [];
     if (podeProdutos) a.push({ id: "categorias", label: "Categorias" }, { id: "produtos", label: "Produtos" }, { id: "gorjeta", label: "Gorjeta" }, { id: "fiscal", label: "Fiscal" });
-    if (podeEstacoes) a.push({ id: "impressoras", label: "Impressoras" });
+    if (podeEstacoes) a.push({ id: "mesas", label: "Mesas" }, { id: "impressoras", label: "Impressoras" });
     a.push({ id: "operadores", label: "Operadores" });
     return a;
   }, [podeProdutos, podeEstacoes]);
@@ -3258,6 +3449,7 @@ function CadastrosPanel({ rid, produtos, categorias, estacoes, fiscalCfg, podePr
       {atual === "produtos" && <ProdutosPanel rid={rid} produtos={produtos} categorias={categorias} fiscalCfg={fiscalCfg} />}
       {atual === "gorjeta" && <GorjetaEditor rid={rid} cfg={fiscalCfg} categorias={categorias} produtos={produtos} />}
       {atual === "fiscal" && <><FiscalPadraoEditor rid={rid} cfg={fiscalCfg} /><TefMaquininhasEditor rid={rid} cfg={fiscalCfg} /></>}
+      {atual === "mesas" && <MesasConfigPanel rid={rid} cfg={fiscalCfg} layout={layout} />}
       {atual === "impressoras" && <EstacoesPanel rid={rid} estacoes={estacoes} categorias={categorias} />}
       {atual === "operadores" && <OperadoresEditor rid={rid} />}
     </div>

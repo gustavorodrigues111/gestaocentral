@@ -6852,6 +6852,10 @@ export type ComandaFiscalConfig = {
   gorjetaPercentual?: number | null;   // ex.: 10
   gorjetaCategoriaIds?: string[];      // categorias com gorjeta em TODOS os produtos
   gorjetaProdutoIds?: string[];        // produtos avulsos com gorjeta
+  // Modo de operação do PDV. "totem" (default) = fluxo atual (comanda/venda
+  // rápida, lista por tempo). "mesa" = atendimento de mesa/garçom: grid de
+  // cards de mesas pré-cadastradas, abre à la carte sem cadastro de cliente.
+  modoComanda?: "totem" | "mesa";
   // Maquininhas do Smart TEF deste restaurante. Cada cobrança no cartão escolhe
   // uma; o serial vai pro backend como serial_pos. Vazio = usa o serial padrão
   // do ambiente (SMARTTEF_SERIAL_POS) — é o caso de SP (1 maquininha).
