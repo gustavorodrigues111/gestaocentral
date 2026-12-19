@@ -3069,7 +3069,7 @@ function ProdutosPanel({ rid, produtos, categorias, fiscalCfg }: { rid: string; 
   const [codigo, setCodigo] = useState("");
   const [preco, setPreco] = useState("");
   const [porPeso, setPorPeso] = useState(false);
-  const [imprime, setImprime] = useState(false);     // vai pra impressora (cozinha/bar)
+  const [imprime, setImprime] = useState(true);      // vai pra impressora (cozinha/bar) — padrão LIGADO
   const [categoriaId, setCategoriaId] = useState<string>("");
   const [variacoes, setVariacoes] = useState<{ id: string; nome: string; preco: string }[]>([]);   // opções (ostra dupla/4un, vinho taça/garrafa)
   const [busca, setBusca] = useState("");
@@ -3110,7 +3110,7 @@ function ProdutosPanel({ rid, produtos, categorias, fiscalCfg }: { rid: string; 
     return grupos;
   }, [listaFiltrada, categorias]);
 
-  function limpar() { setEditId(null); setNome(""); setCodigo(""); setPreco(""); setPorPeso(false); setImprime(false); setCategoriaId(""); setVariacoes([]); setNcm(""); setCfop(""); setOrigem(""); setCst(""); setAliqIcms(""); setVerFiscal(false); setAtivo(true); setModalAberto(false); }
+  function limpar() { setEditId(null); setNome(""); setCodigo(""); setPreco(""); setPorPeso(false); setImprime(true); setCategoriaId(""); setVariacoes([]); setNcm(""); setCfop(""); setOrigem(""); setCst(""); setAliqIcms(""); setVerFiscal(false); setAtivo(true); setModalAberto(false); }
   function novo() { limpar(); setModalAberto(true); }
   // Preenche o form a partir de um produto. editar = mesmo id; duplicar = novo id, código em branco.
   function preencher(p: ComandaProduto, comoEdicao: boolean) {
