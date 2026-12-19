@@ -352,8 +352,11 @@ function ComandasKioskShell() {
   // No caixa, além do Comandas, dá acesso às Etiquetas de Validade (mesmo login/
   // estação, mesma origem) — assim o app do caixa emite e gerencia etiquetas e,
   // no app Electron, imprime direto na impressora USB (ponte de etiqueta).
-  const podeValidade = !!rid && canUse(pessoa, rid, "estoqueValidade");
-  const podeChecklists = !!rid && canUse(pessoa, rid, "checklists");
+  // Respeita os módulos ligados/desligados por loja (Configurações → Módulos):
+  // se a loja desativou Etiquetas/Checklists, some do PDV (mesmo pro master).
+  const modsAtivos = restaurants.find((r) => r.id === rid)?.modulosAtivos || [];
+  const podeValidade = !!rid && canUse(pessoa, rid, "estoqueValidade") && modsAtivos.includes("estoqueValidade");
+  const podeChecklists = !!rid && canUse(pessoa, rid, "checklists") && modsAtivos.includes("checklists");
   // Launcher de módulos do painel da loja. Cada app aparece se a CONTA do caixa
   // tem a permissão dele (vínculo = permissão da pessoa, cadastrada no app admin).
   // Pra crescer (WhatsApp, Música…), basta adicionar um item aqui.

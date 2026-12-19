@@ -10,6 +10,7 @@ import { Plus, Printer, Trash2, X, Scale, Package, Search, Check, Receipt, Minus
 import { useAuth } from "../../core/auth/AuthContext";
 import { useCanAcao } from "../../core/auth/useCanAcao";
 import { useRestaurant } from "../../core/restaurant/RestaurantContext";
+import { isComandasKioskHost } from "../../core/restaurant/subdomain";
 import { PageContainer } from "../../core/ui/PageContainer";
 import { useTabPersistida } from "../../core/hooks/useTabPersistida";
 import { APP_VERSION_LABEL } from "../../core/version";
@@ -260,14 +261,17 @@ export function ComandasPage({ onLogout, onSwitchRestaurant }: { onLogout?: () =
 
   // Telas do módulo (vivem no menu hambúrguer). Só as permitidas. Config foi
   // achatado: Produtos / Categorias / Impressoras entram direto como telas.
+  // No kiosk (celular do garçom) em modo mesa: enxuga pra só o operacional —
+  // Comandas + Caixa. Relatórios/Cadastros ficam no app admin, não no PDV de mão.
+  const kioskLean = isComandasKioskHost() && fiscalCfg?.modoComanda === "mesa";
   const abasDisp = useMemo(() => {
     const a: { id: string; label: string }[] = [{ id: "comandas", label: "Comandas" }];
     if (podeOperar) a.push({ id: "caixa", label: "Caixa" });
     if (podeOperar) a.push({ id: "exclusoes", label: "Exclusões" });
-    if (podeRelatorios) a.push({ id: "relatorios", label: "Relatórios" });
-    if (podeProdutos || podeEstacoes) a.push({ id: "cadastros", label: "Cadastros" });
+    if (podeRelatorios && !kioskLean) a.push({ id: "relatorios", label: "Relatórios" });
+    if ((podeProdutos || podeEstacoes) && !kioskLean) a.push({ id: "cadastros", label: "Cadastros" });
     return a;
-  }, [podeOperar, podeRelatorios, podeProdutos, podeEstacoes]);
+  }, [podeOperar, podeRelatorios, podeProdutos, podeEstacoes, kioskLean]);
   const [tab, setTab] = useTabPersistida<string>("comandas", "comandas", abasDisp.map((a) => a.id));
 
   const abertas = useMemo(() => comandas.filter((c) => c.status === "aberta"), [comandas]);
