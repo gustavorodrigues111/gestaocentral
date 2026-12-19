@@ -415,6 +415,7 @@ export function ComandasPage({ onLogout, onSwitchRestaurant }: { onLogout?: () =
       {comandaDet ? (
         <ComandaDetalhe
           comanda={comandaDet} produtos={produtos.filter((p) => p.ativo)} categorias={categorias} estacoes={estacoes} logoUrl={logoUrl}
+          mesas={layout?.mesas || []}
           fiscalCfg={fiscalCfg} podeOperar={podeOperar}
           meNome={meNome} nomeRest={activeRestaurant?.nome || ""} rid={rid}
           operador={operadorAtivo}
@@ -1434,8 +1435,8 @@ function AbrirComandaModal({ modo, clientes, mesas, blocos, mesasOcupadas, mesaI
 }
 
 // ── Detalhe da comanda (lançar itens, imprimir, fechar) ───────────────────
-function ComandaDetalhe({ comanda, produtos, categorias, estacoes, logoUrl, fiscalCfg, podeOperar, meNome, nomeRest, rid, operador, onClose }: {
-  comanda: Comanda; produtos: ComandaProduto[]; categorias: ComandaCategoria[]; estacoes: ComandaEstacao[]; logoUrl: string | null; fiscalCfg: ComandaFiscalConfig | null; podeOperar: boolean; meNome: string; nomeRest: string; rid: string;
+function ComandaDetalhe({ comanda, produtos, categorias, estacoes, logoUrl, mesas, fiscalCfg, podeOperar, meNome, nomeRest, rid, operador, onClose }: {
+  comanda: Comanda; produtos: ComandaProduto[]; categorias: ComandaCategoria[]; estacoes: ComandaEstacao[]; logoUrl: string | null; mesas: ComandaMesa[]; fiscalCfg: ComandaFiscalConfig | null; podeOperar: boolean; meNome: string; nomeRest: string; rid: string;
   operador: ComandaOperador | null;
   onClose: () => void;
 }) {
@@ -1617,6 +1618,11 @@ function ComandaDetalhe({ comanda, produtos, categorias, estacoes, logoUrl, fisc
     if (!pendentesProducao.length) return;
     setSalvandoImpr(true);
     try {
+      // Mesa + salão da comanda: usa o `local` salvo; se vazio (ex.: comandas de
+      // alguns salões), resolve pelo mesaId no layout. Salão = mesa.area.
+      const mesaObj = comanda.mesaId ? mesas.find((m) => m.id === comanda.mesaId) : null;
+      const mesaProd = (comanda.local || mesaObj?.nome || "").trim() || null;
+      const salaoProd = (mesaObj?.area || "").trim() || null;
       // Agrupa os itens pendentes por estação de destino → 1 ticket por impressora.
       const porEstacao = new Map<string, ComandaItem[]>();
       for (const i of pendentesProducao) {
@@ -1629,10 +1635,11 @@ function ComandaDetalhe({ comanda, produtos, categorias, estacoes, logoUrl, fisc
         const job: ComandaPrintJob = {
           id: uid(), restaurantId: rid, tipo: "producao", comandaId: comanda.id,
           comandaNumero: comanda.numero,
-          // Mesa/salão embutido no clienteNome: o print.js do app (ESC/POS) só imprime
-          // clienteNome sob o número, não o campo `local`. Mantém mesa + cliente no ticket de produção.
-          clienteNome: [comanda.local, comanda.clienteNome].map((x) => (x || "").trim()).filter(Boolean).join("  ·  "),
-          local: null,
+          // Mesa + salão embutidos no clienteNome: o print.js do app (ESC/POS) só imprime
+          // clienteNome sob o número, não o campo `local`. Resolve a mesa pelo mesaId no layout
+          // (cobre comandas com `local` vazio, ex.: Salão Superior) e inclui o salão (mesa.area).
+          clienteNome: [salaoProd, mesaProd, comanda.clienteNome].map((x) => (x || "").trim()).filter(Boolean).join("  ·  "),
+          local: mesaProd,
           estacaoId, logoUrl,
           titulo: `PRODUÇÃO${nomeEst ? ` · ${nomeEst}` : ""} · #${comanda.numero}`,
           linhas: agruparItens(itens).map((g) => ({ nome: g.nome, qtd: g.porPeso ? `${fmtNum(g.qtd, 3)} kg` : `${g.qtd}x`, valor: null })),
