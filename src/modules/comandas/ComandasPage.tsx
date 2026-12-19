@@ -1443,6 +1443,7 @@ function ComandaDetalhe({ comanda, produtos, categorias, estacoes, logoUrl, fisc
   const editavel = podeOperar && !fechada;
   const [busca, setBusca] = useState("");
   const [catPath, setCatPath] = useState<string[]>([]);   // caminho na árvore de categorias (vazio = raiz)
+  const [catSel, setCatSel] = useState<string>("todas");   // modo lista (sem árvore): "todas" | categoriaId | "sem"
   const [abaMob, setAbaMob] = useState<"produtos" | "itens">("produtos");   // mobile: alterna grade de produtos × itens lançados (desktop mostra os dois)
   const [editNome, setEditNome] = useState(false);          // edição inline do nome do cliente
   const [nomeDraft, setNomeDraft] = useState("");
@@ -1460,6 +1461,28 @@ function ComandaDetalhe({ comanda, produtos, categorias, estacoes, logoUrl, fisc
   const voltarAposRef = useRef(false);                   // após emitir/cancelar CPF → volta pra lista
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
+  // Só mostra a navegação em árvore (drill-down) onde HÁ hierarquia de categorias.
+  // Restaurantes sem pai em nenhuma categoria (ex.: SP) caem no layout de lista simples (abas + grade).
+  const temArvore = useMemo(() => categorias.some((c) => c.parentId), [categorias]);
+  // Modo lista: categorias que têm produtos ativos (abas horizontais), "Cozinha" primeiro.
+  const catsComProd = useMemo(() => {
+    const ids = new Set(produtos.map((p) => p.categoriaId || "sem"));
+    const out = categorias.filter((c) => ids.has(c.id)).map((c) => ({ id: c.id, nome: c.nome }));
+    if (ids.has("sem")) out.push({ id: "sem", nome: "Outros" });
+    out.sort((a, b) => {
+      const ca = a.nome.trim().toLowerCase().includes("cozinha") ? 0 : 1;
+      const cb = b.nome.trim().toLowerCase().includes("cozinha") ? 0 : 1;
+      return ca - cb;
+    });
+    return out;
+  }, [produtos, categorias]);
+  const catInitRef = useRef(false);
+  useEffect(() => {
+    if (temArvore || catInitRef.current || catsComProd.length === 0) return;
+    catInitRef.current = true;
+    const ca = catsComProd.find((c) => c.nome.trim().toLowerCase().includes("cozinha"));
+    setCatSel(ca ? ca.id : "todas");
+  }, [temArvore, catsComProd]);
   const catById = useMemo(() => { const m: Record<string, ComandaCategoria> = {}; for (const c of categorias) m[c.id] = c; return m; }, [categorias]);
   const nodeAtual = catPath.length ? catPath[catPath.length - 1] : null;   // id do nó aberto (null = raiz)
   // Contagem recursiva de produtos por subárvore (pro número no card).
@@ -1484,12 +1507,20 @@ function ComandaDetalhe({ comanda, produtos, categorias, estacoes, logoUrl, fisc
   const prodsNoNo = useMemo(() =>
     produtos.filter((p) => (p.categoriaId || null) === nodeAtual).sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0)),
     [produtos, nodeAtual]);
-  // Busca GLOBAL (nome/código) — ignora a navegação.
+  // Com árvore: busca GLOBAL (nome/código), vazia sem texto (a navegação cuida do resto).
+  // Modo lista: sem texto respeita a aba de categoria selecionada; com texto busca global.
   const filtrados = useMemo(() => {
     const q = busca.trim().toLowerCase();
-    if (!q) return [];
-    return produtos.filter((p) => p.nome.toLowerCase().includes(q) || (p.codigo || "").toLowerCase().includes(q));
-  }, [produtos, busca]);
+    if (temArvore) {
+      if (!q) return [];
+      return produtos.filter((p) => p.nome.toLowerCase().includes(q) || (p.codigo || "").toLowerCase().includes(q));
+    }
+    return produtos.filter((p) => {
+      if (q) return p.nome.toLowerCase().includes(q) || (p.codigo || "").toLowerCase().includes(q);
+      if (catSel !== "todas") { const k = p.categoriaId || "sem"; if (k !== catSel) return false; }
+      return true;
+    });
+  }, [produtos, busca, temArvore, catSel]);
   // Reinicia a navegação ao trocar de comanda.
   useEffect(() => { setCatPath([]); }, [comanda.id]);
 
@@ -1847,6 +1878,8 @@ function ComandaDetalhe({ comanda, produtos, categorias, estacoes, logoUrl, fisc
         {/* Grade de produtos (só quando a comanda está aberta) */}
         {editavel && (
           <div className={`${abaMob === "produtos" ? "flex" : "hidden"} sm:flex flex-1 min-h-0 flex-col order-1 sm:order-2`}>
+            {temArvore ? (
+              <>
             {/* Busca (global — acha em qualquer categoria) */}
             <div className="p-2 border-b border-gray-100 dark:border-gray-800">
               <div className="relative">
@@ -1925,6 +1958,46 @@ function ComandaDetalhe({ comanda, produtos, categorias, estacoes, logoUrl, fisc
                 </>
               )}
             </div>
+              </>
+            ) : (
+              <>
+            {/* Modo lista (restaurantes sem árvore de categorias): abas + grade */}
+            {catsComProd.length > 0 && (
+              <div className="flex gap-1.5 overflow-x-auto px-2 pt-2 pb-1 border-b border-gray-100 dark:border-gray-800 no-scrollbar">
+                {[...catsComProd, { id: "todas", nome: "Todas" }].map((c) => (
+                  <button key={c.id} onClick={() => setCatSel(c.id)} className={`shrink-0 px-3 h-8 rounded-full text-[13px] font-semibold border ${catSel === c.id ? "bg-indigo-600 border-indigo-600 text-white" : "bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300"}`}>{c.nome}</button>
+                ))}
+              </div>
+            )}
+            <div className="p-2 border-b border-gray-100 dark:border-gray-800">
+              <div className="relative">
+                <Search size={15} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
+                <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar em todas as categorias (nome ou código)…" className="w-full h-9 pl-8 pr-8 text-sm rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900" />
+                {busca && <button onClick={() => setBusca("")} className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"><X size={14} /></button>}
+              </div>
+            </div>
+            <div className="flex-1 overflow-y-auto p-2">
+              {filtrados.length === 0 ? (
+                <div className="text-sm text-gray-400 text-center py-6">Nenhum produto. Cadastre em “Produtos”.</div>
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {filtrados.map((p) => (
+                    <button key={p.id} onClick={() => tapProduto(p)}
+                      className={`text-left rounded-xl border p-2.5 hover:brightness-95 active:scale-[0.98] transition ${corCategoria(p.categoria)}`}>
+                      {p.codigo && <div className="text-[10px] font-mono text-gray-400">#{p.codigo}</div>}
+                      <div className="text-[13px] font-semibold text-gray-900 dark:text-gray-100 leading-tight line-clamp-2">{p.nome}</div>
+                      <div className="text-[12px] text-indigo-700 dark:text-indigo-300 font-bold tabular-nums mt-1">{fmtR(p.preco)}{p.porPeso ? "/kg" : ""}</div>
+                      <div className="flex items-center gap-1.5 mt-0.5">
+                        {p.porPeso && <span className="text-[10px] text-gray-400 inline-flex items-center gap-0.5"><Scale size={10} /> peso</span>}
+                        {p.producao && <span className="text-[10px] text-amber-500">cozinha</span>}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+              </>
+            )}
           </div>
         )}
       </div>
@@ -1963,7 +2036,7 @@ function ComandaDetalhe({ comanda, produtos, categorias, estacoes, logoUrl, fisc
               className="flex-1 sm:flex-none h-11 px-3 rounded-xl border-2 border-amber-300 dark:border-amber-800 text-amber-700 dark:text-amber-300 font-bold inline-flex items-center justify-center gap-1.5 disabled:opacity-40">
               <Printer size={17} /> Imprimir cozinha{pendentesProducao.length ? ` (${pendentesProducao.length})` : ""}
             </button>
-            <button onClick={() => pedirExcluirComanda()} title="Excluir a comanda inteira (pede justificativa + PIN)" className="h-11 px-3 rounded-xl border border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300 font-semibold inline-flex items-center justify-center gap-1.5"><Trash2 size={17} /> Excluir</button>
+            {temArvore && <button onClick={() => pedirExcluirComanda()} title="Excluir a comanda inteira (pede justificativa + PIN)" className="h-11 px-3 rounded-xl border border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300 font-semibold inline-flex items-center justify-center gap-1.5"><Trash2 size={17} /> Excluir</button>}
             <button onClick={pedirFechar} className="basis-full sm:basis-0 sm:flex-1 h-11 rounded-xl bg-indigo-600 text-white font-bold inline-flex items-center justify-center gap-1.5">
               <Check size={18} /> Fechar · {fmtR(totalAPagarComanda(comanda))}
             </button>

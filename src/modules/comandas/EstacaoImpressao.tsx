@@ -72,7 +72,7 @@ export function EstacaoImpressao({ rid, nomeRest, estacaoId, estacoes, logoUrl, 
   const [tick, setTick] = useState(0);
   useEffect(() => () => { vivoRef.current = false; }, []);
   // Tamanho da fonte da comanda de PRODUÇÃO (px do item), por dispositivo.
-  const [fonteProd, setFonteProd] = useState<number>(() => { try { return parseInt(localStorage.getItem("comandas_fonte_producao") || "", 10) || 22; } catch { return 22; } });
+  const [fonteProd, setFonteProd] = useState<number>(() => { try { return parseInt(localStorage.getItem("comandas_fonte_producao") || "", 10) || 18; } catch { return 18; } });
   const mudarFonte = (px: number) => { setFonteProd(px); try { localStorage.setItem("comandas_fonte_producao", String(px)); } catch { /* */ } };
 
   useEffect(() => { if (!rid) return; return ouvirPrintJobsPendentes(rid, setTodosJobs); }, [rid]);
@@ -203,7 +203,7 @@ export function EstacaoImpressao({ rid, nomeRest, estacaoId, estacoes, logoUrl, 
           <div className="mt-3 pt-3 border-t border-gray-100 dark:border-gray-800">
             <div className="text-[11px] font-semibold text-gray-500 mb-1.5">Tamanho da fonte da produção</div>
             <div className="inline-flex rounded-lg border border-gray-200 dark:border-gray-700 p-0.5 text-sm">
-              {[{ px: 18, l: "P" }, { px: 22, l: "M" }, { px: 26, l: "G" }, { px: 30, l: "GG" }].map((o) => (
+              {[{ px: 12, l: "PP" }, { px: 14, l: "P" }, { px: 18, l: "M" }, { px: 24, l: "G" }, { px: 30, l: "GG" }].map((o) => (
                 <button key={o.px} onClick={() => mudarFonte(o.px)} className={`px-3 py-1 rounded-md font-semibold ${fonteProd === o.px ? "bg-indigo-600 text-white" : "text-gray-600 dark:text-gray-300"}`}>{o.l}</button>
               ))}
             </div>
