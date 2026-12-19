@@ -2200,6 +2200,8 @@ function MesaCardsView({ mesas, abertas, onAbrirMesa, onAbrirComanda }: {
     for (const g of gs) g.mesas.sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR", { numeric: true }));
     return gs;
   }, [mesas]);
+  // Navegação em 2 níveis: lista de salões → mesas do salão. 1 salão só → entra direto.
+  const [setorSel, setSetorSel] = useState<string | null>(null);
   // Comandas abertas sem mesa (ex.: avulsas) — aparecem numa faixa à parte.
   const semMesa = abertas.filter((c) => !c.mesaId || !mesas.some((m) => m.id === c.mesaId));
   if (mesas.length === 0) return (
@@ -2210,28 +2212,58 @@ function MesaCardsView({ mesas, abertas, onAbrirMesa, onAbrirComanda }: {
     </div>
   );
   const ocupTotal = mesas.filter((m) => porMesa.get(m.id)).length;
+  // Só 1 salão (ou nenhum setor) → não faz sentido o nível de salões: mostra as mesas direto.
+  const umSalaoSo = grupos.length <= 1;
+  const grupoAberto = umSalaoSo ? grupos[0] : (setorSel ? grupos.find((g) => g.area === setorSel) : null);
+
+  // ── NÍVEL 2: mesas de um salão ────────────────────────────────────────────
+  if (grupoAberto) {
+    const ocup = grupoAberto.mesas.filter((m) => porMesa.get(m.id)).length;
+    return (
+      <div>
+        <div className="flex items-center gap-2 mb-3">
+          {!umSalaoSo && (
+            <button onClick={() => setSetorSel(null)} className="h-9 px-2.5 rounded-lg border border-gray-200 dark:border-gray-700 text-sm font-semibold text-gray-600 dark:text-gray-300 inline-flex items-center gap-1 shrink-0"><ChevronLeft size={16} /> Salões</button>
+          )}
+          <div className="min-w-0">
+            <div className="font-extrabold text-gray-900 dark:text-gray-100 inline-flex items-center gap-1.5 truncate"><MapPin size={16} className="text-indigo-500 shrink-0" /> {grupoAberto.area}</div>
+            <div className="text-[11px] text-gray-400">{grupoAberto.mesas.length} mesas · {ocup} ocupada(s) · {grupoAberto.mesas.length - ocup} livres</div>
+          </div>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
+          {grupoAberto.mesas.map((mesa) => (
+            <MesaCard key={mesa.id} mesa={mesa} comanda={porMesa.get(mesa.id)} onAbrirMesa={onAbrirMesa} onAbrirComanda={onAbrirComanda} />
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  // ── NÍVEL 1: salões ─────────────────────────────────────────────────────────
   return (
     <div>
       <div className="flex items-center justify-between mb-3 text-[12px] text-gray-500">
-        <span>{mesas.length} mesas · <b className="text-rose-600 dark:text-rose-300">{ocupTotal} ocupadas</b></span>
+        <span>{grupos.length} salões · {mesas.length} mesas · <b className="text-rose-600 dark:text-rose-300">{ocupTotal} ocupadas</b></span>
         <span className="text-emerald-600 dark:text-emerald-400">{mesas.length - ocupTotal} livres</span>
       </div>
-      <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-2.5">
         {grupos.map((g) => {
           const ocup = g.mesas.filter((m) => porMesa.get(m.id)).length;
+          const livres = g.mesas.length - ocup;
+          const valor = g.mesas.reduce((s, m) => { const c = porMesa.get(m.id); return s + (c ? totalAPagarComanda(c) : 0); }, 0);
+          const lotado = livres === 0 && g.mesas.length > 0;
           return (
-            <div key={g.area}>
-              <div className="flex items-center gap-2 mb-1.5 sticky top-0 bg-[var(--bg,#fff)]/0 z-[1]">
-                <span className="text-[13px] font-bold text-gray-700 dark:text-gray-200 inline-flex items-center gap-1.5"><MapPin size={13} className="text-indigo-500" /> {g.area}</span>
-                <span className="text-[11px] text-gray-400">{g.mesas.length} mesas{ocup ? ` · ${ocup} ocupada(s)` : ""}</span>
-                <div className="flex-1 border-t border-gray-100 dark:border-gray-800" />
+            <button key={g.area} onClick={() => setSetorSel(g.area)} className="rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-3.5 text-left hover:border-indigo-300 dark:hover:border-indigo-700 flex flex-col gap-2 min-h-[112px]">
+              <div className="flex items-start justify-between gap-1">
+                <span className="font-extrabold text-[15px] text-gray-900 dark:text-gray-100 leading-tight inline-flex items-center gap-1"><MapPin size={14} className="text-indigo-500 shrink-0" /> {g.area}</span>
+                <ChevronLeft size={16} className="rotate-180 text-gray-300 shrink-0" />
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
-                {g.mesas.map((mesa) => (
-                  <MesaCard key={mesa.id} mesa={mesa} comanda={porMesa.get(mesa.id)} onAbrirMesa={onAbrirMesa} onAbrirComanda={onAbrirComanda} />
-                ))}
+              <div className="mt-auto flex items-center gap-1.5 flex-wrap text-[11px] font-semibold">
+                {ocup > 0 && <span className={`px-2 py-0.5 rounded-full ${lotado ? "bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300" : "bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-300"}`}>{ocup} ocupada(s)</span>}
+                <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300">{livres} livre(s)</span>
               </div>
-            </div>
+              {valor > 0.001 && <div className="text-[12px] text-indigo-700 dark:text-indigo-300 font-bold tabular-nums">em aberto {fmtR(valor)}</div>}
+            </button>
           );
         })}
       </div>
