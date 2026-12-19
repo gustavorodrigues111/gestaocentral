@@ -91,6 +91,15 @@ export function EstacaoImpressao({ rid, nomeRest, estacaoId, estacoes, logoUrl, 
   const estacaoObj = estacoes.find((e) => e.id === estacaoId);
   const estacaoGeral = !estacaoObj || !(estacaoObj.categorias || []).length;
   const estacaoNome = estacaoObj?.nome || "Impressão";
+  // Resolve o IP da impressora de destino de um job (Option B — 1 PC → N IPs).
+  // Job com estacaoId → IP daquela estação; conta/sem destino → estação geral
+  // (sem categorias) com IP. Ref atualizado a cada render p/ não ficar stale no
+  // setTimeout do loop de impressão.
+  const ipDoJobRef = useRef<(job: ComandaPrintJob) => string | undefined>(() => undefined);
+  ipDoJobRef.current = (job: ComandaPrintJob) => {
+    if (job.estacaoId) return estacoes.find((e) => e.id === job.estacaoId)?.ip || undefined;
+    return estacoes.find((e) => !(e.categorias || []).length && e.ip)?.ip || undefined;
+  };
   const jobs = useMemo(() => todosJobs.filter((j) => {
     if (!estacaoId) return true;                       // estação única: imprime tudo
     if (j.estacaoId === estacaoId) return true;        // destinado a esta
@@ -120,7 +129,12 @@ export function EstacaoImpressao({ rid, nomeRest, estacaoId, estacoes, logoUrl, 
       if (!vivoRef.current) { ocupadoRef.current = false; return; }   // componente desmontou
       let ok = true;
       if (bridge) {
-        try { const r = await bridge.print(prox); ok = !!r?.ok; if (!ok) console.error("[pdvBridge]", r?.error); } catch { ok = false; }
+        // Option B — roteamento por IP: 1 PC do caixa serve N impressoras.
+        // Resolve o IP da estação-destino do job (conta/sem destino → estação
+        // geral com IP). Sem IP na estação → o bridge cai no printerIp do config.
+        const ipAlvo = ipDoJobRef.current(prox);
+        const jobComIp = ipAlvo ? { ...prox, printerIp: ipAlvo } : prox;
+        try { const r = await bridge.print(jobComIp); ok = !!r?.ok; if (!ok) console.error("[pdvBridge]", r?.error); } catch { ok = false; }
       } else {
         try { window.print(); } catch { ok = false; }
       }

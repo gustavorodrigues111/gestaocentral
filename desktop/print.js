@@ -3,10 +3,10 @@
 // pré-conta e DANFCe (cupom fiscal com QR). Sai com corte de papel.
 const { ThermalPrinter, PrinterTypes } = require("node-thermal-printer");
 
-function novaImpressora(cfg) {
+function novaImpressora(cfg, ip) {
   return new ThermalPrinter({
     type: PrinterTypes.EPSON,
-    interface: `tcp://${cfg.printerIp}:${cfg.printerPort || 9100}`,
+    interface: `tcp://${ip}:${cfg.printerPort || 9100}`,
     width: cfg.larguraColunas || 48,
     removeSpecialCharacters: false,
     options: { timeout: 6000 },
@@ -14,10 +14,14 @@ function novaImpressora(cfg) {
 }
 
 async function imprimir(job, cfg) {
-  if (!cfg.printerIp) throw new Error("printerIp não configurado no config.json");
-  const p = novaImpressora(cfg);
+  // Roteamento por IP (Option B): o web app resolve a impressora da ESTAÇÃO do
+  // job e manda `job.printerIp`. Sem isso (ou estação sem IP), cai no printerIp
+  // único do config — comportamento antigo (1 impressora).
+  const ip = (job && job.printerIp) || cfg.printerIp;
+  if (!ip) throw new Error("printerIp não configurado (nem no job, nem no config.json)");
+  const p = novaImpressora(cfg, ip);
   const conectada = await p.isPrinterConnected();
-  if (!conectada) throw new Error(`Impressora não respondeu em ${cfg.printerIp}:${cfg.printerPort || 9100}`);
+  if (!conectada) throw new Error(`Impressora não respondeu em ${ip}:${cfg.printerPort || 9100}`);
 
   if (job.tipo === "producao") {
     p.alignCenter(); p.bold(true); p.setTextSize(1, 1); p.println("PRODUCAO");
