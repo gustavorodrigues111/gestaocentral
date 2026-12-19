@@ -6807,6 +6807,9 @@ export type ComandaProduto = {
   producao?: boolean;                  // true → PRODUÇÃO (vai pra cozinha); false → revenda
   ativo: boolean;
   ordem?: number;
+  // Variações/opções (ex.: ostra Dupla/4 un; vinho taça/garrafa). Se houver, ao
+  // tocar o produto abre um seletor; cada opção tem seu preço e entra no nome do item.
+  variacoes?: { id: string; nome: string; preco: number }[] | null;
   // Fiscal (NFC-e) — o que VARIA por produto. O resto (CFOP, PIS/COFINS, alíquota
   // de ICMS padrão) vem do Fiscal padrão do restaurante (ComandaFiscalConfig).
   ncm?: string | null;                 // código NCM (8 díg) — sempre por produto

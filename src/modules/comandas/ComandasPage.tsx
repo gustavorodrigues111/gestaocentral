@@ -1399,6 +1399,7 @@ function ComandaDetalhe({ comanda, produtos, categorias, estacoes, logoUrl, fisc
   const [editLocal, setEditLocal] = useState(false);        // edição inline do local/mesa
   const [localDraft, setLocalDraft] = useState("");
   const [pesoDe, setPesoDe] = useState<ComandaProduto | null>(null);   // produto por peso aguardando o peso
+  const [variacaoDe, setVariacaoDe] = useState<ComandaProduto | null>(null);   // produto com variações aguardando a escolha
   const [fechar, setFechar] = useState(false);
   const [verConta, setVerConta] = useState(false);          // tela pra mostrar ao cliente
   const [salvandoImpr, setSalvandoImpr] = useState(false);
@@ -1450,11 +1451,13 @@ function ComandaDetalhe({ comanda, produtos, categorias, estacoes, logoUrl, fisc
     await salvarComanda({ ...comanda, ...campos } as Comanda);
   }
 
-  async function addItem(p: ComandaProduto, qtd: number) {
+  async function addItem(p: ComandaProduto, qtd: number, variacao?: { id: string; nome: string; preco: number }) {
     if (qtd <= 0) return;
+    const preco = variacao ? variacao.preco : (p.preco || 0);
+    const nome = variacao ? `${p.nome} (${variacao.nome})` : p.nome;
     const item: ComandaItem = {
-      id: uid(), produtoId: p.id, nome: p.nome, qtd, porPeso: !!p.porPeso,
-      precoUnit: p.preco || 0, total: +(qtd * (p.preco || 0)).toFixed(2),
+      id: uid(), produtoId: p.id, nome, qtd, porPeso: !!p.porPeso,
+      precoUnit: preco, total: +(qtd * preco).toFixed(2),
       producao: !!p.producao, categoriaId: p.categoriaId || null, impressoEm: null, criadoEm: nowIso(), criadoPorNome: meNome,
       operadorId: operador?.id || null, operadorNome: operador?.nome || null,
     };
@@ -1463,6 +1466,7 @@ function ComandaDetalhe({ comanda, produtos, categorias, estacoes, logoUrl, fisc
     setTimeout(() => scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" }), 60);
   }
   function tapProduto(p: ComandaProduto) {
+    if (p.variacoes && p.variacoes.length) { setVariacaoDe(p); return; }
     if (p.porPeso) { setPesoDe(p); return; }
     void addItem(p, 1);
   }
@@ -1877,6 +1881,7 @@ function ComandaDetalhe({ comanda, produtos, categorias, estacoes, logoUrl, fisc
       </div>
 
       {pesoDe && <PesoModal produto={pesoDe} onClose={() => setPesoDe(null)} onConfirmar={(kg) => { void addItem(pesoDe, kg); setPesoDe(null); }} />}
+      {variacaoDe && <VariacaoModal produto={variacaoDe} onClose={() => setVariacaoDe(null)} onEscolher={(v) => { void addItem(variacaoDe, 1, v); setVariacaoDe(null); }} />}
       {excluindo && <ExcluirModal tipo={excluindo.tipo} label={excluindo.label} valor={+excluindo.itens.reduce((s, i) => s + (i.total || 0), 0).toFixed(2)} onClose={() => setExcluindo(null)} onConfirmar={transferirExclusao} />}
       {fechar && <FecharModal comanda={comanda} meNome={meNome} nomeRest={nomeRest} rid={rid} logoUrl={logoUrl} fiscalCfg={fiscalCfg} onClose={() => setFechar(false)} onFechado={aposFecharVenda} />}
       {verConta && <ContaClienteView comanda={comanda} nomeRest={nomeRest} logoUrl={logoUrl} onClose={() => setVerConta(false)} onImprimir={() => void reimprimirConta()} />}
@@ -2067,6 +2072,31 @@ function PesoModal({ produto, onClose, onConfirmar }: { produto: ComandaProduto;
         </div>
         <div className="text-center text-2xl font-extrabold mt-4 tabular-nums text-indigo-700 dark:text-indigo-300">{fmtR(total)}</div>
         <button onClick={() => kg > 0 && onConfirmar(kg)} disabled={kg <= 0} className="w-full h-14 mt-4 rounded-2xl bg-indigo-600 text-white font-bold text-lg disabled:opacity-40">Lançar</button>
+      </div>
+    </div>
+  );
+}
+
+// Seletor de variação: produto com opções (ex.: ostra Dupla/4 un) abre esta
+// escolha ao ser tocado; a opção define preço e entra no nome do item lançado.
+function VariacaoModal({ produto, onClose, onEscolher }: { produto: ComandaProduto; onClose: () => void; onEscolher: (v: { id: string; nome: string; preco: number }) => void }) {
+  const opcoes = (produto.variacoes || []).filter((v) => (v.nome || "").trim());
+  return (
+    <div className="fixed inset-0 z-[80] bg-black/50 flex items-center justify-center p-4" onClick={onClose}>
+      <div className="bg-white dark:bg-gray-900 rounded-3xl w-full max-w-sm p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between mb-1">
+          <div className="font-extrabold text-xl text-gray-900 dark:text-gray-100">{produto.nome}</div>
+          <button onClick={onClose} className="text-gray-400 hover:text-gray-600"><X size={22} /></button>
+        </div>
+        <div className="text-[13px] text-gray-500 dark:text-gray-400 mb-3">Escolha a opção</div>
+        <div className="space-y-2">
+          {opcoes.map((v) => (
+            <button key={v.id} onClick={() => onEscolher(v)} className="w-full flex items-center justify-between gap-3 h-14 px-4 rounded-2xl border-2 border-gray-200 dark:border-gray-700 hover:border-indigo-500 hover:bg-indigo-50 dark:hover:bg-indigo-950/30 text-left">
+              <span className="font-bold text-gray-900 dark:text-gray-100">{v.nome}</span>
+              <span className="font-extrabold text-indigo-700 dark:text-indigo-300 tabular-nums">{fmtR(v.preco)}</span>
+            </button>
+          ))}
+        </div>
       </div>
     </div>
   );
@@ -2839,6 +2869,7 @@ function ProdutosPanel({ rid, produtos, categorias, fiscalCfg }: { rid: string; 
   const [porPeso, setPorPeso] = useState(false);
   const [imprime, setImprime] = useState(false);     // vai pra impressora (cozinha/bar)
   const [categoriaId, setCategoriaId] = useState<string>("");
+  const [variacoes, setVariacoes] = useState<{ id: string; nome: string; preco: string }[]>([]);   // opções (ostra dupla/4un, vinho taça/garrafa)
   const [busca, setBusca] = useState("");
   // Fiscal por produto (o que VARIA): NCM sempre; CFOP/CST/alíquota só se diferir do padrão.
   const [ncm, setNcm] = useState(""); const [cfop, setCfop] = useState(""); const [origem, setOrigem] = useState(""); const [cst, setCst] = useState(""); const [aliqIcms, setAliqIcms] = useState("");
@@ -2877,7 +2908,7 @@ function ProdutosPanel({ rid, produtos, categorias, fiscalCfg }: { rid: string; 
     return grupos;
   }, [listaFiltrada, categorias]);
 
-  function limpar() { setEditId(null); setNome(""); setCodigo(""); setPreco(""); setPorPeso(false); setImprime(false); setCategoriaId(""); setNcm(""); setCfop(""); setOrigem(""); setCst(""); setAliqIcms(""); setVerFiscal(false); setAtivo(true); setModalAberto(false); }
+  function limpar() { setEditId(null); setNome(""); setCodigo(""); setPreco(""); setPorPeso(false); setImprime(false); setCategoriaId(""); setVariacoes([]); setNcm(""); setCfop(""); setOrigem(""); setCst(""); setAliqIcms(""); setVerFiscal(false); setAtivo(true); setModalAberto(false); }
   function novo() { limpar(); setModalAberto(true); }
   // Preenche o form a partir de um produto. editar = mesmo id; duplicar = novo id, código em branco.
   function preencher(p: ComandaProduto, comoEdicao: boolean) {
@@ -2886,22 +2917,34 @@ function ProdutosPanel({ rid, produtos, categorias, fiscalCfg }: { rid: string; 
     setCodigo(comoEdicao ? (p.codigo || "") : "");   // duplicar: código gera sozinho
     setPreco(String(p.preco).replace(".", ","));
     setPorPeso(!!p.porPeso); setImprime(!!p.producao); setCategoriaId(p.categoriaId || "");
+    setVariacoes((p.variacoes || []).map((v) => ({ id: v.id, nome: v.nome, preco: String(v.preco).replace(".", ",") })));
     setNcm(p.ncm || ""); setCfop(p.cfop || ""); setOrigem(p.origem || ""); setCst(p.cst || p.csosn || ""); setAliqIcms(p.aliqIcms != null ? String(p.aliqIcms).replace(".", ",") : "");
     setAtivo(comoEdicao ? (p.ativo !== false) : true);
     setVerFiscal(false); setModalAberto(true);
   }
   const editar = (p: ComandaProduto) => preencher(p, true);
   const duplicar = (p: ComandaProduto) => preencher(p, false);
+  // Variações (opções): preço em string no form → número ao salvar.
+  const vPreco = (s: string) => parseFloat((s || "").replace(/\./g, "").replace(",", ".")) || 0;
+  const variacoesFinal = variacoes.map((v) => ({ id: v.id, nome: v.nome.trim(), preco: vPreco(v.preco) })).filter((v) => v.nome && v.preco > 0);
+  const temVariacoes = variacoesFinal.length > 0;
+  const addVariacao = () => setVariacoes((l) => [...l, { id: uid(), nome: "", preco: "" }]);
+  const updVariacao = (id: string, campo: "nome" | "preco", val: string) => setVariacoes((l) => l.map((v) => v.id === id ? { ...v, [campo]: val } : v));
+  const rmVariacao = (id: string) => setVariacoes((l) => l.filter((v) => v.id !== id));
+  // Com variações, o preço-base fica opcional (vem da 1ª opção); senão exige preço.
+  const podeSalvar = !!nome.trim() && (temVariacoes || precoNum > 0);
   async function salvar() {
-    if (!nome.trim() || precoNum <= 0) return;
+    if (!podeSalvar) return;
     const cat = categoriaId ? catById.get(categoriaId) : undefined;
     const base = produtos.find((p) => p.id === editId);
     const codigoFinal = codigo.trim() || (!editId && categoriaId ? gerarCodigo(categoriaId) : "");
+    const precoBase = temVariacoes ? variacoesFinal[0].preco : precoNum;
     await salvarProduto({
       id: editId || uid(), restaurantId: rid, nome: nome.trim(), codigo: codigoFinal || null,
-      preco: precoNum, porPeso, producao: imprime,
+      preco: precoBase, porPeso: temVariacoes ? false : porPeso, producao: imprime,
       categoriaId: categoriaId || null, categoria: cat?.nome || null,
-      unidade: porPeso ? "kg" : "un", ativo, ordem: base?.ordem ?? produtos.length,
+      unidade: porPeso && !temVariacoes ? "kg" : "un", ativo, ordem: base?.ordem ?? produtos.length,
+      variacoes: temVariacoes ? variacoesFinal : null,
       ncm: ncm.trim() || null, cfop: cfop.trim() || null, origem: origem.trim() || null,
       cst: cst.trim() || null, csosn: null,
       aliqIcms: aliqIcms.trim() ? (parseFloat(aliqIcms.replace(",", ".")) || null) : null,
@@ -2977,6 +3020,29 @@ function ProdutosPanel({ rid, produtos, categorias, fiscalCfg }: { rid: string; 
                 <input type="checkbox" checked={ativo} onChange={(e) => setAtivo(e.target.checked)} className="accent-emerald-600" />
               </label>
 
+              {/* Variações / opções — se houver, ao tocar o produto abre o seletor
+                  (ex.: ostra Dupla/4 un, vinho taça/garrafa). Cada opção tem preço. */}
+              <div className="rounded-lg border border-gray-100 dark:border-gray-800 p-2 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[12px] font-semibold text-gray-600 dark:text-gray-300">Variações / opções{variacoes.length ? ` (${variacoes.length})` : ""}</span>
+                  <button type="button" onClick={addVariacao} className="h-8 px-2.5 rounded-lg border border-dashed border-gray-300 dark:border-gray-700 text-[12px] font-semibold text-gray-600 dark:text-gray-300 inline-flex items-center gap-1"><Plus size={13} /> opção</button>
+                </div>
+                {variacoes.length === 0 ? (
+                  <p className="text-[10px] text-gray-400">Sem variações: lança direto pelo preço acima. Com variações (ex.: <b>Dupla</b> / <b>4 un</b>), ao tocar o produto abre a escolha e o preço vem da opção.</p>
+                ) : (
+                  <>
+                    {variacoes.map((v) => (
+                      <div key={v.id} className="grid grid-cols-[1fr_90px_auto] gap-1.5 items-center">
+                        <input value={v.nome} onChange={(e) => updVariacao(v.id, "nome", e.target.value)} placeholder="opção (ex.: Dupla)" className="h-9 px-2 text-sm rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900" />
+                        <div className="relative"><span className="absolute left-2 top-1/2 -translate-y-1/2 text-[11px] text-gray-400">R$</span><input value={v.preco} onChange={(e) => updVariacao(v.id, "preco", e.target.value)} inputMode="decimal" placeholder="preço" className="w-full h-9 pl-7 pr-1.5 text-right text-sm rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 tabular-nums" /></div>
+                        <button type="button" onClick={() => rmVariacao(v.id)} className="h-9 w-9 shrink-0 rounded-lg border border-gray-200 dark:border-gray-700 text-rose-500 grid place-items-center"><Trash2 size={14} /></button>
+                      </div>
+                    ))}
+                    <p className="text-[10px] text-gray-400">Com variações o <b>preço acima</b> é ignorado (vale o de cada opção). Por peso é desativado.</p>
+                  </>
+                )}
+              </div>
+
               {/* Fiscal (NFC-e) por produto — só o NCM é obrigatório; o resto vem do Fiscal padrão */}
               <button type="button" onClick={() => setVerFiscal((v) => !v)} className="w-full flex items-center justify-between text-[12px] text-gray-500 dark:text-gray-400 px-1 py-1">
                 <span>Fiscal (NFC-e){ncm ? " ✓" : ""}</span>
@@ -3003,7 +3069,7 @@ function ProdutosPanel({ rid, produtos, categorias, fiscalCfg }: { rid: string; 
             </div>
             <div className="flex gap-2 pt-3 mt-3 border-t border-gray-200 dark:border-gray-800">
               <button onClick={limpar} className="flex-1 h-11 rounded-lg border border-gray-300 dark:border-gray-700 text-sm font-semibold">Cancelar</button>
-              <button onClick={() => void salvar()} disabled={!nome.trim() || precoNum <= 0} className="flex-1 h-11 rounded-lg bg-indigo-600 text-white text-sm font-bold disabled:opacity-40">{editId ? "Salvar" : "Adicionar"}</button>
+              <button onClick={() => void salvar()} disabled={!podeSalvar} className="flex-1 h-11 rounded-lg bg-indigo-600 text-white text-sm font-bold disabled:opacity-40">{editId ? "Salvar" : "Adicionar"}</button>
             </div>
           </div>
         </div>
