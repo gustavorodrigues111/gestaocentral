@@ -6,7 +6,7 @@
 // Produto pode ser por PESO (preço/kg, lança-se o peso) — balança Prix 4 depois.
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
-import { Plus, Printer, Trash2, X, Scale, Package, Search, Check, Receipt, Minus, User, Tag, Eye, Clock, ChevronLeft, LogOut, Menu, BarChart3, Store, CreditCard, Banknote, Copy, Pencil, MapPin, ShieldCheck, KeyRound, RotateCcw, UserCheck, Coffee, Users, QrCode } from "lucide-react";
+import { Plus, Printer, Trash2, X, Scale, Package, Search, Check, Receipt, Minus, User, Tag, Eye, Clock, ChevronLeft, ChevronRight, LogOut, Menu, BarChart3, Store, CreditCard, Banknote, Copy, Pencil, MapPin, ShieldCheck, KeyRound, RotateCcw, UserCheck, Coffee, Users, QrCode } from "lucide-react";
 import { useAuth } from "../../core/auth/AuthContext";
 import { useCanAcao } from "../../core/auth/useCanAcao";
 import { useRestaurant } from "../../core/restaurant/RestaurantContext";
@@ -1442,7 +1442,7 @@ function ComandaDetalhe({ comanda, produtos, categorias, estacoes, logoUrl, fisc
   const fechada = comanda.status === "fechada";
   const editavel = podeOperar && !fechada;
   const [busca, setBusca] = useState("");
-  const [catSel, setCatSel] = useState<string>("");   // "" = mostra cards de categoria | categoriaId | "sem"
+  const [catPath, setCatPath] = useState<string[]>([]);   // caminho na árvore de categorias (vazio = raiz)
   const [abaMob, setAbaMob] = useState<"produtos" | "itens">("produtos");   // mobile: alterna grade de produtos × itens lançados (desktop mostra os dois)
   const [editNome, setEditNome] = useState(false);          // edição inline do nome do cliente
   const [nomeDraft, setNomeDraft] = useState("");
@@ -1460,24 +1460,38 @@ function ComandaDetalhe({ comanda, produtos, categorias, estacoes, logoUrl, fisc
   const voltarAposRef = useRef(false);                   // após emitir/cancelar CPF → volta pra lista
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
-  // Só categorias que têm produtos ativos (com contagem pro card).
-  const catsComProd = useMemo(() => {
-    const cont = new Map<string, number>();
-    for (const p of produtos) { const k = p.categoriaId || "sem"; cont.set(k, (cont.get(k) || 0) + 1); }
-    const out = categorias.filter((c) => cont.has(c.id)).map((c) => ({ id: c.id, nome: c.nome, n: cont.get(c.id) || 0 }));
-    if (cont.has("sem")) out.push({ id: "sem", nome: "Outros", n: cont.get("sem") || 0 });
-    return out;
-  }, [produtos, categorias]);
-  const catAbertaNome = catSel ? (catsComProd.find((c) => c.id === catSel)?.nome || "") : "";
-
+  const catById = useMemo(() => { const m: Record<string, ComandaCategoria> = {}; for (const c of categorias) m[c.id] = c; return m; }, [categorias]);
+  const nodeAtual = catPath.length ? catPath[catPath.length - 1] : null;   // id do nó aberto (null = raiz)
+  // Contagem recursiva de produtos por subárvore (pro número no card).
+  const contNaSubarvore = useMemo(() => {
+    const filhosDe: Record<string, string[]> = {};
+    for (const c of categorias) { const p = c.parentId || "__root__"; (filhosDe[p] ||= []).push(c.id); }
+    const direto: Record<string, number> = {};
+    for (const p of produtos) { const k = p.categoriaId || "__none__"; direto[k] = (direto[k] || 0) + 1; }
+    const memo: Record<string, number> = {};
+    const count = (id: string): number => {
+      if (memo[id] != null) return memo[id];
+      let n = direto[id] || 0;
+      for (const ch of (filhosDe[id] || [])) n += count(ch);
+      memo[id] = n; return n;
+    };
+    const out: Record<string, number> = {}; for (const c of categorias) out[c.id] = count(c.id); return out;
+  }, [categorias, produtos]);
+  // Filhos do nó atual (subcategorias) e produtos que ficam DIRETO neste nó.
+  const filhosCat = useMemo(() =>
+    categorias.filter((c) => (c.parentId || null) === nodeAtual).sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0)),
+    [categorias, nodeAtual]);
+  const prodsNoNo = useMemo(() =>
+    produtos.filter((p) => (p.categoriaId || null) === nodeAtual).sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0)),
+    [produtos, nodeAtual]);
+  // Busca GLOBAL (nome/código) — ignora a navegação.
   const filtrados = useMemo(() => {
     const q = busca.trim().toLowerCase();
-    // Com texto, a busca é GLOBAL (acha em qualquer categoria por nome/código).
-    if (q) return produtos.filter((p) => p.nome.toLowerCase().includes(q) || (p.codigo || "").toLowerCase().includes(q));
-    // Sem texto: só mostra produtos quando uma categoria está ABERTA.
-    if (!catSel) return [];
-    return produtos.filter((p) => (p.categoriaId || "sem") === catSel);
-  }, [produtos, busca, catSel]);
+    if (!q) return [];
+    return produtos.filter((p) => p.nome.toLowerCase().includes(q) || (p.codigo || "").toLowerCase().includes(q));
+  }, [produtos, busca]);
+  // Reinicia a navegação ao trocar de comanda.
+  useEffect(() => { setCatPath([]); }, [comanda.id]);
 
   function recompor(itens: ComandaItem[]): Partial<Comanda> {
     const total = itens.reduce((s, i) => s + (i.total || 0), 0);
@@ -1842,47 +1856,73 @@ function ComandaDetalhe({ comanda, produtos, categorias, estacoes, logoUrl, fisc
               </div>
             </div>
             <div className="flex-1 overflow-y-auto p-2">
-              {(busca || catSel) ? (
+              {busca ? (
+                /* RESULTADO DA BUSCA (global) */
+                filtrados.length === 0 ? (
+                  <div className="text-sm text-gray-400 text-center py-6">Nenhum produto encontrado.</div>
+                ) : (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    {filtrados.map((p) => (
+                      <button key={p.id} onClick={() => tapProduto(p)}
+                        className={`text-left rounded-xl border p-2.5 hover:brightness-95 active:scale-[0.98] transition ${corCategoria(p.categoria)}`}>
+                        {p.codigo && <div className="text-[10px] font-mono text-gray-400">#{p.codigo}</div>}
+                        <div className="text-[13px] font-semibold text-gray-900 dark:text-gray-100 leading-tight line-clamp-2">{p.nome}</div>
+                        <div className="text-[12px] text-indigo-700 dark:text-indigo-300 font-bold tabular-nums mt-1">{fmtR(p.preco)}{p.porPeso ? "/kg" : ""}</div>
+                        {p.porPeso && <span className="text-[10px] text-gray-400 inline-flex items-center gap-0.5 mt-0.5"><Scale size={10} /> peso</span>}
+                      </button>
+                    ))}
+                  </div>
+                )
+              ) : (
                 <>
-                  {/* Voltar pros cards de categoria (quando navegou por categoria, sem busca) */}
-                  {catSel && !busca && (
-                    <div className="flex items-center gap-2 mb-2">
-                      <button onClick={() => setCatSel("")} className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-gray-200 dark:border-gray-700 text-[13px] font-semibold text-gray-600 dark:text-gray-300"><ChevronLeft size={15} /> Categorias</button>
-                      <span className="text-sm font-bold text-gray-900 dark:text-gray-100 truncate">{catAbertaNome}</span>
+                  {/* Breadcrumb / voltar (navegação em árvore) */}
+                  {catPath.length > 0 && (
+                    <div className="flex items-center gap-2 mb-2 flex-wrap">
+                      <button onClick={() => setCatPath((p) => p.slice(0, -1))} className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-gray-200 dark:border-gray-700 text-[13px] font-semibold text-gray-600 dark:text-gray-300 shrink-0"><ChevronLeft size={15} /> Voltar</button>
+                      <span className="text-[13px] truncate">
+                        <button onClick={() => setCatPath([])} className="text-gray-400 hover:text-indigo-500">Início</button>
+                        {catPath.map((id, i) => (
+                          <span key={id}>
+                            <span className="text-gray-300 mx-1">›</span>
+                            <button onClick={() => setCatPath((p) => p.slice(0, i + 1))} className="font-semibold text-gray-700 dark:text-gray-200">{catById[id]?.nome || "?"}</button>
+                          </span>
+                        ))}
+                      </span>
                     </div>
                   )}
-                  {filtrados.length === 0 ? (
-                    <div className="text-sm text-gray-400 text-center py-6">{busca ? "Nenhum produto encontrado." : "Nenhum produto nesta categoria."}</div>
-                  ) : (
+                  {/* Subcategorias (toca pra entrar) */}
+                  {filhosCat.length > 0 && (
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 mb-2">
+                      {filhosCat.map((c) => (
+                        <button key={c.id} onClick={() => setCatPath((p) => [...p, c.id])}
+                          className="text-left rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/60 p-3 min-h-[72px] flex flex-col justify-center hover:border-indigo-300 dark:hover:border-indigo-700 active:scale-[0.98] transition">
+                          <div className="flex items-center justify-between gap-1">
+                            <div className="text-[14px] font-bold text-gray-900 dark:text-gray-100 leading-tight">{c.nome}</div>
+                            <ChevronRight size={16} className="text-gray-300 shrink-0" />
+                          </div>
+                          <div className="text-[11px] text-gray-400 mt-0.5">{contNaSubarvore[c.id] || 0} {(contNaSubarvore[c.id] || 0) === 1 ? "item" : "itens"}</div>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {/* Produtos que ficam direto neste nível */}
+                  {prodsNoNo.length > 0 && (
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                      {filtrados.map((p) => (
+                      {prodsNoNo.map((p) => (
                         <button key={p.id} onClick={() => tapProduto(p)}
                           className={`text-left rounded-xl border p-2.5 hover:brightness-95 active:scale-[0.98] transition ${corCategoria(p.categoria)}`}>
                           {p.codigo && <div className="text-[10px] font-mono text-gray-400">#{p.codigo}</div>}
                           <div className="text-[13px] font-semibold text-gray-900 dark:text-gray-100 leading-tight line-clamp-2">{p.nome}</div>
                           <div className="text-[12px] text-indigo-700 dark:text-indigo-300 font-bold tabular-nums mt-1">{fmtR(p.preco)}{p.porPeso ? "/kg" : ""}</div>
-                          <div className="flex items-center gap-1.5 mt-0.5">
-                            {p.porPeso && <span className="text-[10px] text-gray-400 inline-flex items-center gap-0.5"><Scale size={10} /> peso</span>}
-                            {p.producao && <span className="text-[10px] text-amber-500">cozinha</span>}
-                          </div>
+                          {p.porPeso && <span className="text-[10px] text-gray-400 inline-flex items-center gap-0.5 mt-0.5"><Scale size={10} /> peso</span>}
                         </button>
                       ))}
                     </div>
                   )}
+                  {filhosCat.length === 0 && prodsNoNo.length === 0 && (
+                    <div className="text-sm text-gray-400 text-center py-6">{catPath.length === 0 ? "Nenhuma categoria. Cadastre em “Categorias”." : "Nada aqui ainda."}</div>
+                  )}
                 </>
-              ) : catsComProd.length === 0 ? (
-                <div className="text-sm text-gray-400 text-center py-6">Nenhum produto. Cadastre em “Produtos”.</div>
-              ) : (
-                /* CARDS DE CATEGORIA — toca pra ver os produtos */
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                  {catsComProd.map((c) => (
-                    <button key={c.id} onClick={() => setCatSel(c.id)}
-                      className="text-left rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-3 min-h-[76px] flex flex-col justify-center hover:border-indigo-300 dark:hover:border-indigo-700 active:scale-[0.98] transition">
-                      <div className="text-[14px] font-bold text-gray-900 dark:text-gray-100 leading-tight">{c.nome}</div>
-                      <div className="text-[11px] text-gray-400 mt-0.5">{c.n} {c.n === 1 ? "item" : "itens"}</div>
-                    </button>
-                  ))}
-                </div>
               )}
             </div>
           </div>
@@ -3285,10 +3325,22 @@ function CategoriasPanel({ rid, produtos, categorias }: { rid: string; produtos:
   const [modalAberto, setModalAberto] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
   const [nome, setNome] = useState("");
+  const [parentId, setParentId] = useState<string>("");   // categoria-pai (opcional)
   const [saving, setSaving] = useState(false);
-  function novo() { setEditId(null); setNome(""); setModalAberto(true); }
-  function editar(c: ComandaCategoria) { setEditId(c.id); setNome(c.nome); setModalAberto(true); }
-  function fechar() { setModalAberto(false); setEditId(null); setNome(""); }
+  function novo() { setEditId(null); setNome(""); setParentId(""); setModalAberto(true); }
+  function editar(c: ComandaCategoria) { setEditId(c.id); setNome(c.nome); setParentId(c.parentId || ""); setModalAberto(true); }
+  function fechar() { setModalAberto(false); setEditId(null); setNome(""); setParentId(""); }
+  const nomeDe = (id: string | null | undefined) => (id ? (categorias.find((c) => c.id === id)?.nome || "") : "");
+  // Opções de pai: todas menos a própria e suas descendentes (evita ciclo).
+  const opcoesPai = useMemo(() => {
+    const bloq = new Set<string>();
+    if (editId) {
+      bloq.add(editId);
+      const rec = (x: string) => { for (const c of categorias) if ((c.parentId || null) === x) { bloq.add(c.id); rec(c.id); } };
+      rec(editId);
+    }
+    return categorias.filter((c) => !bloq.has(c.id)).sort((a, b) => (a.nome).localeCompare(b.nome));
+  }, [categorias, editId]);
   async function salvar() {
     const n = nome.trim(); if (!n) return;
     const dup = categorias.find((c) => c.nome.trim().toLowerCase() === n.toLowerCase() && c.id !== editId);
@@ -3297,10 +3349,10 @@ function CategoriasPanel({ rid, produtos, categorias }: { rid: string; produtos:
     try {
       if (editId) {
         const base = categorias.find((c) => c.id === editId);
-        await salvarCategoria({ ...(base as ComandaCategoria), nome: n });
+        await salvarCategoria({ ...(base as ComandaCategoria), nome: n, parentId: parentId || null });
       } else {
         const proxCodigo = Math.max(0, ...categorias.map((c) => c.codigo || 0), categorias.length) + 1;
-        await salvarCategoria({ id: uid(), restaurantId: rid, nome: n, ordem: categorias.length, codigo: proxCodigo });
+        await salvarCategoria({ id: uid(), restaurantId: rid, nome: n, ordem: categorias.length, codigo: proxCodigo, parentId: parentId || null });
       }
       fechar();
     } catch (e) { alert("Erro ao salvar: " + (e instanceof Error ? e.message : "?")); }
@@ -3315,7 +3367,10 @@ function CategoriasPanel({ rid, produtos, categorias }: { rid: string; produtos:
         {categorias.length === 0 ? <div className="text-sm text-gray-400 text-center py-8">Nenhuma categoria.<br />Toque em “Nova categoria” pra organizar os produtos.</div> : categorias.map((c) => (
           <div key={c.id} className="flex items-center gap-2 py-2.5">
             {c.codigo ? <span className="shrink-0 text-[11px] font-mono font-bold text-gray-400 w-6 text-center">{String(c.codigo).padStart(2, "0")}</span> : <Tag size={15} className="text-gray-400 shrink-0" />}
-            <button onClick={() => editar(c)} className="flex-1 text-left text-[14px] text-gray-900 dark:text-gray-100 truncate">{c.nome}</button>
+            <button onClick={() => editar(c)} className="flex-1 text-left min-w-0">
+              <span className="text-[14px] text-gray-900 dark:text-gray-100 truncate block">{c.nome}</span>
+              {c.parentId && <span className="text-[11px] text-gray-400">em: {nomeDe(c.parentId)}</span>}
+            </button>
             <span className="text-[11px] text-gray-400 shrink-0">{produtos.filter((p) => p.categoriaId === c.id).length} prod.</span>
             <button onClick={() => { if (confirm(`Excluir categoria "${c.nome}"? Os produtos ficam sem categoria.`)) void excluirCategoria(c.id); }} className="text-gray-300 hover:text-rose-500 shrink-0"><Trash2 size={16} /></button>
           </div>
@@ -3328,7 +3383,13 @@ function CategoriasPanel({ rid, produtos, categorias }: { rid: string; produtos:
               <div className="font-bold text-gray-900 dark:text-gray-100 inline-flex items-center gap-1.5"><Tag size={16} className="text-indigo-500" /> {editId ? "Editar categoria" : "Nova categoria"}</div>
               <button onClick={fechar} className="text-gray-400 hover:text-gray-600"><X size={18} /></button>
             </div>
-            <input value={nome} onChange={(e) => setNome(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void salvar(); }} autoFocus placeholder="ex.: Peixe fresco, Bar" className="w-full h-11 px-3 text-sm rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900" />
+            <input value={nome} onChange={(e) => setNome(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void salvar(); }} autoFocus placeholder="ex.: Vinhos, Tintos, Entradas" className="w-full h-11 px-3 text-sm rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900" />
+            <label className="block text-[12px] text-gray-500 mt-3 mb-1">Dentro de (categoria pai) — opcional</label>
+            <select value={parentId} onChange={(e) => setParentId(e.target.value)} className="w-full h-11 px-3 text-sm rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900">
+              <option value="">— Nível principal (sem pai) —</option>
+              {opcoesPai.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+            </select>
+            <p className="text-[11px] text-gray-400 mt-1">Ex.: “Tintos” dentro de “Vinhos”, que fica dentro de “Bebidas”. Na tela de lançar, navega por níveis.</p>
             <div className="flex gap-2 pt-3 mt-3 border-t border-gray-200 dark:border-gray-800">
               <button onClick={fechar} className="flex-1 h-11 rounded-lg border border-gray-300 dark:border-gray-700 text-sm font-semibold">Cancelar</button>
               <button onClick={() => void salvar()} disabled={saving || !nome.trim()} className="flex-1 h-11 rounded-lg bg-indigo-600 text-white text-sm font-bold disabled:opacity-40">{editId ? "Salvar" : "Adicionar"}</button>

@@ -6792,6 +6792,7 @@ export type ComandaCategoria = {
   ordem?: number;
   cor?: string | null;                 // cor da aba (opcional)
   codigo?: number;                     // nº da categoria (2 díg: 01, 02…) — prefixo do código do produto
+  parentId?: string | null;            // categoria-pai (árvore de navegação: Comidas › Vinhos › Tinto). null/ausente = raiz
 };
 
 export type ComandaProduto = {
