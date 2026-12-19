@@ -15,10 +15,12 @@ async function call(acao: string, payload: Record<string, unknown>): Promise<Tef
   return j as TefResp;
 }
 
-export const tefCriar = (p: { value: number; payment_type: string; charge_id: string; serial_pos?: string; installments?: number; cpf?: string; nome?: string }) => call("criar", p);
-export const tefStatus = (payment_identifier: string) => call("status", { payment_identifier });
-export const tefEstornar = (payment_identifier: string) => call("estornar", { payment_identifier });
-export const tefCancelar = (payment_identifier: string) => call("cancelar", { payment_identifier });
+// `rid` roteia a cobrança pra conta Smart TEF do restaurante (o servidor resolve
+// as credenciais por restaurante; sem rid/sem conta própria cai no global = SP).
+export const tefCriar = (p: { value: number; payment_type: string; charge_id: string; serial_pos?: string; installments?: number; cpf?: string; nome?: string; rid?: string }) => call("criar", p);
+export const tefStatus = (payment_identifier: string, rid?: string) => call("status", { payment_identifier, rid });
+export const tefEstornar = (payment_identifier: string, rid?: string) => call("estornar", { payment_identifier, rid });
+export const tefCancelar = (payment_identifier: string, rid?: string) => call("cancelar", { payment_identifier, rid });
 
 // ── Interpretação do envelope { Sucesso, MensagemErro, RespostaJson, DadosTEF } ──
 export type TefLeitura = { status: string; aprovado: boolean; recusado: boolean; mensagem: string; nsu?: string; autorizacao?: string; bandeira?: string; identifier?: string; raw: unknown };

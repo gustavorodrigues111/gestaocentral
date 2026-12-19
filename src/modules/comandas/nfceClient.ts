@@ -179,10 +179,12 @@ export function montarNfce(
   return { items, formas, faltando };
 }
 
-export const nfceEmitir = (ref: string, items: FocusItem[], formas: FocusForma[], cpf?: string, nome?: string) =>
-  call({ acao: "emitir", ref, items, formas_pagamento: formas, cpf_destinatario: cpf, nome_destinatario: nome });
-export const nfceConsultar = (ref: string) => call({ acao: "consultar", ref });
-export const nfceCancelar = (ref: string, justificativa: string) => call({ acao: "cancelar", ref, justificativa });
+// `rid` emite sob o CNPJ/token Focus do restaurante (o servidor resolve por
+// restaurante; sem rid/sem conta própria cai no global = SP).
+export const nfceEmitir = (ref: string, items: FocusItem[], formas: FocusForma[], cpf?: string, nome?: string, rid?: string) =>
+  call({ acao: "emitir", ref, items, formas_pagamento: formas, cpf_destinatario: cpf, nome_destinatario: nome, rid });
+export const nfceConsultar = (ref: string, rid?: string) => call({ acao: "consultar", ref, rid });
+export const nfceCancelar = (ref: string, justificativa: string, rid?: string) => call({ acao: "cancelar", ref, justificativa, rid });
 
 // Interpreta a resposta da Focus.
 export function lerNfce(resp: NfceResp): { autorizado: boolean; cancelado: boolean; status: string; mensagem: string; chave?: string; numero?: string; serie?: string; protocolo?: string; qrcodeUrl?: string; urlConsulta?: string; danfeUrl?: string } {

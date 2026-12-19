@@ -1602,7 +1602,7 @@ function ComandaDetalhe({ comanda, produtos, categorias, estacoes, logoUrl, fisc
     setNfceLoading(true);
     try {
       const ref = `c${comanda.id}_${Date.now().toString(36)}`;
-      const l = lerNfce(await nfceEmitir(ref, items, formas, cpfNota || undefined, comanda.clienteNome));
+      const l = lerNfce(await nfceEmitir(ref, items, formas, cpfNota || undefined, comanda.clienteNome, rid));
       const nfce = { ref, status: l.status, chave: l.chave, numero: l.numero, serie: l.serie, protocolo: l.protocolo, qrcodeUrl: l.qrcodeUrl, urlConsulta: l.urlConsulta, danfeUrl: l.danfeUrl, emitidaEm: new Date().toISOString(), erro: l.autorizado ? undefined : l.mensagem };
       await salvarComanda({ ...comanda, nfce });
       if (l.autorizado) {
@@ -1623,7 +1623,7 @@ function ComandaDetalhe({ comanda, produtos, categorias, estacoes, logoUrl, fisc
     const ref = comanda.nfce?.ref; if (!ref) return;
     setNfceLoading(true);
     try {
-      const l = lerNfce(await nfceCancelar(ref, motivo.trim()));
+      const l = lerNfce(await nfceCancelar(ref, motivo.trim(), rid));
       if (l.cancelado || l.status === "cancelado") {
         const cancelada = { ...comanda, nfce: { ...comanda.nfce!, status: "cancelado", canceladoEm: new Date().toISOString() } };
         await salvarComanda(cancelada);
@@ -2358,6 +2358,7 @@ function FecharModal({ comanda, meNome, nomeRest, rid, logoUrl, fiscalCfg, onClo
       {tefAberto && (
         <TefCobranca
           valor={Math.max(0, Math.min(tefValor > 0 ? tefValor : restante, restante))}
+          rid={rid}
           cpf={comanda.cpf || undefined}
           nome={comanda.clienteNome}
           onAprovado={(info) => { setLinhas((l) => [...l, { forma: info.forma + (info.nsu ? ` · NSU ${info.nsu}` : ""), valor: +info.valor.toFixed(2), em: new Date().toISOString(), porNome: meNome }]); setAutoFechar(true); }}

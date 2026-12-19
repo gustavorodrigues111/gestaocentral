@@ -10,8 +10,8 @@ const uid = () => { try { return crypto.randomUUID(); } catch { return "t" + Dat
 
 type Fase = "escolher" | "processando" | "aprovado" | "recusado" | "erro";
 
-export function TefCobranca({ valor, serialPos, cpf, nome, onAprovado, onFechar }: {
-  valor: number; serialPos?: string; cpf?: string; nome?: string;
+export function TefCobranca({ valor, serialPos, cpf, nome, rid, onAprovado, onFechar }: {
+  valor: number; serialPos?: string; cpf?: string; nome?: string; rid?: string;
   onAprovado: (info: { valor: number; forma: string; nsu?: string; autorizacao?: string; bandeira?: string }) => void;
   onFechar: () => void;
 }) {
@@ -32,7 +32,7 @@ export function TefCobranca({ valor, serialPos, cpf, nome, onAprovado, onFechar 
     const chargeId = uid();
     idRef.current = chargeId;
     try {
-      const resp = await tefCriar({ value: valor, payment_type: tipo, charge_id: chargeId, serial_pos: serialPos, installments: parcelas, cpf, nome });
+      const resp = await tefCriar({ value: valor, payment_type: tipo, charge_id: chargeId, serial_pos: serialPos, installments: parcelas, cpf, nome, rid });
       setCriarRaw(resp.data);
       const l0 = lerTef(resp); setLeitura(l0);
       if (l0.identifier) idRef.current = l0.identifier;
@@ -48,7 +48,7 @@ export function TefCobranca({ valor, serialPos, cpf, nome, onAprovado, onFechar 
       await new Promise((r) => setTimeout(r, 2500));
       if (pararRef.current) return;
       try {
-        const resp = await tefStatus(idRef.current);
+        const resp = await tefStatus(idRef.current, rid);
         const l = lerTef(resp); setLeitura(l);
         if (l.aprovado) { setFase("aprovado"); onAprovado({ valor, forma: rotuloForma(tipo), nsu: l.nsu, autorizacao: l.autorizacao, bandeira: l.bandeira }); return; }
         if (l.recusado) { setErro(l.mensagem || "Pagamento recusado/cancelado."); setFase("recusado"); return; }
@@ -59,7 +59,7 @@ export function TefCobranca({ valor, serialPos, cpf, nome, onAprovado, onFechar 
 
   async function cancelar() {
     pararRef.current = true;
-    if (idRef.current) { try { await tefCancelar(idRef.current); } catch { /* ignore */ } }
+    if (idRef.current) { try { await tefCancelar(idRef.current, rid); } catch { /* ignore */ } }
     onFechar();
   }
 

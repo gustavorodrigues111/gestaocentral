@@ -18,26 +18,32 @@
 //        FOCUS_NFE_AMBIENTE ("homologacao" | "producao", padrão homologacao).
 // ════════════════════════════════════════════════════════════════════════════
 import { requireUser, AuthError } from "./_auth.js";
+import { envRid } from "./_multiEmpresa.js";
 
 export const config = { maxDuration: 60 };
 
-const TOKEN = process.env.FOCUS_NFE_TOKEN || "";
-const CNPJ = (process.env.FOCUS_NFE_CNPJ || "").replace(/\D/g, "");
-const AMBIENTE = (process.env.FOCUS_NFE_AMBIENTE || "homologacao").toLowerCase();
-const BASE = AMBIENTE === "producao" ? "https://api.focusnfe.com.br/v2" : "https://homologacao.focusnfe.com.br/v2";
+// Credenciais/emitente resolvidos POR RESTAURANTE (envRid) — env global = SP (fallback).
+type ContaNfce = { token: string; cnpj: string; base: string };
+function contaDoRid(rid?: string | null): ContaNfce {
+  const token = envRid("FOCUS_NFE_TOKEN", rid);
+  const cnpj = envRid("FOCUS_NFE_CNPJ", rid).replace(/\D/g, "");
+  const ambiente = (envRid("FOCUS_NFE_AMBIENTE", rid) || "homologacao").toLowerCase();
+  const base = ambiente === "producao" ? "https://api.focusnfe.com.br/v2" : "https://homologacao.focusnfe.com.br/v2";
+  return { token, cnpj, base };
+}
 
 type VercelReq = { method?: string; headers?: Record<string, string | string[] | undefined>; body?: unknown };
 type VercelRes = { status: (code: number) => VercelRes; json: (body: unknown) => void };
 
-function basic(): string { return "Basic " + Buffer.from(`${TOKEN}:`).toString("base64"); }
+function basic(token: string): string { return "Basic " + Buffer.from(`${token}:`).toString("base64"); }
 
-async function focus(method: string, path: string, corpo?: unknown): Promise<{ status: number; body: unknown }> {
+async function focus(conta: ContaNfce, method: string, path: string, corpo?: unknown): Promise<{ status: number; body: unknown }> {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), 55_000);
   try {
-    const r = await fetch(`${BASE}/${path.replace(/^\/+/, "")}`, {
+    const r = await fetch(`${conta.base}/${path.replace(/^\/+/, "")}`, {
       method,
-      headers: { "Authorization": basic(), "Content-Type": "application/json", "Accept": "application/json" },
+      headers: { "Authorization": basic(conta.token), "Content-Type": "application/json", "Accept": "application/json" },
       body: corpo != null ? JSON.stringify(corpo) : undefined,
       signal: ctrl.signal,
     });
@@ -53,11 +59,13 @@ export default async function handler(req: VercelReq, res: VercelRes) {
   try { await requireUser(req); }
   catch (e) { res.status(e instanceof AuthError ? e.status : 401).json({ error: e instanceof Error ? e.message : "Não autorizado." }); return; }
 
-  if (!TOKEN || !CNPJ) { res.status(503).json({ error: "NFC-e não configurada — faltam FOCUS_NFE_TOKEN / FOCUS_NFE_CNPJ na Vercel." }); return; }
-
   const body = (typeof req.body === "string" ? safeJson(req.body) : req.body) as Record<string, unknown> | null;
   const acao = String(body?.acao || "");
   const ref = String(body?.ref || "").trim();
+  const rid = body?.rid != null ? String(body.rid) : "";
+  const conta = contaDoRid(rid);
+
+  if (!conta.token || !conta.cnpj) { res.status(503).json({ error: "NFC-e não configurada para este restaurante — faltam FOCUS_NFE_TOKEN / FOCUS_NFE_CNPJ (global ou por restaurante) na Vercel." }); return; }
 
   try {
     if (acao === "emitir") {
@@ -66,7 +74,7 @@ export default async function handler(req: VercelReq, res: VercelRes) {
       const formas = Array.isArray(body?.formas_pagamento) ? body!.formas_pagamento : [];
       if (!items.length) { res.status(400).json({ error: "Sem itens." }); return; }
       const nfce: Record<string, unknown> = {
-        cnpj_emitente: CNPJ,
+        cnpj_emitente: conta.cnpj,
         data_emissao: new Date().toISOString(),
         indicador_inscricao_estadual_destinatario: "9",   // consumidor não contribuinte
         modalidade_frete: "9",
@@ -83,20 +91,20 @@ export default async function handler(req: VercelReq, res: VercelRes) {
         nfce.cpf_destinatario = cpfDest;
         if (body?.nome_destinatario) nfce.nome_destinatario = String(body.nome_destinatario);
       }
-      const r = await focus("POST", `/nfce?ref=${encodeURIComponent(ref)}`, nfce);
+      const r = await focus(conta, "POST", `/nfce?ref=${encodeURIComponent(ref)}`, nfce);
       res.status(200).json({ ok: r.status >= 200 && r.status < 300, httpStatus: r.status, data: r.body });
       return;
     }
     if (acao === "consultar") {
       if (!ref) { res.status(400).json({ error: "ref ausente." }); return; }
-      const r = await focus("GET", `/nfce/${encodeURIComponent(ref)}`);
+      const r = await focus(conta, "GET", `/nfce/${encodeURIComponent(ref)}`);
       res.status(200).json({ ok: r.status >= 200 && r.status < 300, httpStatus: r.status, data: r.body });
       return;
     }
     if (acao === "cancelar") {
       if (!ref) { res.status(400).json({ error: "ref ausente." }); return; }
       const just = String(body?.justificativa || "Cancelamento solicitado pelo emitente");
-      const r = await focus("DELETE", `/nfce/${encodeURIComponent(ref)}`, { justificativa: just });
+      const r = await focus(conta, "DELETE", `/nfce/${encodeURIComponent(ref)}`, { justificativa: just });
       res.status(200).json({ ok: r.status >= 200 && r.status < 300, httpStatus: r.status, data: r.body });
       return;
     }
