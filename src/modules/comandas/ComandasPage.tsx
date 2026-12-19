@@ -1628,7 +1628,12 @@ function ComandaDetalhe({ comanda, produtos, categorias, estacoes, logoUrl, fisc
         const nomeEst = estacoes.find((e) => e.id === estacaoId)?.nome;
         const job: ComandaPrintJob = {
           id: uid(), restaurantId: rid, tipo: "producao", comandaId: comanda.id,
-          comandaNumero: comanda.numero, clienteNome: comanda.clienteNome, local: comanda.local || null, estacaoId, logoUrl,
+          comandaNumero: comanda.numero,
+          // Mesa/salão embutido no clienteNome: o print.js do app (ESC/POS) só imprime
+          // clienteNome sob o número, não o campo `local`. Mantém mesa + cliente no ticket de produção.
+          clienteNome: [comanda.local, comanda.clienteNome].map((x) => (x || "").trim()).filter(Boolean).join("  ·  "),
+          local: null,
+          estacaoId, logoUrl,
           titulo: `PRODUÇÃO${nomeEst ? ` · ${nomeEst}` : ""} · #${comanda.numero}`,
           linhas: agruparItens(itens).map((g) => ({ nome: g.nome, qtd: g.porPeso ? `${fmtNum(g.qtd, 3)} kg` : `${g.qtd}x`, valor: null })),
           total: null, rodape: `${comanda.clienteNome} · ${new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })} · ${meNome}`,
