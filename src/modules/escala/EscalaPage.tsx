@@ -1738,6 +1738,9 @@ function Grade({
                         // com origem "solides_sync" (fechamento de folha), não só `real`
                         // nem apontamento automático (ponto_auto).
                         previsto={versao === "real" && escala?.realAjustes?.[e.id]?.[d]?.origem !== "solides_sync"}
+                        // Na Praticada, guarda o que estava PREVISTO pra esse dia,
+                        // pra comparar no tooltip quando o praticado divergir.
+                        previstaStatus={versao === "real" ? previstaCell : undefined}
                         modalidade={escala ? modalidadeEfetivaEmpDia(e, escala, d, versao) : undefined}
                       />
                     </td>
@@ -1779,7 +1782,7 @@ function Grade({
 // - Selecionada (multi-select): ring indigo
 function Celula({
   override, derived, podeEditar, isOpen, isSelected, onClick, unidadeBadge, swap, empregadoId,
-  ajuste, atraso, previsto, modalidade,
+  ajuste, atraso, previsto, previstaStatus, modalidade,
 }: {
   override: ScheduleStatus | undefined;
   derived: DerivedDay | undefined;
@@ -1796,6 +1799,7 @@ function Celula({
   // Na praticada: dia AINDA não fechado (mostra a prevista como fallback) →
   // tracejado/esmaecido pra diferenciar do dia já fechado (praticada confirmada).
   previsto?: boolean;
+  previstaStatus?: ScheduleStatus;  // o que estava planejado (prevista) pra comparar no tooltip
   modalidade?: Modalidade;   // "home_office" pinta um 🏠 no canto (sem VT)
 }) {
   const homeOfficeBadge = modalidade === "home_office" ? (
@@ -1813,6 +1817,12 @@ function Celula({
   const previstoStyle = previsto
     ? { backgroundImage: "repeating-linear-gradient(45deg, rgba(255,255,255,.45) 0 2px, transparent 2px 5px)" }
     : undefined;
+
+  // Tooltip comparativo: dia JÁ fechado na praticada (!previsto) cujo praticado
+  // diverge do que estava previsto → "previsto X → praticado Y".
+  const cmpTitle = (!previsto && previstaStatus && previstaStatus !== displayStatus)
+    ? `previsto: ${STATUS_INFO[previstaStatus]?.label ?? previstaStatus} → praticado: ${displayStatus ? (STATUS_INFO[displayStatus]?.label ?? displayStatus) : "vazio"}`
+    : "";
 
   // Ring extra quando célula está selecionada via Shift+Click
   const selRing = isSelected ? "ring-2 ring-indigo-500 ring-offset-1" : "";
@@ -1884,7 +1894,7 @@ function Celula({
         className={`relative w-full h-7 rounded text-[10px] font-bold transition-all bg-gray-100 dark:bg-gray-800/40 text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700 ${
           podeEditar ? "cursor-pointer" : "cursor-default"
         } ${isOpen ? "ring-1 ring-indigo-400" : ""} ${selRing} ${swapClass} ${previstoCls}`}
-        title={[swapTitle, ajusteAtrasoTitle, previsto ? "Previsto — dia ainda não fechado na praticada" : (isImplicito ? "Sem horário cadastrado — assume trabalho no cálculo" : "Vazio")].filter(Boolean).join(" · ")}
+        title={[swapTitle, ajusteAtrasoTitle, cmpTitle, previsto ? "Previsto — dia ainda não fechado na praticada" : (isImplicito ? "Sem horário cadastrado — assume trabalho no cálculo" : "Vazio")].filter(Boolean).join(" · ")}
       >
         {isImplicito ? "·" : ""}
         {unidadeSubscript}
@@ -1909,7 +1919,7 @@ function Celula({
       className={`relative w-full h-7 rounded text-[10px] font-bold transition-all ${info.bg} ${info.text} ${
         podeEditar ? "cursor-pointer hover:brightness-110" : "cursor-default"
       } ${isOpen ? "ring-1 ring-indigo-400" : ""} ${selRing} ${swapClass} ${previstoCls}`}
-      title={[swapTitle, ajusteAtrasoTitle, previsto ? `${info.label} · previsto (dia ainda não fechado)` : (isFromOverride ? `${info.label} (override manual)` : info.label)].filter(Boolean).join(" · ")}
+      title={[swapTitle, ajusteAtrasoTitle, cmpTitle, previsto ? `${info.label} · previsto (dia ainda não fechado)` : (cmpTitle ? "" : (isFromOverride ? `${info.label} (override manual)` : info.label))].filter(Boolean).join(" · ")}
     >
       {info.short}
       {unidadeSubscript}
