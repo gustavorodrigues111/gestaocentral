@@ -20,8 +20,10 @@ import { EmpresaSelect } from "./EmpresaSelect";
 import { Inicio } from "./Inicio";
 import { EmpregadoHome, FaleDpForm } from "./Empregado";
 import { OperacionalKiosk } from "./OperacionalKiosk";
+import { OperadoresAdmin } from "./OperadoresAdmin";
+import { ouvirOperadores } from "../comandas/comandasRepo";
 import { LogoMark } from "./Logo";
-import type { Pessoa } from "../../core/types";
+import type { ComandaOperador } from "../../core/types";
 import { Copiloto } from "./Copiloto";
 import { iniciais, corAvatar } from "./util";
 import { APP_VERSION_LABEL } from "../../core/version";
@@ -45,7 +47,8 @@ export default function NovoPortal({ lockSurface }: { lockSurface?: Surface } = 
   const [copOpen, setCopOpen] = useState(false);      // gaveta do copiloto (mobile/tablet)
   const [copSeed, setCopSeed] = useState<string | null>(null); // pergunta vinda da home
   const [copActive, setCopActive] = useState(false);            // copiloto "ligado" (depois de 1ª fala)
-  const [operador, setOperador] = useState<Pessoa | null>(null); // kiosk do Operacional: quem está operando
+  const [operador, setOperador] = useState<ComandaOperador | null>(null); // kiosk do Operacional: quem está operando
+  const [operadores, setOperadores] = useState<ComandaOperador[]>([]);     // operadores liberados do restaurante ativo
 
   const restNome = useMemo(() => Object.fromEntries(restaurants.map((r) => [r.id, r.nome])), [restaurants]);
   const activeRest = useMemo(() => restaurants.find((r) => r.id === activeId) || restaurants[0] || null, [restaurants, activeId]);
@@ -58,6 +61,13 @@ export default function NovoPortal({ lockSurface }: { lockSurface?: Surface } = 
     });
     return () => unsub();
   }, []);
+
+  // Operadores liberados do restaurante ativo (acesso ao kiosk Operacional).
+  useEffect(() => {
+    if (!activeId) { setOperadores([]); return; }
+    const unsub = ouvirOperadores(activeId, setOperadores);
+    return () => unsub();
+  }, [activeId]);
 
   // Quem é EMPREGADO (tem vínculo de trabalho) e em quais empresas — mesma fonte
   // que a ficha (coleção `empregados`). Um listener só, aqui no topo da casca.
@@ -188,7 +198,7 @@ export default function NovoPortal({ lockSurface }: { lockSurface?: Surface } = 
         {/* CONTEÚDO */}
         <main className="np-col np-content">
           {locked ? (
-            <OperacionalKiosk pessoas={pessoas} restaurantId={activeId} restNome={restNome} onEntrar={setOperador} />
+            <OperacionalKiosk operadores={operadores} restaurantId={activeId} restNome={restNome} onEntrar={setOperador} />
           ) : (
           <>
           {surface === "op" && operador && (
@@ -212,6 +222,8 @@ export default function NovoPortal({ lockSurface }: { lockSurface?: Surface } = 
               </div>
               <ModuloEmbed moduleId="configuracoes" rid={activeId} />
             </div>
+          ) : item?.kind === "operadores" ? (
+            <div className="np-modhost"><div className="np-main"><OperadoresAdmin restaurantId={activeId} pessoas={pessoas} restNome={restNome} /></div></div>
           ) : item?.kind === "empHome" ? (
             pessoa ? (
               item.id === "faleDp"

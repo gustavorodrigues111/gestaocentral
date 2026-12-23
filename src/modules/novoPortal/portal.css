@@ -400,3 +400,56 @@
   .np-main{padding:14px 14px 48px}
   .np-modhost{overflow-x:auto}                     /* módulo largo rola em vez de espremer */
 }
+
+/* ── PIN incorreto no kiosk ── */
+.np-kiosk-dots.erro span{border-color:#d1534e}
+.np-kiosk-dots.erro span.on{background:#d1534e;border-color:#d1534e}
+.np-kiosk-erro{color:#d1534e;font-size:12.5px;font-weight:600;margin:-12px 0 16px}
+
+/* ── Admin: Operadores do Operacional ── */
+.np-pav{width:36px;height:36px;border-radius:50%;flex:none;display:grid;place-items:center;font-weight:700;font-size:12px;color:#fff}
+.np-ops{padding:22px 26px 60px;max-width:820px}
+.np-ops-hd{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:18px}
+.np-ops-hd h2{font-family:var(--np-display);font-size:21px;font-weight:700;letter-spacing:-.02em}
+.np-ops-hd p{font-size:13px;color:var(--np-ink-soft);margin-top:4px;max-width:520px;line-height:1.5}
+.np-ops-add{flex:none;display:inline-flex;align-items:center;gap:7px;border:none;background:var(--np-brand);color:#fff;border-radius:11px;padding:9px 14px;font-size:13px;font-weight:600;cursor:pointer}
+.np-ops-add:hover{filter:brightness(1.08)}
+.np-ops-list{display:flex;flex-direction:column;gap:9px}
+.np-ops-row{display:flex;align-items:center;gap:12px;padding:11px 13px;border:1px solid var(--np-line);border-radius:14px;background:var(--np-surface);flex-wrap:wrap}
+.np-ops-row.off{opacity:.55}
+.np-ops-nm{display:flex;flex-direction:column;min-width:140px;flex:1}
+.np-ops-nm b{font-size:14px}
+.np-ops-nm small{font-size:11.5px;color:var(--np-ink-faint)}
+.np-ops-papel{display:inline-flex;border:1px solid var(--np-line);border-radius:10px;overflow:hidden}
+.np-ops-papel button{display:inline-flex;align-items:center;gap:5px;border:none;background:var(--np-surface);color:var(--np-ink-soft);padding:7px 11px;font-size:12px;font-weight:600;cursor:pointer;border-right:1px solid var(--np-line)}
+.np-ops-papel button:last-child{border-right:none}
+.np-ops-papel button.on{background:var(--np-brand);color:#fff}
+.np-ops-papel.big{display:grid;grid-template-columns:repeat(3,1fr);width:100%;border-radius:11px}
+.np-ops-papel.big button{justify-content:center;padding:11px 8px;font-size:12.5px}
+.np-ops-mini{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--np-line);background:var(--np-surface);color:var(--np-ink-soft);border-radius:9px;padding:7px 10px;font-size:12px;font-weight:600;cursor:pointer}
+.np-ops-mini:hover{border-color:var(--np-line-strong)}
+.np-ops-mini.danger{color:#d1534e}
+.np-ops-mini.danger:hover{border-color:#d1534e}
+
+/* ── Modal genérico do portal novo ── */
+.np-modal-back{position:fixed;inset:0;background:rgba(10,12,16,.46);display:flex;align-items:center;justify-content:center;padding:18px;z-index:60}
+.np-modal{width:100%;max-width:440px;background:var(--np-surface);border:1px solid var(--np-line);border-radius:18px;padding:18px;box-shadow:0 18px 50px rgba(0,0,0,.28)}
+.np-modal-hd{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.np-modal-hd b{font-family:var(--np-display);font-size:16px}
+.np-modal-hd button{border:none;background:none;color:var(--np-ink-soft);cursor:pointer}
+.np-modal-ft{display:flex;justify-content:flex-end;gap:9px;margin-top:18px}
+.np-ops-results{display:flex;flex-direction:column;gap:4px;margin-top:10px;max-height:300px;overflow:auto}
+.np-ops-result{display:flex;align-items:center;gap:10px;border:1px solid transparent;background:var(--np-surface-2);border-radius:11px;padding:8px 10px;font-size:13.5px;font-weight:600;color:var(--np-ink);cursor:pointer;text-align:left}
+.np-ops-result:hover{border-color:var(--np-brand)}
+.np-ops-hint{font-size:12.5px;color:var(--np-ink-faint);padding:8px 2px}
+.np-ops-form{display:flex;flex-direction:column}
+.np-ops-selp{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+.np-ops-selp b{font-size:14.5px;flex:1}
+.np-ops-trocar{border:1px solid var(--np-line);background:var(--np-surface);color:var(--np-ink-soft);border-radius:8px;padding:5px 10px;font-size:12px;font-weight:600;cursor:pointer}
+.np-ops-lbl{font-size:12px;font-weight:600;color:var(--np-ink-soft);margin-bottom:6px}
+.np-ops-pin{width:100%;border:1px solid var(--np-line);border-radius:11px;background:var(--np-surface-2);color:var(--np-ink);font-size:20px;font-weight:700;letter-spacing:.4em;text-align:center;padding:11px;margin-bottom:16px;outline:none}
+.np-ops-pin:focus{border-color:var(--np-brand)}
+.np-ops-papeldesc{font-size:12px;color:var(--np-ink-faint);margin-top:8px;line-height:1.45}
+.np-ops-cancel{border:1px solid var(--np-line);background:var(--np-surface);color:var(--np-ink-soft);border-radius:10px;padding:9px 14px;font-size:13px;font-weight:600;cursor:pointer}
+.np-ops-ok{display:inline-flex;align-items:center;gap:6px;border:none;background:var(--np-brand);color:#fff;border-radius:10px;padding:9px 16px;font-size:13px;font-weight:700;cursor:pointer}
+.np-ops-ok:disabled{opacity:.45;cursor:not-allowed}

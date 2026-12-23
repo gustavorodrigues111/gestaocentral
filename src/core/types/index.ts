@@ -6940,6 +6940,7 @@ export type ComandaCaixa = {
 export type ComandaOperador = {
   id: string;
   restaurantId: string;
+  pessoaId?: string;                   // vínculo com a Pessoa (cadastro único); serve caixa + kiosk Operacional
   nome: string;
   pinHash: string;                     // SHA-256 hex do PIN de 4 dígitos (+ salt do id)
   supervisor?: boolean;                // pode APROVAR exclusões e FECHAR o caixa

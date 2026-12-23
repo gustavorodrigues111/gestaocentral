@@ -21,7 +21,7 @@ export type NavItem = {
   id: string;
   label: string;
   icon: LucideIcon;
-  kind: "home" | "fichaPessoa" | "fichaEmpresa" | "empHome" | "module";
+  kind: "home" | "fichaPessoa" | "fichaEmpresa" | "empHome" | "operadores" | "module";
   moduleId?: string;   // quando kind === "module"
   grupo?: string;      // cabeçalho do grupo no menu
 };
@@ -65,6 +65,7 @@ export const SURFACES: Record<Surface, NavItem[]> = {
     { id: "recebimento", label: "Recebimento", icon: Package, kind: "module", moduleId: "recebimento", grupo: "Operação (gestão)" },
     { id: "cardapio", label: "Cardápio", icon: Utensils, kind: "module", moduleId: "cardapio", grupo: "Operação (gestão)" },
 
+    { id: "operadores", label: "Operadores", icon: KeyRound, kind: "operadores", grupo: "Ajustes" },
     { id: "configuracoes", label: "Configurações", icon: Cog, kind: "module", moduleId: "configuracoes", grupo: "Ajustes" },
   ],
 
