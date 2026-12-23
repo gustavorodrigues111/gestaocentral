@@ -27,8 +27,8 @@ const VER = {
 
 // Tinta de fundo bem suave pra grade, por versão (usada na Escala).
 export function tintaVersao(versao: Versao | undefined): string {
-  if (versao === "prevista") return "bg-blue-50/40 dark:bg-blue-900/5";
-  if (versao === "real") return "bg-emerald-50/40 dark:bg-emerald-900/5";
+  if (versao === "prevista") return "bg-amber-50/50 dark:bg-amber-900/10";
+  if (versao === "real") return "bg-emerald-50/50 dark:bg-emerald-900/10";
   return "";
 }
 

@@ -780,19 +780,19 @@ export function EscalaPage({ modo }: { modo?: "praticada" } = {}) {
         {soPraticada ? (
           <div className="text-xs font-semibold text-gray-600 dark:text-gray-300 inline-flex items-center gap-1.5"><CheckSquare size={13}/> Escala Praticada <span className="font-normal text-gray-400">— como o mês foi (só leitura)</span></div>
         ) : (
-        <div className="inline-flex items-end gap-1 border-b border-gray-200 dark:border-gray-800">
+        <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-gray-100 dark:bg-gray-800/60 border border-gray-200 dark:border-gray-700">
           <button
             type="button"
             onClick={() => setVersao("prevista")}
             title="O que foi planejado antes do mês — não muda depois de fechada."
-            className={`px-4 py-2 text-sm font-medium -mb-px border-b-2 transition-colors inline-flex items-center gap-1.5 ${
+            className={`px-3.5 py-1.5 text-sm font-medium rounded-md transition-colors inline-flex items-center gap-1.5 ${
               versao === "prevista"
-                ? "border-indigo-500 text-indigo-600 dark:text-indigo-300"
-                : "border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200"
+                ? "bg-amber-500 text-white shadow-sm"
+                : "text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200"
             }`}
           >
-            <ClipboardList size={15}/> Prevista
-            {previstaFechada && <Lock size={12} className="align-[-1px]"/>}
+            <ClipboardList size={14}/> Prevista
+            {previstaFechada && <Lock size={11} className="align-[-1px]"/>}
           </button>
           <button
             type="button"
@@ -801,15 +801,15 @@ export function EscalaPage({ modo }: { modo?: "praticada" } = {}) {
             title={previstaFechada
               ? "O que aconteceu de verdade — vai sendo fechada dia a dia."
               : "🔒 A Praticada só fica disponível depois que a Prevista é fechada."}
-            className={`px-4 py-2 text-sm font-medium -mb-px border-b-2 transition-colors inline-flex items-center gap-1.5 ${
+            className={`px-3.5 py-1.5 text-sm font-medium rounded-md transition-colors inline-flex items-center gap-1.5 ${
               versao === "real"
-                ? "border-emerald-500 text-emerald-600 dark:text-emerald-300"
+                ? "bg-emerald-600 text-white shadow-sm"
                 : !previstaFechada
-                ? "border-transparent text-gray-300 dark:text-gray-600 cursor-not-allowed"
-                : "border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200"
+                ? "text-gray-300 dark:text-gray-600 cursor-not-allowed"
+                : "text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200"
             }`}
           >
-            <CheckSquare size={15}/> Praticada {!previstaFechada && <Lock size={12} className="align-[-1px]"/>}
+            <CheckSquare size={14}/> Praticada {!previstaFechada && <Lock size={11} className="align-[-1px]"/>}
           </button>
         </div>
         )}
@@ -921,20 +921,20 @@ export function EscalaPage({ modo }: { modo?: "praticada" } = {}) {
         </div>
       </div>
 
-      {/* Banner status — info, só desktop (mobile usa o título da versão) */}
-      <div className="hidden md:block">
-        <BannerStatus versao={versao} previstaFechada={previstaFechada} vtPago={vtPago} fechada={fechada} isMesFuturo={isMesFuturo} />
-      </div>
-
-      {/* Hint de atalhos de teclado — desktop only (sem teclado no mobile) */}
-      <div className="hidden md:block text-[11px] text-gray-500 dark:text-gray-400 mb-2">
-        <Lightbulb size={12} className="inline align-[-2px] mr-1"/> <strong>Click</strong> nos dias pra selecionar · paleta aparece embaixo · use atalhos: <kbd className="px-1 bg-gray-200 dark:bg-gray-700 rounded">T</kbd> trabalho · <kbd className="px-1 bg-gray-200 dark:bg-gray-700 rounded">F</kbd> folga · <kbd className="px-1 bg-gray-200 dark:bg-gray-700 rounded">V</kbd> férias · <kbd className="px-1 bg-gray-200 dark:bg-gray-700 rounded">⌫</kbd> reverter · <kbd className="px-1 bg-gray-200 dark:bg-gray-700 rounded">ESC</kbd> fechar
-      </div>
-
-      {/* Legenda — desktop only. Mobile usa o botão "?" abaixo */}
-      <div className="hidden md:block">
-        <Legenda />
-      </div>
+      {/* Topo enxuto (desktop): banner de status, atalhos e legenda ficam num
+          "?" discreto — a grade sobe e as cores das células já contam a história. */}
+      <details className="hidden md:block mb-2 text-xs">
+        <summary className="cursor-pointer text-gray-500 dark:text-gray-400 select-none inline-flex items-center gap-1.5 px-2 py-1 rounded hover:bg-gray-100 dark:hover:bg-gray-800 w-fit">
+          <CircleHelp size={13}/> Ajuda · legenda das cores · atalhos
+        </summary>
+        <div className="mt-2 space-y-2">
+          <BannerStatus versao={versao} previstaFechada={previstaFechada} vtPago={vtPago} fechada={fechada} isMesFuturo={isMesFuturo} />
+          <div className="text-[11px] text-gray-500 dark:text-gray-400">
+            <Lightbulb size={12} className="inline align-[-2px] mr-1"/> <strong>Click</strong> nos dias pra selecionar · paleta aparece embaixo · use atalhos: <kbd className="px-1 bg-gray-200 dark:bg-gray-700 rounded">T</kbd> trabalho · <kbd className="px-1 bg-gray-200 dark:bg-gray-700 rounded">F</kbd> folga · <kbd className="px-1 bg-gray-200 dark:bg-gray-700 rounded">V</kbd> férias · <kbd className="px-1 bg-gray-200 dark:bg-gray-700 rounded">⌫</kbd> reverter · <kbd className="px-1 bg-gray-200 dark:bg-gray-700 rounded">ESC</kbd> fechar
+          </div>
+          <Legenda />
+        </div>
+      </details>
       <details className="md:hidden mb-3 text-xs">
         <summary className="cursor-pointer text-gray-500 dark:text-gray-400 select-none inline-flex items-center gap-1 px-2 py-1 rounded hover:bg-gray-100 dark:hover:bg-gray-800">
           <CircleHelp size={13}/> Legenda das cores
@@ -1577,7 +1577,7 @@ function Grade({
   return (
     <div
       ref={wrapRef}
-      className={`border border-gray-200 dark:border-gray-800 rounded-xl overflow-auto max-h-[calc(100vh-260px)] min-h-[400px] ${tintaVersao(versao) || "bg-white dark:bg-gray-900"}`}
+      className={`border border-gray-200 dark:border-gray-800 rounded-xl overflow-auto max-h-[calc(100vh-200px)] min-h-[400px] ${tintaVersao(versao) || "bg-white dark:bg-gray-900"}`}
     >
       <table className="w-full table-fixed text-xs border-collapse">
         {/* sticky top-0 funciona porque o wrapper agora tem overflow-y (max-h + overflow-auto) */}
