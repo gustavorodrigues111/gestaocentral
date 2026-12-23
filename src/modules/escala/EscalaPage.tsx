@@ -1579,7 +1579,7 @@ function Grade({
       ref={wrapRef}
       className={`border border-gray-200 dark:border-gray-800 rounded-xl overflow-auto max-h-[calc(100vh-260px)] min-h-[400px] ${tintaVersao(versao) || "bg-white dark:bg-gray-900"}`}
     >
-      <table className="w-full text-xs border-collapse">
+      <table className="w-full table-fixed text-xs border-collapse">
         {/* sticky top-0 funciona porque o wrapper agora tem overflow-y (max-h + overflow-auto) */}
         <thead className="bg-gray-50 dark:bg-gray-800/50 sticky top-0 z-10 shadow-[0_2px_0_rgba(0,0,0,0.05)]">
           <tr>
@@ -1593,7 +1593,6 @@ function Grade({
               return (
                 <th
                   key={dia}
-                  style={{ width: 28, minWidth: 28 }}
                   className={`px-0 py-1 text-center font-semibold ${weekend ? "bg-amber-50 dark:bg-amber-900/20" : ""}`}
                 >
                   <div className="text-gray-700 dark:text-gray-300">{dia}</div>
@@ -1713,7 +1712,7 @@ function Grade({
                     return (
                       <td
                         key={dia}
-                        className={`p-0 text-center relative bg-gray-100 dark:bg-gray-800/40 ${isToday ? "ring-1 ring-indigo-400 ring-inset" : ""}`}
+                        className={`p-px text-center relative bg-gray-100 dark:bg-gray-800/40 ${isToday ? "ring-1 ring-indigo-400 ring-inset" : ""}`}
                         title="Fora do período de atividade do empregado (pré-admissão ou pós-demissão)"
                       >
                         <div className="w-full h-7 flex items-center justify-center text-[10px] text-gray-400 dark:text-gray-600 select-none">·</div>
@@ -1721,7 +1720,7 @@ function Grade({
                     );
                   }
                   return (
-                    <td key={dia} className={`p-0 text-center relative ${isToday ? "ring-1 ring-indigo-400 ring-inset" : ""} ${ocultaPorFiltro ? "opacity-25" : ""}`}>
+                    <td key={dia} className={`p-px text-center relative ${isToday ? "ring-1 ring-indigo-400 ring-inset" : ""} ${ocultaPorFiltro ? "opacity-25" : ""}`}>
                       <Celula
                         override={override}
                         derived={derived}
@@ -1877,8 +1876,8 @@ function Celula({
         type="button"
         disabled={!podeEditar}
         onClick={onClick}
-        className={`relative w-7 h-7 rounded text-[10px] font-bold transition-all bg-gray-100 dark:bg-gray-800/40 text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700 ${
-          podeEditar ? "cursor-pointer hover:scale-110" : "cursor-default"
+        className={`relative w-full h-7 rounded text-[10px] font-bold transition-all bg-gray-100 dark:bg-gray-800/40 text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700 ${
+          podeEditar ? "cursor-pointer" : "cursor-default"
         } ${isOpen ? "ring-1 ring-indigo-400" : ""} ${selRing} ${swapClass} ${previstoCls}`}
         title={[swapTitle, ajusteAtrasoTitle, previsto ? "Previsto — dia ainda não fechado na praticada" : (isImplicito ? "Sem horário cadastrado — assume trabalho no cálculo" : "Vazio")].filter(Boolean).join(" · ")}
       >
@@ -1901,8 +1900,8 @@ function Celula({
       type="button"
       disabled={!podeEditar}
       onClick={onClick}
-      className={`relative w-7 h-7 rounded text-[10px] font-bold transition-all ${info.bg} ${info.text} ${
-        podeEditar ? "cursor-pointer hover:scale-110" : "cursor-default"
+      className={`relative w-full h-7 rounded text-[10px] font-bold transition-all ${info.bg} ${info.text} ${
+        podeEditar ? "cursor-pointer hover:brightness-110" : "cursor-default"
       } ${isOpen ? "ring-1 ring-indigo-400" : ""} ${selRing} ${swapClass} ${previstoCls}`}
       title={[swapTitle, ajusteAtrasoTitle, previsto ? `${info.label} · previsto (dia ainda não fechado)` : (isFromOverride ? `${info.label} (override manual)` : info.label)].filter(Boolean).join(" · ")}
     >

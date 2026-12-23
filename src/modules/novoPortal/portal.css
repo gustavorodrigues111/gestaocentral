@@ -59,7 +59,11 @@
 }
 
 .np-root *{box-sizing:border-box}
-.np-root button{font-family:inherit;cursor:pointer;border:none;background:none;color:inherit}
+/* Reset-base dos botões do portal com especificidade ZERO (:where), pra NÃO
+   sobrescrever o background/cor dos botões dos módulos legados embedados
+   (ex.: células coloridas da Escala, que são <button> com classe Tailwind).
+   Os componentes do próprio portal (np-*) têm classe própria e seguem vencendo. */
+:where(.np-root button){font-family:inherit;cursor:pointer;border:none;background:none;color:inherit}
 .np-mono{font-family:var(--np-mono)}
 .np-display{font-family:var(--np-display)}
 
