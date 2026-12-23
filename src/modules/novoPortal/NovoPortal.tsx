@@ -1,10 +1,11 @@
 // ════════════════════════════════════════════════════════════════════════════
 //  PORTAL NOVO (/novo) — casca nova sobre o MESMO banco ao vivo, gated a Master.
 //  Superfícies (Administrativo/Operacional/Empregado/Master) + cadastro único
-//  (Pessoa/Empresa) + copiloto. Reusa os provedores e as PÁGINAS existentes.
+//  (Pessoa/Empresa). Reusa os provedores e as PÁGINAS existentes. O copiloto
+//  está FORA desta primeira versão (volta quando embarcar IA).
 // ════════════════════════════════════════════════════════════════════════════
 import { useEffect, useMemo, useState } from "react";
-import { Search, Moon, CircleDot, Menu, Sparkles, LogOut } from "lucide-react";
+import { Search, Moon, CircleDot, Menu, LogOut } from "lucide-react";
 import { Routes, Route } from "react-router-dom";
 import { collection, onSnapshot } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
@@ -24,7 +25,6 @@ import { OperadoresAdmin } from "./OperadoresAdmin";
 import { ouvirOperadores } from "../comandas/comandasRepo";
 import { LogoMark } from "./Logo";
 import type { ComandaOperador } from "../../core/types";
-import { Copiloto } from "./Copiloto";
 import { iniciais, corAvatar } from "./util";
 import { APP_VERSION_LABEL } from "../../core/version";
 import "./portal.css";
@@ -44,15 +44,12 @@ export default function NovoPortal({ lockSurface }: { lockSurface?: Surface } = 
   const [busca, setBusca] = useState("");
   const [selPessoa, setSelPessoa] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);   // gaveta do menu (mobile)
-  const [copOpen, setCopOpen] = useState(false);      // gaveta do copiloto (mobile/tablet)
-  const [copSeed, setCopSeed] = useState<string | null>(null); // pergunta vinda da home
-  const [copActive, setCopActive] = useState(false);            // copiloto "ligado" (depois de 1ª fala)
   const [operador, setOperador] = useState<ComandaOperador | null>(null); // kiosk do Operacional: quem está operando
   const [operadores, setOperadores] = useState<ComandaOperador[]>([]);     // operadores liberados do restaurante ativo
 
   const restNome = useMemo(() => Object.fromEntries(restaurants.map((r) => [r.id, r.nome])), [restaurants]);
   const activeRest = useMemo(() => restaurants.find((r) => r.id === activeId) || restaurants[0] || null, [restaurants, activeId]);
-  function perguntarCopiloto(texto: string) { setCopActive(true); setCopSeed(texto); setCopOpen(true); }
+  // Copiloto FORA desta primeira versão (nem home, nem lateral) — volta quando embarcar IA.
 
   const [cargos, setCargos] = useState<Record<string, Cargo>>({});
   useEffect(() => {
@@ -89,8 +86,6 @@ export default function NovoPortal({ lockSurface }: { lockSurface?: Surface } = 
   const item: NavItem | undefined = items.find((i) => i.id === navId) || items[0];
   // kiosk: o Operacional fica "trancado" até identificar o operador (toque + PIN)
   const locked = surface === "op" && !operador;
-  // na Início o copiloto some (só a caixa clean); aparece ao falar; ancorado nas demais telas
-  const showCop = !locked && (item?.kind !== "home" || copActive || copOpen);
 
   function trocarSurface(s: Surface) {
     setSurface(s);
@@ -132,7 +127,6 @@ export default function NovoPortal({ lockSurface }: { lockSurface?: Surface } = 
         <div className="np-spacer" />
         <span className="np-badge-live"><CircleDot size={12} /> Banco ao vivo</span>
         <button className="np-iconbtn" title="Tema" onClick={() => aplicarTheme(theme === "dark" ? "light" : (theme === "light" ? "" : "dark"))}><Moon size={16} /></button>
-        <button className="np-iconbtn np-drawerbtn cop" title="Copiloto" onClick={() => setCopOpen((v) => !v)}><Sparkles size={16} /></button>
         <div className="np-mewrap">
           <button className="np-me" onClick={() => setMeOpen((v) => !v)} title={pessoa?.nome || ""}>
             <span className="np-av">{iniciais(pessoa?.nome)}</span>
@@ -160,9 +154,9 @@ export default function NovoPortal({ lockSurface }: { lockSurface?: Surface } = 
       </header>
 
       {/* BODY */}
-      <div className={`np-body ${showCop ? "" : "np-body--nocop"}`}>
-        {/* backdrop das gavetas (mobile) */}
-        <div className={`np-backdrop ${menuOpen || copOpen ? "show" : ""}`} onClick={() => { setMenuOpen(false); setCopOpen(false); }} />
+      <div className="np-body np-body--nocop">
+        {/* backdrop da gaveta do menu (mobile) */}
+        <div className={`np-backdrop ${menuOpen ? "show" : ""}`} onClick={() => setMenuOpen(false)} />
         {/* MENU */}
         <aside className={`np-col np-side ${menuOpen ? "open" : ""}`}>
           {/* empresa ativa — manda em toda a superfície */}
@@ -208,7 +202,7 @@ export default function NovoPortal({ lockSurface }: { lockSurface?: Surface } = 
             </div>
           )}
           {item?.kind === "home" ? (
-            <Inicio nome={pessoa?.nome} onAsk={perguntarCopiloto} />
+            <Inicio nome={pessoa?.nome} />
           ) : item?.kind === "fichaPessoa" ? (
             <PessoasPane
               pessoas={pessoas} loading={loadingPessoas} busca={busca} setBusca={setBusca}
@@ -238,11 +232,6 @@ export default function NovoPortal({ lockSurface }: { lockSurface?: Surface } = 
           </>
           )}
         </main>
-
-        {/* COPILOTO — some na Início até você falar; ancorado nas demais telas */}
-        {showCop && (
-          <Copiloto open={copOpen} seed={copSeed} onSeedConsumed={() => setCopSeed(null)} />
-        )}
       </div>
     </div>
   );
