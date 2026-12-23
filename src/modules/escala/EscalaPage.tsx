@@ -827,8 +827,8 @@ export function EscalaPage({ modo }: { modo?: "praticada" } = {}) {
 
         {versao === "real" && (
           <span className="text-[11px] text-gray-500 dark:text-gray-400 inline-flex items-center gap-1.5">
-            <span className="inline-block w-3.5 h-3.5 rounded outline outline-1 outline-dashed outline-gray-500/70 opacity-60 bg-emerald-500/60" />
-            tracejado = previsto (dia ainda não fechado) · sólido = fechado na praticada
+            <span className="inline-block w-3.5 h-3.5 rounded opacity-80 bg-emerald-500" style={{ backgroundImage: "repeating-linear-gradient(45deg, rgba(255,255,255,.45) 0 2px, transparent 2px 5px)" }} />
+            listrado = previsto (dia ainda não fechado) · sólido = fechado/praticado
           </span>
         )}
 
@@ -1806,8 +1806,13 @@ function Celula({
   const displayStatus = override ?? derived?.status;
   const isFromOverride = !!override;
   const isImplicito = !override && derived?.fonte === "implicito";
-  // Estilo "previsto, não fechado" (só faz sentido na praticada).
-  const previstoCls = previsto ? "opacity-60 outline outline-1 outline-dashed outline-gray-500/70 -outline-offset-2" : "";
+  // Estilo "previsto, não fechado" (só faz sentido na praticada): hachura
+  // diagonal + leve esmaecido sobre a cor do status. Dia fechado no PTRP vem
+  // cheio/sólido; dia ainda previsto fica listrado = "provisório, não fechado".
+  const previstoCls = previsto ? "opacity-80" : "";
+  const previstoStyle = previsto
+    ? { backgroundImage: "repeating-linear-gradient(45deg, rgba(255,255,255,.45) 0 2px, transparent 2px 5px)" }
+    : undefined;
 
   // Ring extra quando célula está selecionada via Shift+Click
   const selRing = isSelected ? "ring-2 ring-indigo-500 ring-offset-1" : "";
@@ -1900,6 +1905,7 @@ function Celula({
       type="button"
       disabled={!podeEditar}
       onClick={onClick}
+      style={previstoStyle}
       className={`relative w-full h-7 rounded text-[10px] font-bold transition-all ${info.bg} ${info.text} ${
         podeEditar ? "cursor-pointer hover:brightness-110" : "cursor-default"
       } ${isOpen ? "ring-1 ring-indigo-400" : ""} ${selRing} ${swapClass} ${previstoCls}`}
