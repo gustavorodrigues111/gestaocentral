@@ -29,7 +29,7 @@ import "./portal.css";
 
 const THEME_KEY = "np_theme";
 
-export default function NovoPortal() {
+export default function NovoPortal({ lockSurface }: { lockSurface?: Surface } = {}) {
   const { pessoa, signOut } = useAuth();
   const { restaurants, activeId, setActiveId } = useRestaurant();
   const pessoas = useTodasPessoas();
@@ -37,7 +37,7 @@ export default function NovoPortal() {
   const [meOpen, setMeOpen] = useState(false);   // menu do usuário (versão + sair)
 
   const [theme, setTheme] = useState<string>(() => { try { return localStorage.getItem(THEME_KEY) || ""; } catch { return ""; } });
-  const [surface, setSurface] = useState<Surface>("adm");
+  const [surface, setSurface] = useState<Surface>(lockSurface ?? "adm");
   const [navId, setNavId] = useState<string>("inicio");
   const [busca, setBusca] = useState("");
   const [selPessoa, setSelPessoa] = useState<string | null>(null);
@@ -111,12 +111,14 @@ export default function NovoPortal() {
       {/* TOP */}
       <header className="np-top">
         <button className="np-iconbtn np-drawerbtn menu" title="Menu" onClick={() => setMenuOpen((v) => !v)}><Menu size={16} /></button>
-        <div className="np-brand"><LogoMark size={28} /> <span className="np-brand-nm">planejamento<span className="dot">.</span>app</span> <small>· portal novo</small></div>
-        <div className="np-seg">
-          {(Object.keys(SURFACE_LABEL) as Surface[]).map((s) => (
-            <button key={s} className={surface === s ? "on" : ""} onClick={() => trocarSurface(s)}>{SURFACE_LABEL[s]}</button>
-          ))}
-        </div>
+        <div className="np-brand"><LogoMark size={28} /> <span className="np-brand-nm">planejamento<span className="dot">.</span>app</span> <small>· {lockSurface ? SURFACE_LABEL[lockSurface] : "portal novo"}</small></div>
+        {!lockSurface && (
+          <div className="np-seg">
+            {(Object.keys(SURFACE_LABEL) as Surface[]).map((s) => (
+              <button key={s} className={surface === s ? "on" : ""} onClick={() => trocarSurface(s)}>{SURFACE_LABEL[s]}</button>
+            ))}
+          </div>
+        )}
         <div className="np-spacer" />
         <span className="np-badge-live"><CircleDot size={12} /> Banco ao vivo</span>
         <button className="np-iconbtn" title="Tema" onClick={() => aplicarTheme(theme === "dark" ? "light" : (theme === "light" ? "" : "dark"))}><Moon size={16} /></button>
@@ -160,12 +162,14 @@ export default function NovoPortal() {
               <EmpresaSelect restaurants={restaurants} activeId={activeId} setActiveId={setActiveId} />
             </div>
           )}
-          {/* switcher de superfície (só mobile) */}
-          <div className="np-side-surfaces">
-            {(Object.keys(SURFACE_LABEL) as Surface[]).map((s) => (
-              <button key={s} className={surface === s ? "on" : ""} onClick={() => trocarSurface(s)}>{SURFACE_LABEL[s]}</button>
-            ))}
-          </div>
+          {/* switcher de superfície (só mobile) — escondido quando travado por host */}
+          {!lockSurface && (
+            <div className="np-side-surfaces">
+              {(Object.keys(SURFACE_LABEL) as Surface[]).map((s) => (
+                <button key={s} className={surface === s ? "on" : ""} onClick={() => trocarSurface(s)}>{SURFACE_LABEL[s]}</button>
+              ))}
+            </div>
+          )}
           {grupos.map((g) => (
             <div key={g.nome}>
               {g.nome && <h4>{g.nome}</h4>}

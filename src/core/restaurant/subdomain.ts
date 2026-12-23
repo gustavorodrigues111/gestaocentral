@@ -28,7 +28,30 @@ const RESERVED_SUBDOMAINS = new Set([
   "test",
   "comandas",   // kiosk do PDV (não é subdomínio de restaurante) — ver isComandasKioskHost
   "etiquetas",  // kiosk das Etiquetas (maquininha Sunmi) — ver isEtiquetasKioskHost
+  "operacional", // superfície Operacional (painel do restaurante) — ver isOperacionalHost
 ]);
+
+/**
+ * True quando o host atual é a porta do painel ADMINISTRATIVO (escritório):
+ * `admin.planejamento.app`. Nesse host o app abre a superfície Administrativo
+ * do portal novo (adm-only), sem as abas de Operacional/Empregado/Master.
+ * `admin.localhost.direct` cobre o teste local.
+ */
+export function isAdminHost(hostname?: string): boolean {
+  const host = (hostname ?? (typeof window !== "undefined" ? window.location.hostname : "")).toLowerCase();
+  return host === "admin.planejamento.app" || host === "admin.localhost.direct";
+}
+
+/**
+ * True quando o host atual é a porta do painel OPERACIONAL (restaurante/kiosk):
+ * `operacional.planejamento.app`. Nesse host o app abre a superfície
+ * Operacional do portal novo (kiosk "toque no nome + PIN").
+ * `operacional.localhost.direct` cobre o teste local.
+ */
+export function isOperacionalHost(hostname?: string): boolean {
+  const host = (hostname ?? (typeof window !== "undefined" ? window.location.hostname : "")).toLowerCase();
+  return host === "operacional.planejamento.app" || host === "operacional.localhost.direct";
+}
 
 /**
  * True quando o host atual é o KIOSK do PDV de Comandas

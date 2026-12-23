@@ -18,7 +18,7 @@ const NovoPortal = lazy(() => import("../../modules/novoPortal/NovoPortal"));
 import { useAuth } from "./AuthContext";
 import { useTelemetria } from "../telemetry/useTelemetria";
 import { RestaurantProvider, useRestaurant } from "../restaurant/RestaurantContext";
-import { isComandasKioskHost, isEtiquetasKioskHost } from "../restaurant/subdomain";
+import { isComandasKioskHost, isEtiquetasKioskHost, isAdminHost, isOperacionalHost } from "../restaurant/subdomain";
 import { useFilaEtiquetasCaixa } from "../../modules/estoqueValidade/filaImpressao";
 import { PessoasProvider } from "../pessoas/PessoasContext";
 import { LoginScreen } from "./LoginScreen";
@@ -248,18 +248,30 @@ export function ProtectedShell() {
     );
   }
 
+  // Superfície do portal novo, decidida pelo HOST (admin. = Administrativo,
+  // operacional. = Operacional). O caminho /novo segue valendo pra teste local
+  // (default adm; ?surface=op força o Operacional).
+  const novoSurface: "adm" | "op" | null =
+    isOperacionalHost() ? "op"
+    : isAdminHost() ? "adm"
+    : window.location.pathname.startsWith("/novo")
+      ? (new URLSearchParams(typeof window !== "undefined" ? window.location.search : "").get("surface") === "op" ? "op" : "adm")
+      : null;
+
   return (
     <RestaurantProvider>
       <SubdomainGuard>
         <PessoasProvider>
         <AvisosProvider>
-        {/* Portal novo em paralelo (/novo), só Master, dentro dos mesmos
-            provedores (reusa o cache de pessoas) e FORA do AppShell (chrome
-            próprio). Não-master nessa rota cai no app normal. */}
-        {window.location.pathname.startsWith("/novo") && pessoa.isMaster ? (
+        {/* Portal novo, só Master, dentro dos mesmos provedores (reusa o cache
+            de pessoas) e FORA do AppShell (chrome próprio). Não-master nesses
+            hosts/rotas cai no app normal (V1). Montamos sob um contexto de rota
+            fixo "/novo" pra os módulos legados resolverem o :rid via
+            <Routes location> sem tela branca (ver NovoPortal). */}
+        {novoSurface && pessoa.isMaster ? (
           <Suspense fallback={<div className="min-h-screen flex items-center justify-center text-sm text-gray-500">Carregando portal novo…</div>}>
-            <Routes>
-              <Route path="/novo/*" element={<NovoPortal />} />
+            <Routes location="/novo">
+              <Route path="/novo/*" element={<NovoPortal lockSurface={novoSurface} />} />
             </Routes>
           </Suspense>
         ) : (
