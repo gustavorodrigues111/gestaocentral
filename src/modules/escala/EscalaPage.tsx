@@ -272,22 +272,6 @@ export function EscalaPage({ modo }: { modo?: "praticada" } = {}) {
     return count;
   }, [escala, empregadosDoMes, ano, mes, hoje]);
 
-  // Mês tem praticada em andamento? (algum dia já fechado no PTRP = origem
-  // "solides_sync"). Quando sim, a grade mostra o split praticado×previsto e a
-  // legenda correspondente, mesmo com a prevista ainda aberta.
-  const temPraticada = useMemo(() => {
-    const ra = escala?.realAjustes;
-    if (!ra) return false;
-    const prefixo = `${ano}-${pad2(mes)}-`;
-    for (const empId in ra) {
-      const byDay = ra[empId] || {};
-      for (const dd in byDay) {
-        if (dd.startsWith(prefixo) && byDay[dd]?.origem === "solides_sync") return true;
-      }
-    }
-    return false;
-  }, [escala?.realAjustes, ano, mes]);
-
   // Calcula a escala derivada (dos workSchedules) pra cada empregado do mês
   const derivados = useMemo(() => {
     const m: Record<string, { [date: string]: DerivedDay }> = {};
@@ -850,7 +834,7 @@ export function EscalaPage({ modo }: { modo?: "praticada" } = {}) {
           </button>
         )}
 
-        {temPraticada && (
+        {!soPraticada && (
           <span className="text-[11px] text-gray-500 dark:text-gray-400 inline-flex items-center gap-1.5">
             <span className="inline-block w-3.5 h-3.5 rounded bg-emerald-500" />
             <span className="inline-block w-3.5 h-3.5 rounded" style={{ backgroundColor: "#10b98133", border: "1.5px dashed #10b981" }} />
@@ -1461,21 +1445,6 @@ function Grade({
   const diaFechado = (empId: string, d: string) =>
     escala?.realAjustes?.[empId]?.[d]?.origem === "solides_sync";
 
-  // O mês já tem praticada em andamento? (algum dia fechado). Se não (mês
-  // futuro / planejamento puro), não aplica o split — é tudo plano sólido.
-  const temFechamento = useMemo(() => {
-    const ra = escala?.realAjustes;
-    if (!ra) return false;
-    const prefixo = `${ano}-${pad2(mes)}-`;
-    for (const empId in ra) {
-      const byDay = ra[empId] || {};
-      for (const d in byDay) {
-        if (d.startsWith(prefixo) && byDay[d]?.origem === "solides_sync") return true;
-      }
-    }
-    return false;
-  }, [escala?.realAjustes, ano, mes]);
-
   // Até que dia do mês já foi fechado (último dia com origem "solides_sync").
   // Traça a linha divisória "fechado até aqui" entre praticado e previsto.
   const fechadoAteDia = useMemo(() => {
@@ -1746,18 +1715,15 @@ function Grade({
                   const realCell = escala?.real?.[e.id]?.[d];
                   const previstaCell = escala?.prevista?.[e.id]?.[d];
                   const fechado = ativoNoDia && diaFechado(e.id, d);
-                  // Display: se o mês já tem praticada em andamento, mostra o
-                  // BLEND (dia fechado = real/praticado; resto = plano/previsto),
-                  // mesmo na visão prevista do mês corrente. Mês sem fechamento
-                  // (futuro/planejamento) segue a versão escolhida, tudo sólido.
-                  const override = !ativoNoDia ? undefined : (
-                    temFechamento
-                      ? (fechado ? (realCell ?? previstaCell) : previstaCell)
-                      : (versao === "real" ? (realCell ?? previstaCell) : previstaCell)
-                  );
-                  // Fantasma (previsto) = há praticada em andamento e este dia
-                  // ainda não fechou no PTRP.
-                  const previstoDia = temFechamento && ativoNoDia && !fechado;
+                  // Display sempre no BLEND: dia fechado no PTRP = valor real
+                  // (praticado, sólido); dia não fechado = plano (previsto,
+                  // fantasma). Regra uniforme em qualquer mês — mês futuro fica
+                  // todo fantasma (tudo plano), mês fechado todo sólido, mês
+                  // corrente misto.
+                  const override = !ativoNoDia ? undefined
+                    : (fechado ? (realCell ?? previstaCell) : previstaCell);
+                  // Fantasma (previsto) = dia ativo ainda não fechado no PTRP.
+                  const previstoDia = ativoNoDia && !fechado;
                   const derived = derivados[e.id]?.[d];
                   const isToday = d === hojeYmd;
                   const cellKey = `${e.id}|${d}`;
