@@ -272,6 +272,22 @@ export function EscalaPage({ modo }: { modo?: "praticada" } = {}) {
     return count;
   }, [escala, empregadosDoMes, ano, mes, hoje]);
 
+  // Mês tem praticada em andamento? (algum dia já fechado no PTRP = origem
+  // "solides_sync"). Quando sim, a grade mostra o split praticado×previsto e a
+  // legenda correspondente, mesmo com a prevista ainda aberta.
+  const temPraticada = useMemo(() => {
+    const ra = escala?.realAjustes;
+    if (!ra) return false;
+    const prefixo = `${ano}-${pad2(mes)}-`;
+    for (const empId in ra) {
+      const byDay = ra[empId] || {};
+      for (const dd in byDay) {
+        if (dd.startsWith(prefixo) && byDay[dd]?.origem === "solides_sync") return true;
+      }
+    }
+    return false;
+  }, [escala?.realAjustes, ano, mes]);
+
   // Calcula a escala derivada (dos workSchedules) pra cada empregado do mês
   const derivados = useMemo(() => {
     const m: Record<string, { [date: string]: DerivedDay }> = {};
@@ -834,7 +850,7 @@ export function EscalaPage({ modo }: { modo?: "praticada" } = {}) {
           </button>
         )}
 
-        {versao === "real" && (
+        {temPraticada && (
           <span className="text-[11px] text-gray-500 dark:text-gray-400 inline-flex items-center gap-1.5">
             <span className="inline-block w-3.5 h-3.5 rounded bg-emerald-500" />
             <span className="inline-block w-3.5 h-3.5 rounded" style={{ backgroundColor: "#10b98133", border: "1.5px dashed #10b981" }} />
@@ -1439,11 +1455,31 @@ function Grade({
   const [unidadeOverride, setUnidadeOverride] = useState<string>("");
   const wrapRef = useRef<HTMLDivElement>(null);
 
-  // Até que dia do mês a Praticada já foi fechada (último dia com célula de
-  // origem "solides_sync"). Só na Praticada; serve pra traçar a linha divisória
-  // "fechado até aqui" entre o que já é praticado e o que ainda é previsto.
+  // "Dia fechado no PTRP" = tem realAjuste de origem "solides_sync" (mesma
+  // definição do PtrpApuracaoTab). Serve pra mostrar o split praticado×previsto
+  // direto na grade, mesmo com a prevista ainda aberta (mês corrente).
+  const diaFechado = (empId: string, d: string) =>
+    escala?.realAjustes?.[empId]?.[d]?.origem === "solides_sync";
+
+  // O mês já tem praticada em andamento? (algum dia fechado). Se não (mês
+  // futuro / planejamento puro), não aplica o split — é tudo plano sólido.
+  const temFechamento = useMemo(() => {
+    const ra = escala?.realAjustes;
+    if (!ra) return false;
+    const prefixo = `${ano}-${pad2(mes)}-`;
+    for (const empId in ra) {
+      const byDay = ra[empId] || {};
+      for (const d in byDay) {
+        if (d.startsWith(prefixo) && byDay[d]?.origem === "solides_sync") return true;
+      }
+    }
+    return false;
+  }, [escala?.realAjustes, ano, mes]);
+
+  // Até que dia do mês já foi fechado (último dia com origem "solides_sync").
+  // Traça a linha divisória "fechado até aqui" entre praticado e previsto.
   const fechadoAteDia = useMemo(() => {
-    if (versao !== "real" || !escala?.realAjustes) return 0;
+    if (!escala?.realAjustes) return 0;
     const prefixo = `${ano}-${pad2(mes)}-`;
     let max = 0;
     for (const empId in escala.realAjustes) {
@@ -1456,7 +1492,7 @@ function Grade({
       }
     }
     return max;
-  }, [versao, escala?.realAjustes, ano, mes]);
+  }, [escala?.realAjustes, ano, mes]);
 
   // Atalhos de teclado quando há seleção
   useEffect(() => {
@@ -1709,9 +1745,19 @@ function Grade({
                   //     (dias intocados continuam vindo da prevista)
                   const realCell = escala?.real?.[e.id]?.[d];
                   const previstaCell = escala?.prevista?.[e.id]?.[d];
-                  const override = !ativoNoDia ? undefined : (versao === "real"
-                    ? (realCell ?? previstaCell)
-                    : previstaCell);
+                  const fechado = ativoNoDia && diaFechado(e.id, d);
+                  // Display: se o mês já tem praticada em andamento, mostra o
+                  // BLEND (dia fechado = real/praticado; resto = plano/previsto),
+                  // mesmo na visão prevista do mês corrente. Mês sem fechamento
+                  // (futuro/planejamento) segue a versão escolhida, tudo sólido.
+                  const override = !ativoNoDia ? undefined : (
+                    temFechamento
+                      ? (fechado ? (realCell ?? previstaCell) : previstaCell)
+                      : (versao === "real" ? (realCell ?? previstaCell) : previstaCell)
+                  );
+                  // Fantasma (previsto) = há praticada em andamento e este dia
+                  // ainda não fechou no PTRP.
+                  const previstoDia = temFechamento && ativoNoDia && !fechado;
                   const derived = derivados[e.id]?.[d];
                   const isToday = d === hojeYmd;
                   const cellKey = `${e.id}|${d}`;
@@ -1764,16 +1810,15 @@ function Grade({
                         unidadeBadge={unidadeBadge}
                         swap={swap}
                         empregadoId={e.id}
-                        // F5 — ícones de origem (ponto): só na PRATICADA
-                        ajuste={versao === "real" ? escala?.realAjustes?.[e.id]?.[d] : undefined}
-                        atraso={versao === "real" ? escala?.atrasos?.[e.id]?.[d] : undefined}
-                        // Praticada ainda não fechada → tracejado. Fechado = realAjustes
-                        // com origem "solides_sync" (fechamento de folha), não só `real`
-                        // nem apontamento automático (ponto_auto).
-                        previsto={versao === "real" && escala?.realAjustes?.[e.id]?.[d]?.origem !== "solides_sync"}
-                        // Na Praticada, guarda o que estava PREVISTO pra esse dia,
-                        // pra comparar no tooltip quando o praticado divergir.
-                        previstaStatus={versao === "real" ? previstaCell : undefined}
+                        // F5 — ícones de origem (ponto): nos dias já fechados.
+                        ajuste={fechado ? escala?.realAjustes?.[e.id]?.[d] : undefined}
+                        atraso={fechado ? escala?.atrasos?.[e.id]?.[d] : undefined}
+                        // Fantasma = há praticada em andamento e o dia ainda não
+                        // fechou no PTRP (origem "solides_sync"). Dia fechado = sólido.
+                        previsto={previstoDia}
+                        // Compara no tooltip o que estava PREVISTO quando o dia já
+                        // fechou e o praticado divergiu.
+                        previstaStatus={fechado ? previstaCell : undefined}
                         modalidade={escala ? modalidadeEfetivaEmpDia(e, escala, d, versao) : undefined}
                       />
                     </td>
