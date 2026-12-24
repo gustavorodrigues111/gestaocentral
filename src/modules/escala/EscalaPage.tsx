@@ -47,17 +47,19 @@ function comTimeout<T>(p: Promise<T>, ms: number, passo: string): Promise<T> {
 }
 
 // Tabela de status: cor + label curto + label longo
-const STATUS_INFO: Record<ScheduleStatus, { label: string; short: string; bg: string; text: string }> = {
-  trabalho:  { label: "Trabalho",                short: "TR", bg: "bg-emerald-500",  text: "text-white" },
-  folga:     { label: "Folga",                   short: "FO", bg: "bg-gray-300 dark:bg-gray-700",  text: "text-gray-700 dark:text-gray-200" },
-  freela:    { label: "Freela",                  short: "FR", bg: "bg-purple-500",   text: "text-white" },
+// hex = cor base do status (usado pra montar a célula "fantasma" do previsto:
+// tinta clara + borda tracejada da mesma cor).
+const STATUS_INFO: Record<ScheduleStatus, { label: string; short: string; bg: string; text: string; hex: string }> = {
+  trabalho:  { label: "Trabalho",                short: "TR", bg: "bg-emerald-500",  text: "text-white", hex: "#10b981" },
+  folga:     { label: "Folga",                   short: "FO", bg: "bg-gray-300 dark:bg-gray-700",  text: "text-gray-700 dark:text-gray-200", hex: "#9ca3af" },
+  freela:    { label: "Freela",                  short: "FR", bg: "bg-purple-500",   text: "text-white", hex: "#a855f7" },
   // comp e comp_trab: variantes ESCURAS dos seus pares (folga/trabalho) — pra que
   // a "família" da compensação fique visualmente próxima do estado original.
-  comp:      { label: "Folga por compensação",   short: "FC", bg: "bg-gray-500 dark:bg-gray-500",  text: "text-white" },
-  comp_trab: { label: "Trabalho por compensação", short: "TC", bg: "bg-emerald-800",  text: "text-white" },
-  ferias:    { label: "Férias",                  short: "FE", bg: "bg-sky-500",      text: "text-white" },
-  falta_j:   { label: "Falta justificada",       short: "FJ", bg: "bg-rose-300",     text: "text-rose-900" },
-  falta_i:   { label: "Falta injustificada",     short: "FI", bg: "bg-rose-600",     text: "text-white" },
+  comp:      { label: "Folga por compensação",   short: "FC", bg: "bg-gray-500 dark:bg-gray-500",  text: "text-white", hex: "#6b7280" },
+  comp_trab: { label: "Trabalho por compensação", short: "TC", bg: "bg-emerald-800",  text: "text-white", hex: "#065f46" },
+  ferias:    { label: "Férias",                  short: "FE", bg: "bg-sky-500",      text: "text-white", hex: "#0ea5e9" },
+  falta_j:   { label: "Falta justificada",       short: "FJ", bg: "bg-rose-300",     text: "text-rose-900", hex: "#fb7185" },
+  falta_i:   { label: "Falta injustificada",     short: "FI", bg: "bg-rose-600",     text: "text-white", hex: "#e11d48" },
 };
 
 const STATUS_LIST: ScheduleStatus[] = [
@@ -834,8 +836,9 @@ export function EscalaPage({ modo }: { modo?: "praticada" } = {}) {
 
         {versao === "real" && (
           <span className="text-[11px] text-gray-500 dark:text-gray-400 inline-flex items-center gap-1.5">
-            <span className="inline-block w-3.5 h-3.5 rounded opacity-80 bg-emerald-500" style={{ backgroundImage: "repeating-linear-gradient(45deg, rgba(255,255,255,.45) 0 2px, transparent 2px 5px)" }} />
-            listrado = previsto (dia ainda não fechado) · sólido = fechado/praticado
+            <span className="inline-block w-3.5 h-3.5 rounded bg-emerald-500" />
+            <span className="inline-block w-3.5 h-3.5 rounded" style={{ backgroundColor: "#10b98133", border: "1.5px dashed #10b981" }} />
+            <strong className="font-semibold">cheio</strong> = fechado/praticado · <strong className="font-semibold">claro + tracejado</strong> = ainda previsto
           </span>
         )}
 
@@ -1436,6 +1439,25 @@ function Grade({
   const [unidadeOverride, setUnidadeOverride] = useState<string>("");
   const wrapRef = useRef<HTMLDivElement>(null);
 
+  // Até que dia do mês a Praticada já foi fechada (último dia com célula de
+  // origem "solides_sync"). Só na Praticada; serve pra traçar a linha divisória
+  // "fechado até aqui" entre o que já é praticado e o que ainda é previsto.
+  const fechadoAteDia = useMemo(() => {
+    if (versao !== "real" || !escala?.realAjustes) return 0;
+    const prefixo = `${ano}-${pad2(mes)}-`;
+    let max = 0;
+    for (const empId in escala.realAjustes) {
+      const byDay = escala.realAjustes[empId] || {};
+      for (const d in byDay) {
+        if (d.startsWith(prefixo) && byDay[d]?.origem === "solides_sync") {
+          const dd = Number(d.slice(-2));
+          if (dd > max) max = dd;
+        }
+      }
+    }
+    return max;
+  }, [versao, escala?.realAjustes, ano, mes]);
+
   // Atalhos de teclado quando há seleção
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -1600,7 +1622,7 @@ function Grade({
               return (
                 <th
                   key={dia}
-                  className={`px-0 py-1 text-center font-semibold ${weekend ? "bg-amber-50 dark:bg-amber-900/20" : ""}`}
+                  className={`px-0 py-1 text-center font-semibold ${weekend ? "bg-amber-50 dark:bg-amber-900/20" : ""} ${dia === fechadoAteDia ? "border-r-2 border-dashed border-gray-400 dark:border-gray-500" : ""}`}
                 >
                   <div className="text-gray-700 dark:text-gray-300">{dia}</div>
                   <div className="text-[10px] text-gray-400 uppercase">{dowShort(d)}</div>
@@ -1668,6 +1690,9 @@ function Grade({
                 </td>
                 {Array.from({ length: dias }, (_, i) => i + 1).map(dia => {
                   const d = `${ano}-${pad2(mes)}-${pad2(dia)}`;
+                  // Linha "fechado até aqui": borda tracejada à direita do último
+                  // dia já fechado na praticada.
+                  const divisorCls = dia === fechadoAteDia ? "border-r-2 border-dashed border-gray-400 dark:border-gray-500" : "";
                   // Empregado precisa estar dentro de algum período de
                   // atividade nesse dia. Fora dele (antes da admissão ou
                   // a partir de demitidoEm), a célula fica vazia mesmo se
@@ -1719,7 +1744,7 @@ function Grade({
                     return (
                       <td
                         key={dia}
-                        className={`p-px text-center relative bg-gray-100 dark:bg-gray-800/40 ${isToday ? "ring-1 ring-indigo-400 ring-inset" : ""}`}
+                        className={`p-px text-center relative bg-gray-100 dark:bg-gray-800/40 ${isToday ? "ring-1 ring-indigo-400 ring-inset" : ""} ${divisorCls}`}
                         title="Fora do período de atividade do empregado (pré-admissão ou pós-demissão)"
                       >
                         <div className="w-full h-7 flex items-center justify-center text-[10px] text-gray-400 dark:text-gray-600 select-none">·</div>
@@ -1727,7 +1752,7 @@ function Grade({
                     );
                   }
                   return (
-                    <td key={dia} className={`p-px text-center relative ${isToday ? "ring-1 ring-indigo-400 ring-inset" : ""} ${ocultaPorFiltro ? "opacity-25" : ""}`}>
+                    <td key={dia} className={`p-px text-center relative ${isToday ? "ring-1 ring-indigo-400 ring-inset" : ""} ${ocultaPorFiltro ? "opacity-25" : ""} ${divisorCls}`}>
                       <Celula
                         override={override}
                         derived={derived}
@@ -1817,13 +1842,11 @@ function Celula({
   const displayStatus = override ?? derived?.status;
   const isFromOverride = !!override;
   const isImplicito = !override && derived?.fonte === "implicito";
-  // Estilo "previsto, não fechado" (só faz sentido na praticada): hachura
-  // diagonal + leve esmaecido sobre a cor do status. Dia fechado no PTRP vem
-  // cheio/sólido; dia ainda previsto fica listrado = "provisório, não fechado".
-  const previstoCls = previsto ? "opacity-80" : "";
-  const previstoStyle = previsto
-    ? { backgroundImage: "repeating-linear-gradient(45deg, rgba(255,255,255,.45) 0 2px, transparent 2px 5px)" }
-    : undefined;
+  // Célula "fantasma" (previsto, dia ainda não fechado na praticada): tinta clara
+  // + borda tracejada da cor do status. O dia JÁ fechado no PTRP vem cheio/sólido.
+  // No ramo com status (abaixo) o fantasma é montado com a cor do status (hex);
+  // aqui fica só o fallback pra célula vazia.
+  const previstoCls = previsto ? "opacity-50 outline outline-1 outline-dashed outline-gray-400 dark:outline-gray-500 -outline-offset-2" : "";
 
   // Tooltip comparativo: dia JÁ fechado na praticada (!previsto) cujo praticado
   // diverge do que estava previsto → "previsto X → praticado Y".
@@ -1917,15 +1940,22 @@ function Celula({
   // e override manual. Pro usuário, a prevista É o horário cadastrado +
   // edições pontuais. Ambos mostram igual.
   const info = STATUS_INFO[displayStatus];
+  // Fantasma do previsto: sem cor sólida; tinta clara (hex ~20%) + borda
+  // tracejada da cor + texto neutro legível nos 2 temas. Fechado = sólido.
+  const ghostStyle = previsto
+    ? { backgroundColor: `${info.hex}33`, border: `1.5px dashed ${info.hex}` }
+    : undefined;
+  const cellBg = previsto ? "" : info.bg;
+  const cellInk = previsto ? "text-gray-600 dark:text-gray-200" : info.text;
   return (
     <button
       type="button"
       disabled={!podeEditar}
       onClick={onClick}
-      style={previstoStyle}
-      className={`relative w-full h-7 rounded text-[10px] font-bold transition-all ${info.bg} ${info.text} ${
+      style={ghostStyle}
+      className={`relative w-full h-7 rounded text-[10px] font-bold transition-all ${cellBg} ${cellInk} ${
         podeEditar ? "cursor-pointer hover:brightness-110" : "cursor-default"
-      } ${isOpen ? "ring-1 ring-indigo-400" : ""} ${selRing} ${swapClass} ${previstoCls}`}
+      } ${isOpen ? "ring-1 ring-indigo-400" : ""} ${selRing} ${swapClass}`}
       title={[swapTitle, ajusteAtrasoTitle, cmpTitle, previsto ? `${info.label} · previsto (dia ainda não fechado)` : (cmpTitle ? "" : (isFromOverride ? `${info.label} (override manual)` : info.label))].filter(Boolean).join(" · ")}
     >
       {info.short}
