@@ -1606,10 +1606,11 @@ function Grade({
   return (
     <div
       ref={wrapRef}
-      className={`border border-gray-200 dark:border-gray-800 rounded-xl overflow-auto max-h-[calc(100vh-200px)] min-h-[400px] ${tintaVersao(versao) || "bg-white dark:bg-gray-900"}`}
+      className={`border border-gray-200 dark:border-gray-800 rounded-xl overflow-x-auto ${tintaVersao(versao) || "bg-white dark:bg-gray-900"}`}
     >
       <table className="w-full table-fixed text-xs border-collapse">
-        {/* sticky top-0 funciona porque o wrapper agora tem overflow-y (max-h + overflow-auto) */}
+        {/* Sem rolagem vertical própria (evita 2 scrollbars): a página rola e o
+            thead fica grudado no topo via sticky. overflow-x só pra telas estreitas. */}
         <thead className="bg-gray-50 dark:bg-gray-800/50 sticky top-0 z-10 shadow-[0_2px_0_rgba(0,0,0,0.05)]">
           <tr>
             <th className="text-left px-2 py-2 font-semibold text-gray-700 dark:text-gray-300 sticky left-0 bg-gray-50 dark:bg-gray-800/50 z-20 w-[190px] min-w-[190px]">
