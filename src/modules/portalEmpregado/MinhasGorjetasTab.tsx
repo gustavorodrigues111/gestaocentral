@@ -2,12 +2,12 @@ import { useEffect, useMemo, useState } from "react";
 import { collection, doc, onSnapshot, query, where } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
 import { useRestaurant } from "../../core/restaurant/RestaurantContext";
-import { Button } from "../../core/ui/Button";
+import { MonthPicker } from "../../core/ui/MonthPicker";
 import { Coins } from "lucide-react";
 import {
-  daysInMonth, fmtAnoMes, nomeMes, pad2, parseYmd, shiftMonth,
+  daysInMonth, fmtAnoMes, pad2, parseAnoMes, parseYmd,
 } from "../../core/utils/date";
-import { DATA_FUNDACAO, mesAntesDaFundacao } from "../../core/config/fundacao";
+import { DATA_FUNDACAO, AM_FUNDACAO } from "../../core/config/fundacao";
 import type { Cargo, Empregado, EscalaMes, Gorjeta, SplitVersion } from "../../core/types";
 import { calcularDivisaoDia, calcularValorLiquido } from "../gorjetas/calc";
 import { getActiveSplitVersion } from "../gorjetas/splitRules";
@@ -138,14 +138,6 @@ export function MinhasGorjetasTab({ empregado, restaurantId }: Props) {
     );
   }, [linhas]);
 
-  function navegarMes(delta: number) {
-    const next = shiftMonth(ano, mes, delta);
-    if (mesAntesDaFundacao(next.ano, next.mes)) return; // não navega antes da fundação
-    setAno(next.ano);
-    setMes(next.mes);
-  }
-  const semAnterior = mesAntesDaFundacao(shiftMonth(ano, mes, -1).ano, shiftMonth(ano, mes, -1).mes);
-
   return (
     <div className="space-y-4">
       {/* Header com nav */}
@@ -153,13 +145,11 @@ export function MinhasGorjetasTab({ empregado, restaurantId }: Props) {
         <div className="text-sm text-gray-500 dark:text-gray-400">
           Extrato de gorjetas de {empregado.nome}
         </div>
-        <div className="flex items-center gap-2">
-          <Button variant="secondary" size="sm" disabled={semAnterior} onClick={() => navegarMes(-1)}>←</Button>
-          <div className="px-4 py-1.5 rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 font-medium text-sm min-w-[140px] text-center">
-            {nomeMes(mes)} {ano}
-          </div>
-          <Button variant="secondary" size="sm" onClick={() => navegarMes(1)}>→</Button>
-        </div>
+        <MonthPicker
+          value={fmtAnoMes(ano, mes)}
+          onChange={(v) => { const p = parseAnoMes(v); setAno(p.ano); setMes(p.mes); }}
+          min={AM_FUNDACAO}
+        />
       </div>
 
       {/* Totais */}

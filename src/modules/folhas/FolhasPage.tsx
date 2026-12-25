@@ -18,6 +18,7 @@ import { linhasPorColaborador } from "./porColaborador";
 import { gorjetaMensalPorCpf } from "./gorjetaMensal";
 import { cpfDigits, type FolhaEspelho, type Finding, type FolhaWhitelistItem, type FolhaTipo, type FolhaConferencia } from "./tipos";
 import { PageContainer } from "../../core/ui/PageContainer";
+import { MonthPicker } from "../../core/ui/MonthPicker";
 import { Lock, TriangleAlert, FileText, Check, Users, Banknote, Coins, Landmark, Save } from "lucide-react";
 import { useTabPersistida } from "../../core/hooks/useTabPersistida";
 
@@ -33,17 +34,6 @@ function leitura(e: FolhaEspelho) {
 }
 const maskCpf = (c: string) => { const d = cpfDigits(c); return d.length === 11 ? `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}` : c; };
 const mesAtual = () => new Date().toISOString().slice(0, 7);
-// Desloca "YYYY-MM" por N meses.
-function mudarMes(comp: string, delta: number): string {
-  const ano = parseInt(comp.slice(0, 4)), mes = parseInt(comp.slice(5, 7)) - 1;
-  const d = new Date(ano, mes + delta, 1);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-}
-// Anos oferecidos no seletor: do ano atual +1 até 3 anos atrás.
-function anosDisponiveis(): number[] {
-  const y = new Date().getFullYear();
-  return [y + 1, y, y - 1, y - 2, y - 3];
-}
 
 // Cor da linha do colaborador pela pior observação (OK = neutro/verde).
 const OBS_META: Record<string, { cls: string; dot: string }> = {
@@ -170,14 +160,7 @@ export function FolhasPage() {
         <p className="text-sm text-gray-500">{activeRestaurant?.nome || "—"} · audita a folha do Senador contra gorjeta, adiantamento e integridade.</p>
         <div className="flex items-center gap-1.5">
           <label className="text-xs text-gray-500 mr-1">Competência</label>
-          <button type="button" onClick={() => setCompetencia(mudarMes(competencia, -1))} className="w-7 h-8 rounded-lg border border-gray-300 dark:border-gray-700 text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-800">‹</button>
-          <select value={parseInt(competencia.slice(5, 7)) - 1} onChange={(e) => setCompetencia(`${competencia.slice(0, 4)}-${String(parseInt(e.target.value) + 1).padStart(2, "0")}`)} className="px-2 py-1.5 text-sm rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 dark:text-gray-100">
-            {MESES.map((m, i) => <option key={i} value={i}>{m}</option>)}
-          </select>
-          <select value={competencia.slice(0, 4)} onChange={(e) => setCompetencia(`${e.target.value}-${competencia.slice(5, 7)}`)} className="px-2 py-1.5 text-sm rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 dark:text-gray-100">
-            {anosDisponiveis().map((a) => <option key={a} value={a}>{a}</option>)}
-          </select>
-          <button type="button" onClick={() => setCompetencia(mudarMes(competencia, 1))} className="w-7 h-8 rounded-lg border border-gray-300 dark:border-gray-700 text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-800">›</button>
+          <MonthPicker value={competencia} onChange={setCompetencia} />
         </div>
       </header>
 

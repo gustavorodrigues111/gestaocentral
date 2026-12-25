@@ -10,7 +10,8 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { collection, doc, getDoc, onSnapshot, query, where } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
 import { useAuth } from "../../core/auth/AuthContext";
-import { fmtAnoMes, fmtBRDateTime, pad2 } from "../../core/utils/date";
+import { fmtAnoMes, fmtBRDateTime, pad2, parseAnoMes } from "../../core/utils/date";
+import { MonthPicker } from "../../core/ui/MonthPicker";
 import { derivedScheduleForEmpregado } from "../../core/escala/horarios";
 import type {
   ApontamentoFuncionario,
@@ -297,13 +298,6 @@ export function InconformidadesTab({ rid, activeRestaurant }: Props) {
     };
   }, [todosStatusDoRest, anoMes.ano, anoMes.mes]);
 
-  function navegaMes(delta: number) {
-    setAnoMes((cur) => {
-      const d = new Date(cur.ano, cur.mes - 1 + delta, 1);
-      return { ano: d.getFullYear(), mes: d.getMonth() + 1 };
-    });
-    setSemanasFiltro(new Set());
-  }
 
   // ─── Apontamentos por empregado ────────────────────────────────────────────
   // O líder marca os checkboxes em cada inconformidade pra criar apontamentos
@@ -2191,21 +2185,10 @@ export function InconformidadesTab({ rid, activeRestaurant }: Props) {
         {/* Navegação de mês */}
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => navegaMes(-1)}
-              aria-label="Mês anterior"
-              className="text-lg leading-none px-2 py-1 rounded hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-600 dark:text-gray-300"
-            >←</button>
-            <div className="font-semibold text-sm text-gray-800 dark:text-gray-100 capitalize min-w-[140px] text-center">
-              {new Date(anoMes.ano, anoMes.mes - 1, 1).toLocaleDateString("pt-BR", { month: "long", year: "numeric" })}
-            </div>
-            <button
-              type="button"
-              onClick={() => navegaMes(1)}
-              aria-label="Próximo mês"
-              className="text-lg leading-none px-2 py-1 rounded hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-600 dark:text-gray-300"
-            >→</button>
+            <MonthPicker
+              value={fmtAnoMes(anoMes.ano, anoMes.mes)}
+              onChange={(v) => { setAnoMes(parseAnoMes(v)); setSemanasFiltro(new Set()); }}
+            />
             <button
               type="button"
               onClick={() => {

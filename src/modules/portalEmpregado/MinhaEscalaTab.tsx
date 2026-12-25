@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { collection, doc, getDocs, onSnapshot, query, where } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
-import { Button } from "../../core/ui/Button";
+import { MonthPicker } from "../../core/ui/MonthPicker";
 import { Lock, Hourglass, CheckSquare } from "lucide-react";
 import {
-  daysInMonth, fmtAnoMes, nomeMes, pad2, shiftMonth,
+  daysInMonth, fmtAnoMes, pad2, parseAnoMes,
 } from "../../core/utils/date";
-import { mesAntesDaFundacao } from "../../core/config/fundacao";
+import { AM_FUNDACAO } from "../../core/config/fundacao";
 import { derivedScheduleForEmpregado } from "../../core/escala/horarios";
 import { useAuth } from "../../core/auth/AuthContext";
 import { useCanAcao } from "../../core/auth/useCanAcao";
@@ -128,27 +128,17 @@ export function MinhaEscalaTab({ empregado, cargo, restaurantId }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [escala, derivado, ano, mes, dias]);
 
-  function navegarMes(delta: number) {
-    const next = shiftMonth(ano, mes, delta);
-    if (mesAntesDaFundacao(next.ano, next.mes)) return; // não navega antes da fundação
-    setAno(next.ano);
-    setMes(next.mes);
-  }
-  const semAnterior = mesAntesDaFundacao(shiftMonth(ano, mes, -1).ano, shiftMonth(ano, mes, -1).mes);
-
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between flex-wrap gap-2">
         <div className="text-sm text-gray-500 dark:text-gray-400">
           {cargo?.nome || empregado.nome}
         </div>
-        <div className="flex items-center gap-2">
-          <Button variant="secondary" size="sm" disabled={semAnterior} onClick={() => navegarMes(-1)}>←</Button>
-          <div className="px-4 py-1.5 rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 font-medium text-sm min-w-[140px] text-center">
-            {nomeMes(mes)} {ano}
-          </div>
-          <Button variant="secondary" size="sm" onClick={() => navegarMes(1)}>→</Button>
-        </div>
+        <MonthPicker
+          value={fmtAnoMes(ano, mes)}
+          onChange={(v) => { const p = parseAnoMes(v); setAno(p.ano); setMes(p.mes); }}
+          min={AM_FUNDACAO}
+        />
       </div>
 
       {/* Banner de status da escala — informa ao empregado se a prevista

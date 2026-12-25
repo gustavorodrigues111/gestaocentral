@@ -19,7 +19,8 @@ import {
 } from "lucide-react";
 import { Modal } from "../../core/ui/Modal";
 import { Input } from "../../core/ui/Input";
-import { nomeMes, pad2, shiftMonth } from "../../core/utils/date";
+import { nomeMes, pad2, shiftMonth, fmtAnoMes, parseAnoMes } from "../../core/utils/date";
+import { MonthPicker } from "../../core/ui/MonthPicker";
 import { montarLinhasPagamento, totaisDoLote, recalcularLinha } from "./calc";
 import { ajustePorEmpregadoPendente } from "./ajuste";
 import { AjustesTab } from "./AjustesTab";
@@ -144,7 +145,6 @@ export function Beneficios2Page() {
     .flatMap((a) => a.linhas.map((l) => ({ ...l, ref: `${nomeMes(a.mes)}/${a.ano}`, demissao: a.demissao || l.demissao })))
     .sort((a, b) => a.empregadoNome.localeCompare(b.empregadoNome, "pt-BR")), [ajustesDoPagamento]);
 
-  function irMes(delta: number) { const { ano: a, mes: m } = shiftMonth(ano, mes, delta); setAno(a); setMes(m); }
 
   async function confirmarPagamento() {
     if (!rid || loteAtivo || !podeConfig) return;
@@ -232,11 +232,11 @@ export function Beneficios2Page() {
       <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
         <p className="text-xs text-gray-500 min-w-0">{rest?.nome} · Pagamento (escala prevista)</p>
         {aba === "pagamento" && (
-          <div className="flex items-center gap-1">
-            <button type="button" onClick={() => irMes(-1)} className="w-8 h-8 rounded-lg border border-gray-200 dark:border-gray-800 text-gray-600 dark:text-gray-300">◀</button>
-            <div className="px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-800 text-sm font-semibold text-gray-800 dark:text-gray-100 min-w-[130px] text-center">{nomeMes(mes)} {ano}</div>
-            <button type="button" onClick={() => irMes(1)} className="w-8 h-8 rounded-lg border border-gray-200 dark:border-gray-800 text-gray-600 dark:text-gray-300">▶</button>
-          </div>
+          <MonthPicker
+            value={fmtAnoMes(ano, mes)}
+            onChange={(v) => { const p = parseAnoMes(v); setAno(p.ano); setMes(p.mes); }}
+            chip
+          />
         )}
       </header>
 

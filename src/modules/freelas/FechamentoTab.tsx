@@ -5,6 +5,7 @@ import { db } from "../../core/firebase/config";
 import { sanitizeForFirestore } from "../../core/firebase/sanitize";
 import { useAuth } from "../../core/auth/AuthContext";
 import { Button } from "../../core/ui/Button";
+import { MonthPicker } from "../../core/ui/MonthPicker";
 import {
   AREAS, type Area, type Cargo, type Empregado, type EscalaMes, type FreelaMensalistaLinha,
   type FreelaPagamento, type FreelaPagamentoResumoPessoa, type FreelaShift, type FreelaTurnoSnapshot,
@@ -18,13 +19,6 @@ import { diasNoMes, diasRemuneracaoMensalista, gorjetaMensalDe, mensalistasAtivo
 import { calcularDivisaoDia, calcularValorLiquido } from "../gorjetas/calc";
 import { getActiveSplitVersion } from "../gorjetas/splitRules";
 import { nomeMes, fmtBRDateTime } from "../../core/utils/date";
-
-// Desloca a competência "YYYY-MM" em ±N meses.
-function shiftMes(comp: string, delta: number): string {
-  const [a, m] = comp.split("-").map(Number);
-  const d = new Date(a, (m - 1) + delta, 1);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-}
 
 // Máscara de moeda "centavos da direita": dígitos preenchem a partir dos
 // centavos. Ex: "1621" → "16,21", "162100" → "1.621,00".
@@ -564,13 +558,7 @@ export function FechamentoTab({ restaurantId, restaurant, shifts, pagamentos, po
             <CalendarDays size={14} className="inline align-[-2px] mr-1" />Freela mensalistas
             <span className="ml-2 text-[11px] text-gray-500 font-normal">remuneração do mês (proporcional aos dias) + gorjeta</span>
           </h3>
-          <div className="inline-flex items-center rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900">
-            <button type="button" onClick={() => setCompetencia(shiftMes(competencia, -1))}
-              className="px-2.5 py-1.5 text-gray-500 hover:text-indigo-600 dark:hover:text-indigo-400" aria-label="Mês anterior">◀</button>
-            <span className="px-3 text-sm font-semibold text-gray-900 dark:text-gray-100 min-w-[120px] text-center">{nomeMes(mes)}/{ano}</span>
-            <button type="button" onClick={() => setCompetencia(shiftMes(competencia, 1))}
-              className="px-2.5 py-1.5 text-gray-500 hover:text-indigo-600 dark:hover:text-indigo-400" aria-label="Próximo mês">▶</button>
-          </div>
+          <MonthPicker value={competencia} onChange={setCompetencia} />
         </div>
         {mensalistas.length === 0 ? (
           <EmptyState texto={`Nenhum freela mensalista ativo em ${nomeMes(mes)}/${ano}. (Marque "Freela mensalista" no cadastro do empregado com o período.)`} />

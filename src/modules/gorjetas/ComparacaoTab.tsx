@@ -18,6 +18,7 @@ import { collection, doc, onSnapshot, query, where } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
 import { Modal } from "../../core/ui/Modal";
 import { Button } from "../../core/ui/Button";
+import { MonthPicker } from "../../core/ui/MonthPicker";
 import { Palmtree, TriangleAlert, Ban, FileText, ArrowDown } from "lucide-react";
 import { nomeMes } from "../../core/utils/date";
 import { getActiveSplitVersion } from "./splitRules";
@@ -353,18 +354,12 @@ export function ComparacaoTab({ rid, restaurantNome, empregados, cargos, splitVe
       <div className="flex flex-wrap items-end gap-3 rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-900/40 p-3">
         <div className="flex flex-col gap-1">
           <label className="text-[11px] font-semibold text-gray-500 dark:text-gray-400">Mês A</label>
-          <select value={mesA} onChange={(e) => setMesA(e.target.value)}
-            className="h-9 px-2.5 text-sm rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 dark:text-gray-100">
-            {mesesOpcoes.map((ym) => <option key={ym} value={ym}>{labelMes(ym)}</option>)}
-          </select>
+          <MonthPicker value={mesA} onChange={setMesA} semFuturo />
         </div>
         <span className="pb-2 text-gray-400">×</span>
         <div className="flex flex-col gap-1">
           <label className="text-[11px] font-semibold text-gray-500 dark:text-gray-400">Mês B</label>
-          <select value={mesB} onChange={(e) => setMesB(e.target.value)}
-            className="h-9 px-2.5 text-sm rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 dark:text-gray-100">
-            {mesesOpcoes.map((ym) => <option key={ym} value={ym}>{labelMes(ym)}</option>)}
-          </select>
+          <MonthPicker value={mesB} onChange={setMesB} semFuturo />
         </div>
         <div className="flex-1" />
         <div className="flex items-center gap-3">

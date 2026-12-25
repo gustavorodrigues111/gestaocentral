@@ -24,7 +24,8 @@ import { collection, onSnapshot, query, where } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
 import { Button } from "../../core/ui/Button";
 import { ArrowDown } from "lucide-react";
-import { pad2 } from "../../core/utils/date";
+import { pad2, fmtAnoMes, parseAnoMes } from "../../core/utils/date";
+import { MonthPicker } from "../../core/ui/MonthPicker";
 import { listarStatusDoRestaurante } from "../../core/excecoes/statusSemana";
 import type { Cargo, Empregado, ExcecaoStatusSemana } from "../../core/types";
 import { empregadoBatePonto } from "../../core/types";
@@ -67,13 +68,6 @@ const RULE_TO_METRICA: Partial<Record<ExceptionRuleId, MetricaKey>> = {
   faltaSemAjuste:         "faltaInjustificada",
 };
 
-function fmtMesAno(ano: number, mes: number): string {
-  return new Date(ano, mes - 1, 1).toLocaleDateString("pt-BR", {
-    month: "long",
-    year: "numeric",
-  });
-}
-
 // "—" pra zero (zero é "sem nada nessa coluna"); número pra >0
 function fmtCell(n: number): string {
   return n === 0 ? "—" : String(n);
@@ -110,13 +104,6 @@ export function ResumoMesTab({ rid }: Props) {
     ano: hojeRef.getFullYear(),
     mes: hojeRef.getMonth() + 1,
   });
-
-  function navegaMes(delta: number) {
-    setAnoMes((cur) => {
-      const d = new Date(cur.ano, cur.mes - 1 + delta, 1);
-      return { ano: d.getFullYear(), mes: d.getMonth() + 1 };
-    });
-  }
 
   // ─── Empregados (filtrados depois por bate-ponto + restaurante) ───────
   const [empregados, setEmpregados] = useState<Empregado[]>([]);
@@ -336,21 +323,10 @@ export function ResumoMesTab({ rid }: Props) {
       <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl p-4 mb-4">
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => navegaMes(-1)}
-              aria-label="Mês anterior"
-              className="text-lg leading-none px-2 py-1 rounded hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-600 dark:text-gray-300"
-            >←</button>
-            <div className="font-semibold text-sm text-gray-800 dark:text-gray-100 capitalize min-w-[160px] text-center">
-              Resumo de {fmtMesAno(anoMes.ano, anoMes.mes)}
-            </div>
-            <button
-              type="button"
-              onClick={() => navegaMes(1)}
-              aria-label="Próximo mês"
-              className="text-lg leading-none px-2 py-1 rounded hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-600 dark:text-gray-300"
-            >→</button>
+            <MonthPicker
+              value={fmtAnoMes(anoMes.ano, anoMes.mes)}
+              onChange={(v) => setAnoMes(parseAnoMes(v))}
+            />
             <button
               type="button"
               onClick={() => {

@@ -8,7 +8,7 @@ import { useRestaurant } from "../../core/restaurant/RestaurantContext";
 import { canConfig, canUse, unidadesAcessiveis } from "../../core/auth/permissions";
 import { useCanAcao } from "../../core/auth/useCanAcao";
 import { Button } from "../../core/ui/Button";
-import { MesContextoBanner } from "../../core/ui/MesContextoBanner";
+import { MonthPicker } from "../../core/ui/MonthPicker";
 import { ModuleConfigButton } from "../../core/ui/ModuleConfigButton";
 import {
   Lock, Banknote, CalendarDays, BarChart3, TrendingUp, ArrowUp, Megaphone,
@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { sanitizeForFirestore } from "../../core/firebase/sanitize";
 import {
-  daysInMonth, dowShort, fmtAnoMes, fmtBR as fmtDataBR, pad2, parseYmd, shiftMonth,
+  daysInMonth, dowShort, fmtAnoMes, fmtBR as fmtDataBR, pad2, parseAnoMes, parseYmd,
 } from "../../core/utils/date";
 import type { Cargo, Empregado, EscalaMes, FreelaShift, Gorjeta, SplitVersion, Unidade } from "../../core/types";
 import { getActiveSplitVersion } from "./splitRules";
@@ -204,12 +204,6 @@ export function GorjetasPage() {
     return { bruto, liquido, dias: datasUnicas.size, lancamentos: fonte.length };
   }, [gorjetas, splitVersions, filtroUnidadeId, unidades]);
 
-  function navegarMes(delta: number) {
-    const next = shiftMonth(ano, mes, delta);
-    setAno(next.ano);
-    setMes(next.mes);
-  }
-
   if (!activeRestaurant) {
     return <div className="text-gray-500">Selecione um restaurante.</div>;
   }
@@ -305,7 +299,9 @@ export function GorjetasPage() {
         </div>
       </div>
 
-      <MesContextoBanner ano={ano} mes={mes} onPrev={() => navegarMes(-1)} onNext={() => navegarMes(1)} />
+      <div className="mb-4">
+        <MonthPicker value={fmtAnoMes(ano, mes)} onChange={(v) => { const p = parseAnoMes(v); setAno(p.ano); setMes(p.mes); }} size="md" chip />
+      </div>
 
       {/* Tabs */}
       <div className="flex border-b border-gray-200 dark:border-gray-800 mb-4">

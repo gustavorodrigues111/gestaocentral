@@ -9,14 +9,15 @@ import { useCanAcao } from "../../core/auth/useCanAcao";
 import { SelfServiceRedirect } from "../../core/auth/SemPermissaoCard";
 import { Button } from "../../core/ui/Button";
 import { useTabPersistida } from "../../core/hooks/useTabPersistida";
-import { MesContextoBanner, tintaVersao } from "../../core/ui/MesContextoBanner";
+import { tintaVersao } from "../../core/ui/MesContextoBanner";
+import { MonthPicker } from "../../core/ui/MonthPicker";
 import { Modal } from "../../core/ui/Modal";
 import { Input } from "../../core/ui/Input";
 import { AjustesSolicitadosTab } from "./AjustesSolicitadosTab";
 import { fetchMotivosAfastamento, lancarAfastamento, fetchRoster, type MotivoAfastamento } from "../../core/ponto/solidesPontoClient";
 import type { PontoColaborador } from "../../core/ponto/analise";
 import {
-  daysInMonth, dowShort, fmtAnoMes, fmtBR, nomeMes, pad2, parseYmd, shiftMonth, ymd as ymdFromDate,
+  daysInMonth, dowShort, fmtAnoMes, fmtBR, nomeMes, pad2, parseAnoMes, parseYmd, shiftMonth, ymd as ymdFromDate,
 } from "../../core/utils/date";
 import type { Area, Cargo, Empregado, EscalaMes, Modalidade, ScheduleStatus, SundaySwap, Unidade, EscalaFase, AjusteEscalaMeta, AtrasoEscalaMeta } from "../../core/types";
 import { AREAS, ESCALA_FASE_LABEL, ESCALA_FASE_LUCIDE, getEscalaFase, AJUSTE_MOTIVO_LABEL } from "../../core/types";
@@ -667,12 +668,6 @@ export function EscalaPage({ modo }: { modo?: "praticada" } = {}) {
     setVersao("prevista");
   }
 
-  function navegarMes(delta: number) {
-    const next = shiftMonth(ano, mes, delta);
-    setAno(next.ano);
-    setMes(next.mes);
-  }
-
   // ── Exportar PDF da escala ──────────────────────────────────────────
   // Abre o modal de exportação (escolhe unidade/área + pré-visualiza antes de
   // baixar). A geração do PDF em si fica dentro do ExportarEscalaModal.
@@ -759,23 +754,33 @@ export function EscalaPage({ modo }: { modo?: "praticada" } = {}) {
   return (
     <div>
       {tabBar}
-      <MesContextoBanner
-        ano={ano}
-        mes={mes}
-        onPrev={() => navegarMes(-1)}
-        onNext={() => navegarMes(1)}
-        versao={versao}
-        extra={
-          <div className={`text-xs font-bold uppercase tracking-wider px-2 py-1 rounded ${
-            fase === "em_planejamento"   ? "bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300" :
-            fase === "prevista_fechada"  ? "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300" :
-            fase === "vt_pago"           ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300" :
-            "bg-gray-200 text-gray-700 dark:bg-gray-800 dark:text-gray-300"
-          }`}>
-            {(() => { const Ic = ESCALA_FASE_LUCIDE[fase]; return <Ic size={12} className="inline align-[-2px] mr-1"/>; })()} {ESCALA_FASE_LABEL[fase]}
-          </div>
-        }
-      />
+      <div className="mb-4">
+        <MonthPicker
+          value={fmtAnoMes(ano, mes)}
+          onChange={(v) => { const p = parseAnoMes(v); setAno(p.ano); setMes(p.mes); }}
+          size="md"
+          chip
+          extra={
+            <>
+              {versao && (
+                <span className={`text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full inline-flex items-center gap-1 ${
+                  versao === "prevista" ? "bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300" : "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300"
+                }`}>
+                  {versao === "prevista" ? <><PenLine size={11}/> Prevista</> : <><CheckSquare size={11}/> Praticada</>}
+                </span>
+              )}
+              <div className={`text-xs font-bold uppercase tracking-wider px-2 py-1 rounded ${
+                fase === "em_planejamento"   ? "bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300" :
+                fase === "prevista_fechada"  ? "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300" :
+                fase === "vt_pago"           ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300" :
+                "bg-gray-200 text-gray-700 dark:bg-gray-800 dark:text-gray-300"
+              }`}>
+                {(() => { const Ic = ESCALA_FASE_LUCIDE[fase]; return <Ic size={12} className="inline align-[-2px] mr-1"/>; })()} {ESCALA_FASE_LABEL[fase]}
+              </div>
+            </>
+          }
+        />
+      </div>
 
       {/* Toggle Prevista / Real + status */}
       <div className="flex items-center justify-between gap-3 mb-3 flex-wrap">

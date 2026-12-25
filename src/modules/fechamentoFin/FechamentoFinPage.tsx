@@ -25,6 +25,7 @@ import { Link as LinkIcon, MessageSquare, Calculator } from "lucide-react";
 import { Modal } from "../../core/ui/Modal";
 import type { Pessoa, ModuleId } from "../../core/types";
 import { PageContainer } from "../../core/ui/PageContainer";
+import { MonthPicker } from "../../core/ui/MonthPicker";
 import { useTabPersistida } from "../../core/hooks/useTabPersistida";
 
 // ───────────────────────── Tipos locais do módulo ──────────────────────────
@@ -85,7 +86,6 @@ const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julh
 const uid = () => Math.random().toString(36).slice(2, 10);
 const compAtual = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; };
 const compLabel = (c: string) => { const [y, m] = c.split("-"); return `${MESES[Number(m) - 1] || "?"}/${y}`; };
-const compShift = (c: string, delta: number) => { const [y, m] = c.split("-").map(Number); const d = new Date(y, m - 1 + delta, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; };
 const cor = (i: number) => ["#b91c1c", "#0e7490", "#a16207", "#7c3aed", "#15803d", "#be185d", "#0f766e", "#c2410c"][i % 8];
 
 // ── Resolução de prazo (offset → data real da competência) ──
@@ -230,11 +230,7 @@ export function FechamentoFinPage() {
       {/* Cabeçalho */}
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
         {/* Seletor de competência */}
-        <div className="flex items-center gap-1 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900">
-          <button className="px-3 py-2 text-gray-500 hover:text-gray-900 dark:hover:text-gray-100" onClick={() => setComp(compShift(comp, -1))} title="Mês anterior">‹</button>
-          <span className="px-2 py-2 text-sm font-semibold text-gray-900 dark:text-gray-100 tabular-nums min-w-[120px] text-center">{compLabel(comp)}</span>
-          <button className="px-3 py-2 text-gray-500 hover:text-gray-900 dark:hover:text-gray-100" onClick={() => setComp(compShift(comp, 1))} title="Próximo mês">›</button>
-        </div>
+        <MonthPicker value={comp} onChange={setComp} size="md" />
       </div>
 
       {/* Abas */}

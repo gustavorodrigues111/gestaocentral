@@ -44,9 +44,9 @@ import { useAbrirWhatsapp } from "../../core/whatsapp/roteios";
 import { useTodasPessoas } from "../../core/pessoas/PessoasContext";
 import type { PontoColaborador } from "../../core/ponto/analise";
 import { nomeMes } from "../../core/utils/date";
+import { MonthPicker } from "../../core/ui/MonthPicker";
 
 const labelComp = (ym: string) => { const [y, m] = ym.split("-"); return `${nomeMes(Number(m))}/${y}`; };
-const addMes = (ym: string, n: number) => { const [y, m] = ym.split("-").map(Number); const d = new Date(y, m - 1 + n, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; };
 
 type BatidaDoc = { id: string; empresaKey: string; punchId?: string; employeeId?: string | null; cpf?: string | null; date?: string | null; dateIn?: number | null; dateOut?: number | null; excluded?: boolean; status?: string | null; edited?: boolean; raw?: { employee?: { name?: string }; employeeName?: string } };
 
@@ -292,7 +292,6 @@ export function PtrpApuracaoTab({ mode = "conferencia" }: { mode?: "conferencia"
   const cct = useMemo(() => cctVigenteEm(ccts, shortCode, `${comp}-15`), [ccts, shortCode, comp]);
   const [ano, mes] = comp.split("-").map(Number);
   const diasDoMes = new Date(ano, mes, 0).getDate();
-  const mesesOpcoes = useMemo(() => { const out: string[] = []; let c = compAtual(); for (let i = 0; i < 24; i++) { out.push(c); c = addMes(c, -1); } return out; }, []);
   const feriadosSet = useMemo(() => feriadosDoAno(ano, cct), [ano, cct]);
 
   const cargoPorId = useMemo(() => Object.fromEntries(cargos.map(c => [c.id, c])), [cargos]);
@@ -1171,13 +1170,7 @@ export function PtrpApuracaoTab({ mode = "conferencia" }: { mode?: "conferencia"
       {mode !== "comparar" && (
       <div className="flex items-center gap-2 flex-wrap mb-2">
         <span className="text-sm font-semibold text-gray-800 dark:text-gray-100 inline-flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />{activeRestaurant?.nome} · {shortCode}</span>
-        <div className="inline-flex items-center rounded-lg border border-gray-300 dark:border-gray-700 overflow-hidden">
-          <button type="button" onClick={() => setComp(addMes(comp, -1))} className="px-2 py-1.5 text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800" title="Mês anterior">‹</button>
-          <select value={comp} onChange={e => setComp(e.target.value)} className="px-2 py-1.5 text-sm bg-white dark:bg-gray-900 dark:text-gray-100 font-medium border-x border-gray-200 dark:border-gray-700 focus:outline-none">
-            {mesesOpcoes.map(m => <option key={m} value={m}>{labelComp(m)}</option>)}
-          </select>
-          <button type="button" onClick={() => setComp(addMes(comp, 1))} disabled={comp >= compAtual()} className="px-2 py-1.5 text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 disabled:opacity-30" title="Próximo mês">›</button>
-        </div>
+        <MonthPicker value={comp} onChange={setComp} semFuturo chip />
         <label className="text-xs inline-flex items-center gap-1.5 text-gray-600 dark:text-gray-300 cursor-pointer" title="Mostra também quem foi demitido, no período em que esteve ativo (admissão→demissão)">
           <input type="checkbox" checked={incluirDemitidos} onChange={e => setIncluirDemitidos(e.target.checked)} className="w-3.5 h-3.5 accent-indigo-600" /> Incluir demitidos
         </label>

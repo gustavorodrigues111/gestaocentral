@@ -16,6 +16,7 @@ import { analisarPonto, ROTULOS, type Ocorrencia, type PontoColaborador, type Po
 import { fetchPunches } from "../../core/excecoes/solidesClient";
 import type { SolidesPunch } from "../../core/excecoes/types";
 import { Modal } from "../../core/ui/Modal";
+import { MonthPicker } from "../../core/ui/MonthPicker";
 import { useAuth } from "../../core/auth/AuthContext";
 import { useAbrirWhatsapp } from "../../core/whatsapp/roteios";
 import { canConfig } from "../../core/auth/permissions";
@@ -215,16 +216,6 @@ export function FechamentoTab({
   const [modalAfast, setModalAfast] = useState<{ employeeId: number; colaborador: string; data: string } | null>(null);
 
   const shortCode = activeRestaurant.shortCode || "";
-  // Opções do seletor de mês (últimos 18 meses + o mês atual selecionado).
-  const mesesOpcoes = useMemo(() => {
-    const out: string[] = [];
-    const now = new Date();
-    let y = now.getFullYear();
-    let m = now.getMonth() + 1;
-    for (let i = 0; i < 18; i++) { out.push(`${y}-${pad(m)}`); m--; if (m < 1) { m = 12; y--; } }
-    if (!out.includes(mes)) out.unshift(mes);
-    return out;
-  }, [mes]);
   const empAppPorCpf = useMemo(() => {
     const m = new Map<string, Empregado>();
     for (const e of empregados) { const c = soDigitos(e.cpf); if (c) m.set(c, e); }
@@ -979,10 +970,7 @@ export function FechamentoTab({
         <div className="flex flex-wrap items-end gap-3">
           <div className="flex flex-col gap-1 shrink-0">
             <label className="text-[11px] font-semibold text-gray-500 dark:text-gray-400">Mês</label>
-            <select value={mes} onChange={(e) => { setSelEmp(""); setMes(e.target.value); }}
-              className="h-9 px-2.5 text-sm rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 dark:text-gray-100">
-              {mesesOpcoes.map((ym) => <option key={ym} value={ym}>{nomeMes(ym)}</option>)}
-            </select>
+            <MonthPicker value={mes} onChange={(v) => { setSelEmp(""); setMes(v); }} semFuturo size="md" />
           </div>
           {/* Faixa de dias dentro do mês (padrão = mês inteiro) */}
           <div className="flex flex-col gap-1 shrink-0">
