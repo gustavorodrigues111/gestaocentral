@@ -10,6 +10,7 @@ import { sanitizeForFirestore } from "../../core/firebase/sanitize";
 import { useAuth } from "../../core/auth/AuthContext";
 import { Modal } from "../../core/ui/Modal";
 import { Button } from "../../core/ui/Button";
+import { DateField } from "../../core/ui/DateField";
 import { Save } from "lucide-react";
 import type { ParametrosCCT, TipoAbono, FeriadoMunicipal } from "../../core/ptrp/tipos";
 import { cctQuibebe, cctSaoPaulo, cctBelem } from "../../core/ptrp/cctTemplates";
@@ -115,8 +116,8 @@ export function PtrpCctEditor({ empresaKey, inicial, onClose }: { empresaKey: st
           <Txt label="Nome da convenção" d="Ex.: SINTHORESP/SINDRESBAR-SP 2025/2027" value={p.cctNome} onChange={v => set({ cctNome: v })} />
           <Txt label="Sindicato" value={p.sindicato || ""} onChange={v => set({ sindicato: v })} />
           <div className="grid grid-cols-2 gap-2">
-            <Txt label="Vigência — de" d="Data-base (início)" type="date" value={p.vigenciaDe} onChange={v => set({ vigenciaDe: v })} />
-            <Txt label="até" type="date" value={p.vigenciaAte} onChange={v => set({ vigenciaAte: v })} />
+            <DateField label="Vigência — de" value={p.vigenciaDe} onChange={e => set({ vigenciaDe: e.target.value })} />
+            <DateField label="até" value={p.vigenciaAte} onChange={e => set({ vigenciaAte: e.target.value })} />
           </div>
           <Chk label="CCT vigente" d="Desmarque se venceu e ainda não renovou (ex.: Belém 2024/2025)." value={p.vigente} onChange={v => set({ vigente: v })} />
           <div className="flex flex-col gap-0.5">

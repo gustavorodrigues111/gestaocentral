@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { DateField } from "../../core/ui/DateField";
 import type { CSSProperties } from "react";
 import { useParams } from "react-router-dom";
 import { collection, doc, getDocs, query, setDoc, where } from "firebase/firestore";
@@ -461,8 +462,7 @@ export function EventosPublicaPage() {
         {/* Data (+ alternativa só no form completo) */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <FormField label="Data desejada *">
-            <input
-              type="date"
+            <DateField
               value={form.dataDesejada}
               onChange={(e) => update("dataDesejada", e.target.value)}
               className={fieldInputCls}
@@ -470,8 +470,7 @@ export function EventosPublicaPage() {
           </FormField>
           {!ehLobozo && (
           <FormField label="Alternativa (opcional)">
-            <input
-              type="date"
+            <DateField
               value={form.dataAlternativa}
               onChange={(e) => update("dataAlternativa", e.target.value)}
               className={fieldInputCls}

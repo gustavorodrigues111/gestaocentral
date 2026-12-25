@@ -12,7 +12,7 @@ import { useTabPersistida } from "../../core/hooks/useTabPersistida";
 import { tintaVersao } from "../../core/ui/MesContextoBanner";
 import { MonthPicker } from "../../core/ui/MonthPicker";
 import { Modal } from "../../core/ui/Modal";
-import { Input } from "../../core/ui/Input";
+import { DateField } from "../../core/ui/DateField";
 import { AjustesSolicitadosTab } from "./AjustesSolicitadosTab";
 import { fetchMotivosAfastamento, lancarAfastamento, fetchRoster, type MotivoAfastamento } from "../../core/ponto/solidesPontoClient";
 import type { PontoColaborador } from "../../core/ponto/analise";
@@ -2241,15 +2241,13 @@ function MarcarFeriasLoteModal({
         </div>
 
         <div className="grid grid-cols-2 gap-3">
-          <Input
+          <DateField
             label="Início *"
-            type="date"
             value={dataInicio}
             onChange={(e) => setDataInicio(e.target.value)}
           />
-          <Input
+          <DateField
             label="Fim *"
-            type="date"
             value={dataFim}
             onChange={(e) => setDataFim(e.target.value)}
           />

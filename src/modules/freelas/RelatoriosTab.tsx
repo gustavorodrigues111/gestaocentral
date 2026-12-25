@@ -9,6 +9,7 @@ import { Download } from "lucide-react";
 import { collection, onSnapshot, query, where } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
 import { Button } from "../../core/ui/Button";
+import { DateField } from "../../core/ui/DateField";
 import { todayYmd } from "../../core/utils/date";
 import type {
   Area, Cargo, Empregado, EscalaMes, FreelaShift, Gorjeta, SplitVersion, Unidade,
@@ -191,14 +192,12 @@ export function RelatoriosTab({ restaurantId, restaurantNome, unidades, shifts }
     } finally { setExportando(false); }
   }
 
-  const inp = "px-3 py-2 text-sm rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 dark:text-gray-100";
-
   return (
     <div className="max-w-4xl">
       {/* Filtros */}
       <div className="flex flex-wrap items-end gap-3 mb-4">
-        <div className="flex flex-col gap-1"><label className="text-xs font-semibold text-gray-600 dark:text-gray-400">De</label><input type="date" value={de} max={ate} onChange={e => setDe(e.target.value)} className={inp} /></div>
-        <div className="flex flex-col gap-1"><label className="text-xs font-semibold text-gray-600 dark:text-gray-400">Até</label><input type="date" value={ate} min={de} onChange={e => setAte(e.target.value)} className={inp} /></div>
+        <div className="flex flex-col gap-1"><label className="text-xs font-semibold text-gray-600 dark:text-gray-400">De</label><DateField value={de} max={ate} onChange={e => setDe(e.target.value)} /></div>
+        <div className="flex flex-col gap-1"><label className="text-xs font-semibold text-gray-600 dark:text-gray-400">Até</label><DateField value={ate} min={de} onChange={e => setAte(e.target.value)} /></div>
         <div className="flex gap-2 ml-auto">
           <Button variant="secondary" size="sm" onClick={() => void exportarPDF("resumido")} disabled={exportando || areas.length === 0}><span className="inline-flex items-center gap-1.5"><Download size={14} /> PDF resumido</span></Button>
           <Button size="sm" onClick={() => void exportarPDF("expandido")} disabled={exportando || areas.length === 0}><span className="inline-flex items-center gap-1.5"><Download size={14} /> PDF expandido</span></Button>

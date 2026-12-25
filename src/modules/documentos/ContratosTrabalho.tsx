@@ -13,6 +13,7 @@ import { sanitizeForFirestore } from "../../core/firebase/sanitize";
 import { useAuth } from "../../core/auth/AuthContext";
 import { Button } from "../../core/ui/Button";
 import { Input } from "../../core/ui/Input";
+import { DateField } from "../../core/ui/DateField";
 import type { Admissao, Cargo } from "../../core/types";
 import { authHeader } from "../../core/firebase/idToken";
 import { gerarContratoDocx, baixarDocxBase64 } from "./contratoApi";
@@ -401,9 +402,9 @@ export function ContratosTrabalho({ rid, restaurants }: { rid: string; restauran
 
           <Bloco icon={<PenLine size={14} />} titulo="Contrato" tag="confirmar" tagCor="ask">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <Input label="Início" type="date" value={dataInicio} onChange={e => setDataInicio(e.target.value)} />
+              <DateField label="Início" value={dataInicio} onChange={e => setDataInicio(e.target.value)} />
               <Input label="Cidade" value={cidade} onChange={e => setCidade(e.target.value)} />
-              <Input label="Assinatura" type="date" value={dataAssin} onChange={e => setDataAssin(e.target.value)} />
+              <DateField label="Assinatura" value={dataAssin} onChange={e => setDataAssin(e.target.value)} />
             </div>
             <p className="text-[11px] text-gray-400 mt-2.5">Experiência 45+45 e pagamento no 5º dia útil são o padrão do script. Plano de saúde não se aplica (cláusula removida automaticamente).</p>
           </Bloco>

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { DateField } from "../../core/ui/DateField";
 import type { CSSProperties, ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
@@ -848,9 +849,8 @@ export function ReservasPublicaPage() {
                   {/* Input invisível em cima — recebe o tap e abre native picker.
                       opacity:0 + width/height 100% absoluto = botão "fantasma"
                       que captura cliques. cursor:pointer pra UX consistente. */}
-                  <input
+                  <DateField
                     ref={dateInputRef}
-                    type="date"
                     value={data}
                     min={hojeISO}
                     max={dataMaxima}

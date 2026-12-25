@@ -5,6 +5,7 @@
 // Dois fluxos: CONTA ABERTA (fica consumindo) × TO-GO (lança e fecha na hora).
 // Produto pode ser por PESO (preço/kg, lança-se o peso) — balança Prix 4 depois.
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { DateField } from "../../core/ui/DateField";
 import { useParams } from "react-router-dom";
 import { Plus, Printer, Trash2, X, Scale, Package, Search, Check, Receipt, Minus, User, Tag, Eye, Clock, ChevronLeft, ChevronRight, LogOut, Menu, BarChart3, Store, CreditCard, Banknote, Copy, Pencil, MapPin, ShieldCheck, KeyRound, RotateCcw, UserCheck, Coffee, Users, QrCode } from "lucide-react";
 import { useAuth } from "../../core/auth/AuthContext";
@@ -2871,9 +2872,9 @@ function RelatorioComandas({ comandas, categorias, onAbrir }: { comandas: Comand
       </div>
       {preset === "custom" && (
         <div className="flex items-center justify-center gap-2 text-sm">
-          <input type="date" value={de} max={ate} onChange={(e) => setDe(e.target.value)} className="h-9 px-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900" />
+          <DateField value={de} max={ate} onChange={(e) => setDe(e.target.value)} />
           <span className="text-gray-400">até</span>
-          <input type="date" value={ate} min={de} onChange={(e) => setAte(e.target.value)} className="h-9 px-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900" />
+          <DateField value={ate} min={de} onChange={(e) => setAte(e.target.value)} />
         </div>
       )}
       <div className="flex items-center justify-center gap-2 text-[12px] text-gray-500">

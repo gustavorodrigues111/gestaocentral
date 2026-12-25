@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import { useRestaurant } from "../../core/restaurant/RestaurantContext";
 import { Button } from "../../core/ui/Button";
+import { DateField } from "../../core/ui/DateField";
 import { db } from "../../core/firebase/config";
 import { useTodasPessoas, usePessoasAtivasLista } from "../../core/pessoas/PessoasContext";
 import { criarTarefa, softDeleteTarefa, marcarSubtarefa, adicionarComentario, atualizarTarefa } from "./repository";
@@ -1347,11 +1348,10 @@ function CustomFieldsSection({ tarefa, subprojetos, autor }: {
                 />
               )}
               {field.tipo === "data" && (
-                <input
-                  type="date"
+                <DateField
                   value={typeof valor === "string" ? valor : ""}
                   onChange={(e) => salvarValor(field.id, e.target.value || null)}
-                  className="w-full px-2 py-1 rounded-md border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm"
+                  className="w-full"
                 />
               )}
               {field.tipo === "select" && (
@@ -1899,11 +1899,9 @@ function SubtarefasSection({ tarefa, autor, pessoas, novaSubtarefa, setNovaSubta
                   </label>
                   <label className="flex items-center gap-1.5">
                     <span className="text-gray-500 dark:text-gray-400">Prazo:</span>
-                    <input
-                      type="date"
+                    <DateField
                       value={st.prazo || ""}
                       onChange={(e) => setPrazo(st.id, e.target.value || null)}
-                      className="px-1.5 py-0.5 rounded border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-xs"
                     />
                     {st.prazo && (
                       <button

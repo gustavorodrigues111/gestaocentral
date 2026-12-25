@@ -5,6 +5,7 @@ import { db } from "../../core/firebase/config";
 import { useAuth } from "../../core/auth/AuthContext";
 import { Modal } from "../../core/ui/Modal";
 import { Input } from "../../core/ui/Input";
+import { DateField } from "../../core/ui/DateField";
 import { Button } from "../../core/ui/Button";
 import { sanitizeForFirestore } from "../../core/firebase/sanitize";
 import { todayYmd } from "../../core/utils/date";
@@ -142,7 +143,7 @@ export function OcorrenciaModal({ ocorrencia, empregados, cargos, restaurantId, 
     <Modal title={isNew ? "+ Nova ocorrência" : `Editar — ${ocorrencia.titulo}`} onClose={onClose} maxWidth="max-w-2xl">
       <div className="space-y-3">
         <div className="grid grid-cols-2 gap-3">
-          <Input label="Data *" type="date" value={data} onChange={(e) => setData(e.target.value)} />
+          <DateField label="Data *" value={data} onChange={(e) => setData(e.target.value)} />
           <Input label="Hora" type="time" value={hora} onChange={(e) => setHora(e.target.value)} />
         </div>
 

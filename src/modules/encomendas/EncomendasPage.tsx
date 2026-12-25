@@ -11,6 +11,7 @@
 //  só registra; exportação é botão (PDF da comanda / XLSX / produção).
 // ════════════════════════════════════════════════════════════════════════════
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { DateField } from "../../core/ui/DateField";
 import { useParams } from "react-router-dom";
 import {
   Package, ClipboardList, ChefHat, BookOpen, Settings, Plus, Minus, Trash2,
@@ -686,7 +687,7 @@ function WizardNovo(props: {
                 </button>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div><label className={LBL}>Data*</label><input className={INP} type="date" value={data} onChange={e => setData(e.target.value)} /></div>
+                <div><label className={LBL}>Data*</label><DateField className="w-full" value={data} onChange={e => setData(e.target.value)} /></div>
                 <div><label className={LBL}>Horário*</label><input className={INP} type="time" step={900} value={hora} onChange={e => setHora(e.target.value)} /></div>
               </div>
 
@@ -1299,7 +1300,7 @@ function PagamentoModal({ p, me, onClose }: { p: Encomenda; me: Me; onClose: () 
                 ))}
               </div>
             </div>
-            <div><label className={LBL}>Data do pagamento</label><input type="date" className={`${INP} max-w-[200px]`} value={pagoEm} onChange={e => setPagoEm(e.target.value)} /></div>
+            <div><label className={LBL}>Data do pagamento</label><DateField className={`${INP} max-w-[200px]`} value={pagoEm} onChange={e => setPagoEm(e.target.value)} /></div>
             <div>
               <label className={LBL}>Comprovante (opcional)</label>
               {compUrl && !file && (
@@ -1347,7 +1348,7 @@ function ProducaoTab({ pedidos, restNome, dataPadrao, podeRelatorios }: { pedido
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <input type="date" className={`${INP} w-auto`} value={data} onChange={e => setData(e.target.value)} />
+        <DateField className={`${INP} w-auto`} value={data} onChange={e => setData(e.target.value)} />
         <span className="text-sm text-gray-500">Soma dos itens dos pedidos do dia, sem os cancelados.</span>
         {podeRelatorios && <Button variant="secondary" className="ml-auto" onClick={() => void exportarProducaoPDF(linhas, fmtData(data), restNome)} disabled={linhas.length === 0}><Printer size={16} /> Imprimir ficha</Button>}
       </div>
@@ -1514,7 +1515,7 @@ function EventoModal({ rid, me, evento, onClose, onSalvou }: { rid: string; me: 
       <div className="space-y-3">
         <div><label className={LBL}>Nome do evento</label><input className={INP} value={nome} onChange={e => setNome(e.target.value)} placeholder="Natal 2026" /></div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div><label className={LBL}>Data padrão (retirada/entrega)</label><input className={INP} type="date" value={dataPadrao} onChange={e => setDataPadrao(e.target.value)} /></div>
+          <div><label className={LBL}>Data padrão (retirada/entrega)</label><DateField className="w-full" value={dataPadrao} onChange={e => setDataPadrao(e.target.value)} /></div>
           <div><label className={LBL}>Situação</label>
             <select className={INP} value={status} onChange={e => setStatus(e.target.value as EncomendaEvento["status"])}>
               <option value="ativo">Ativo</option><option value="arquivado">Arquivado</option>

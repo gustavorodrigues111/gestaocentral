@@ -5,6 +5,7 @@ import { useAuth } from "../../core/auth/AuthContext";
 import { Users, User } from "lucide-react";
 import { Modal } from "../../core/ui/Modal";
 import { Input } from "../../core/ui/Input";
+import { DateField } from "../../core/ui/DateField";
 import { Button } from "../../core/ui/Button";
 import { sanitizeForFirestore } from "../../core/firebase/sanitize";
 import { AREAS, CHECKLIST_TURNO_LABEL } from "../../core/types";
@@ -300,7 +301,7 @@ export function ChecklistTemplateModal({ template, restaurantId, onClose }: Prop
                       <span className="text-[11px] text-gray-400">A cada</span>
                       <input type="number" min={2} max={30} value={item.intervaloDias || 2} onChange={(e) => patchItem(item.id, { intervaloDias: Math.min(30, Math.max(2, parseInt(e.target.value) || 2)) })} className="w-16 px-2 py-1 text-xs rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900" />
                       <span className="text-[11px] text-gray-400">dias, a partir de</span>
-                      <input type="date" value={item.dataInicio || "2026-01-01"} onChange={(e) => patchItem(item.id, { dataInicio: e.target.value || undefined })} className="px-2 py-1 text-xs rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900" />
+                      <DateField value={item.dataInicio || "2026-01-01"} onChange={(e) => patchItem(item.id, { dataInicio: e.target.value || undefined })} />
                     </div>
                   )}
                 </div>

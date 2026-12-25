@@ -40,6 +40,7 @@ import { FechamentoTab } from "./FechamentoTab";
 import { AfastamentoModal } from "./AfastamentoModal";
 import { BatidasDiaModal } from "./BatidasDiaModal";
 import { PageContainer } from "../../core/ui/PageContainer";
+import { DateField } from "../../core/ui/DateField";
 import {
   TriangleAlert, Lock, FileText, CalendarDays, Palmtree, Search, Hourglass,
   Wrench, Eye, PartyPopper, CheckSquare, BarChart3, Timer, Pencil, MessageSquare,
@@ -548,13 +549,11 @@ function AnalisePontoInner() {
         <div className="flex flex-wrap items-end gap-3">
           <div className="flex flex-col gap-1 shrink-0">
             <label className="text-[11px] font-semibold text-gray-500 dark:text-gray-400">Início</label>
-            <input type="date" value={inicio} max={fim} onChange={(e) => setInicio(e.target.value)}
-              className="h-9 px-2.5 text-sm rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-indigo-400 focus:border-indigo-400 outline-none [color-scheme:light] dark:[color-scheme:dark]" />
+            <DateField value={inicio} max={fim} onChange={(e) => setInicio(e.target.value)} />
           </div>
           <div className="flex flex-col gap-1 shrink-0">
             <label className="text-[11px] font-semibold text-gray-500 dark:text-gray-400">Fim</label>
-            <input type="date" value={fim} min={inicio} onChange={(e) => setFim(e.target.value)}
-              className="h-9 px-2.5 text-sm rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-indigo-400 focus:border-indigo-400 outline-none [color-scheme:light] dark:[color-scheme:dark]" />
+            <DateField value={fim} min={inicio} onChange={(e) => setFim(e.target.value)} />
           </div>
           {tab === "inconsist" && (
             <div className="flex flex-col gap-1 shrink-0">

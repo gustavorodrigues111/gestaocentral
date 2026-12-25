@@ -6,6 +6,7 @@ import { useAuth } from "../../core/auth/AuthContext";
 import { useRestaurant } from "../../core/restaurant/RestaurantContext";
 import { Modal } from "../../core/ui/Modal";
 import { Input } from "../../core/ui/Input";
+import { DateField } from "../../core/ui/DateField";
 import { Button } from "../../core/ui/Button";
 import { logAudit } from "../../core/audit/versionedChange";
 import { registrarDemissao } from "../trilha/autoEventos";
@@ -178,9 +179,8 @@ export function InativarModal({ pessoa, onClose, onInativada, titulo }: Props) {
           />
         )}
 
-        <Input
+        <DateField
           label="Último dia ativo *"
-          type="date"
           value={dataEfetiva}
           onChange={(e) => setDataEfetiva(e.target.value)}
         />

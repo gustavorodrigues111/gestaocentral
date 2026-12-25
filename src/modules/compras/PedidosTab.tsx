@@ -6,6 +6,7 @@ import { useAuth } from "../../core/auth/AuthContext";
 import { authHeader } from "../../core/firebase/idToken";
 import { Button } from "../../core/ui/Button";
 import { Input } from "../../core/ui/Input";
+import { DateField } from "../../core/ui/DateField";
 import { Modal } from "../../core/ui/Modal";
 import { sanitizeForFirestore } from "../../core/firebase/sanitize";
 import { semAcento } from "../../core/texto";
@@ -1087,7 +1088,7 @@ function RemarcarModal({ pedido, onClose }: { pedido: Pedido; onClose: () => voi
         <p className="text-sm text-gray-600 dark:text-gray-400">O fornecedor adiou a entrega (ex.: sem estoque esta semana). Marque a nova data prevista — o pedido volta pro acompanhamento e sai de "Com ressalva".</p>
         <div>
           <label className="text-xs font-semibold text-gray-600 dark:text-gray-400">Nova data prevista</label>
-          <input type="date" value={data} onChange={e => setData(e.target.value)} className="w-full mt-1 h-9 px-3 text-sm rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900" />
+          <DateField value={data} onChange={e => setData(e.target.value)} className="w-full mt-1" />
         </div>
         <div>
           <label className="text-xs font-semibold text-gray-600 dark:text-gray-400">Motivo (opcional)</label>

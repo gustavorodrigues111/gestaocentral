@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { CalendarDays } from "lucide-react";
 import { todayYmd } from "../../core/utils/date";
+import { DateField } from "../../core/ui/DateField";
 
 type Props = {
   value: string;                          // YYYY-MM-DD
@@ -152,12 +153,10 @@ export function SeletorSemana({ value, onChange, disabled }: Props) {
 
       {outraDataAberta && (
         <div className="flex items-center gap-2">
-          <input
-            type="date"
+          <DateField
             value={value}
             onChange={(e) => { onChange(e.target.value); pulaParaValor(); }}
             disabled={disabled}
-            className="px-2 py-1.5 text-xs rounded border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 dark:text-gray-100"
           />
           <button
             type="button"

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { DateField } from "../../core/ui/DateField";
 import { CalendarDays, CalendarRange, Users, Settings, Lock, Link as LinkIcon, TriangleAlert, AlarmClock, Ban, CircleHelp, MessageSquare, Armchair, Frown, Tag, PartyPopper, CalendarHeart, Landmark, Phone, FileText, BarChart3, Smartphone, Plus, Pencil } from "lucide-react";
 import { useParams } from "react-router-dom";
 import { collection, doc, onSnapshot, query, updateDoc, where } from "firebase/firestore";
@@ -689,13 +690,11 @@ export function ReservasPage() {
               </Button>
             )}
             {dateOpen ? (
-              <input
-                type="date"
+              <DateField
                 value={dataAtual}
                 onChange={(e) => { setDataAtual(e.target.value); setDateOpen(false); }}
                 onBlur={() => setDateOpen(false)}
                 autoFocus
-                className="px-2 py-1 text-sm rounded border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900"
               />
             ) : (
               <Button variant="secondary" size="sm" onClick={() => setDateOpen(true)} title="Ir pra outra data">

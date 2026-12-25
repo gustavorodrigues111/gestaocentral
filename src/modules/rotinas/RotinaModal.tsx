@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Modal } from "../../core/ui/Modal";
 import { Button } from "../../core/ui/Button";
 import { Input } from "../../core/ui/Input";
+import { DateField } from "../../core/ui/DateField";
 import { Repeat, TriangleAlert, Bell, MessageSquare, Mail } from "lucide-react";
 import { MODULES } from "../../config/modules";
 import type { ModuleId, Pessoa, Rotina, RotinaRecorrencia } from "../../core/types";
@@ -223,8 +224,7 @@ export function RotinaModal({ rid, rotina, pessoas, modulosAtivos, meId, meNome,
             {rec.tipo === "quinzenal" && (
               <div className="flex items-center gap-2">
                 <span className="text-sm text-gray-600 dark:text-gray-300">A partir de</span>
-                <input type="date" value={rec.dataBase} onChange={e => setRec({ tipo: "quinzenal", dataBase: e.target.value })}
-                  className="px-2 py-1.5 text-sm rounded-md border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900" />
+                <DateField value={rec.dataBase} onChange={e => setRec({ tipo: "quinzenal", dataBase: e.target.value })} />
               </div>
             )}
             <div className="text-[11px] text-indigo-700 dark:text-indigo-300 mt-2 font-medium inline-flex items-center gap-1">

@@ -6,6 +6,7 @@ import { useAuth } from "../../core/auth/AuthContext";
 import { Modal } from "../../core/ui/Modal";
 import { Button } from "../../core/ui/Button";
 import { TimeInput } from "../../core/ui/TimeInput";
+import { DateField } from "../../core/ui/DateField";
 import type { FreelaIntervalo, FreelaShift, FreelasCortePagamento } from "../../core/types";
 import { calcHoras, calcTotal, fmtHoras, somaIntervalos } from "./helpers";
 import { IntervalosEditor } from "./IntervalosEditor";
@@ -152,11 +153,10 @@ export function HorarioModal({ shift, mode, cortes, onClose, onSaved }: Props) {
             <label className="text-xs font-semibold text-gray-600 dark:text-gray-400">
               Dia do turno *
             </label>
-            <input
-              type="date"
+            <DateField
               value={data}
               onChange={(e) => setData(e.target.value)}
-              className="w-full px-3 py-2 text-sm rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 dark:text-gray-100 [color-scheme:light] dark:[color-scheme:dark]"
+              className="w-full"
             />
             {data !== shift.date && (
               <span className="text-[11px] text-amber-600 dark:text-amber-400">

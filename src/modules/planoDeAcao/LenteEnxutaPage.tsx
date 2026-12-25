@@ -15,6 +15,7 @@ import type { Tarefa, Pessoa, TarefaOrigem, TarefaPrioridade } from "../../core/
 import { ouvirTarefasDeUsuario, atualizarTarefa, adicionarComentario, criarTarefaOperacional } from "../tarefas/repository";
 import { semOrfasPrazo } from "../tarefas/helpers";
 import { PageContainer } from "../../core/ui/PageContainer";
+import { DateField } from "../../core/ui/DateField";
 import { Siren, Lightbulb, MessagesSquare, FlaskConical, Repeat, TriangleAlert, CalendarDays, CheckSquare, Square, User, MessageSquare, UserRound, Users, PartyPopper, Sun, type LucideIcon } from "lucide-react";
 
 const OPERACIONAL = "proj-operacao-dem";
@@ -239,7 +240,7 @@ function NovaTarefaEnxuta({ rid, pessoas, podeVerTodas, autor, onClose }: { rid:
           </select>
         )}
         <div className="flex items-center gap-2">
-          <input type="date" value={prazo} onChange={e => setPrazo(e.target.value)} className="flex-1 h-9 px-3 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-sm dark:text-gray-100" />
+          <DateField value={prazo} onChange={e => setPrazo(e.target.value)} className="flex-1" />
           <select value={prioridade} onChange={e => setPrioridade(e.target.value as TarefaPrioridade)} className="h-9 px-3 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-sm dark:text-gray-100">
             <option value="baixa">Baixa</option><option value="normal">Normal</option><option value="alta">Alta</option><option value="urgente">Urgente</option>
           </select>

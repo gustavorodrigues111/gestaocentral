@@ -4,6 +4,7 @@ import { db } from "../../core/firebase/config";
 import { useAuth } from "../../core/auth/AuthContext";
 import { Modal } from "../../core/ui/Modal";
 import { Input } from "../../core/ui/Input";
+import { DateField } from "../../core/ui/DateField";
 import { Button } from "../../core/ui/Button";
 import { sanitizeForFirestore } from "../../core/firebase/sanitize";
 import { logAudit } from "../../core/audit/versionedChange";
@@ -176,9 +177,8 @@ export function ComunicadoModal({ comunicado, restaurantId, onClose }: Props) {
               <option value="urgente">🚨 Urgente</option>
             </select>
           </div>
-          <Input
+          <DateField
             label="Válido até (opcional)"
-            type="date"
             value={validoAte}
             onChange={(e) => setValidoAte(e.target.value)}
           />

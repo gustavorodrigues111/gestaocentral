@@ -5,6 +5,7 @@ import { db } from "../../core/firebase/config";
 import { useAuth } from "../../core/auth/AuthContext";
 import { Modal } from "../../core/ui/Modal";
 import { Input } from "../../core/ui/Input";
+import { DateField } from "../../core/ui/DateField";
 import { Button } from "../../core/ui/Button";
 import { sanitizeForFirestore } from "../../core/firebase/sanitize";
 import { logAudit } from "../../core/audit/versionedChange";
@@ -238,7 +239,7 @@ export function ReuniaoEditorModal({ reuniao, restaurantId, onClose, onCriada }:
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <Input label="Data *" type="date" value={data} onChange={(e) => setData(e.target.value)} />
+          <DateField label="Data *" value={data} onChange={(e) => setData(e.target.value)} />
           <Input label="Horário" type="time" value={horario} onChange={(e) => setHorario(e.target.value)} />
         </div>
 

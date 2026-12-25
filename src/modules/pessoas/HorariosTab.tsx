@@ -6,6 +6,7 @@ import { useAuth } from "../../core/auth/AuthContext";
 import { useRestaurant } from "../../core/restaurant/RestaurantContext";
 import { Modal } from "../../core/ui/Modal";
 import { Input } from "../../core/ui/Input";
+import { DateField } from "../../core/ui/DateField";
 import { Button } from "../../core/ui/Button";
 import { logAudit } from "../../core/audit/versionedChange";
 import { sanitizeForFirestore } from "../../core/firebase/sanitize";
@@ -298,9 +299,8 @@ export function HorariosTab({ empregado, restaurantId, exigeValidacao }: Props) 
             <span className="inline-flex items-center gap-1"><Repeat size={13} className="shrink-0" /> <strong>Escala alternada A/B.</strong> Define qual semana é A; a próxima é B; alterna.</span>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <Input
+            <DateField
               label="Semana de referência (qualquer data) *"
-              type="date"
               value={anchor.date}
               onChange={(e) => setAnchor(a => ({ ...a, date: e.target.value }))}
             />
@@ -415,9 +415,8 @@ export function HorariosTab({ empregado, restaurantId, exigeValidacao }: Props) 
 
       {/* Vigência */}
       <div className="border-t border-gray-200 dark:border-gray-800 pt-3 grid grid-cols-2 gap-3">
-        <Input
+        <DateField
           label="Vigente a partir de *"
-          type="date"
           value={validFrom}
           onChange={(e) => setValidFrom(e.target.value)}
         />
@@ -650,9 +649,8 @@ export function CicloDomingoEditor({
               </p>
             </div>
             <div>
-              <Input
+              <DateField
                 label="Primeiro domingo de FOLGA *"
-                type="date"
                 value={refDate}
                 onChange={(e) => onChange({ ...ciclo!, refDate: e.target.value })}
               />

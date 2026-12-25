@@ -8,6 +8,7 @@ import { useAuth } from "../../core/auth/AuthContext";
 import { useRestaurant } from "../../core/restaurant/RestaurantContext";
 import { useAbrirWhatsapp } from "../../core/whatsapp/roteios";
 import { Button } from "../../core/ui/Button";
+import { DateField } from "../../core/ui/DateField";
 import { pickDriveFile } from "../../core/google/drivePicker";
 import { fmtBR } from "../../core/utils/date";
 import {
@@ -348,7 +349,7 @@ function IniciarDemissaoModal({ empregados, rid, autor, processosAtivos, onClose
           <div className="grid grid-cols-2 gap-2">
             <label>
               <div className="text-xs text-gray-600 mb-1">Data alvo</div>
-              <input type="date" value={dataAlvo} onChange={(e) => setDataAlvo(e.target.value)} className="dm-input" />
+              <DateField value={dataAlvo} onChange={(e) => setDataAlvo(e.target.value)} className="w-full" />
             </label>
             <label>
               <div className="text-xs text-gray-600 mb-1">Aviso prévio</div>

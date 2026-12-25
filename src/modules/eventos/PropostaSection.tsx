@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { DateField } from "../../core/ui/DateField";
 import { Sparkles, UtensilsCrossed, Pencil, TriangleAlert, Briefcase, Paperclip, FileText, MessageSquare, ReceiptText } from "lucide-react";
 import { collection, doc, onSnapshot, query, updateDoc, where, getDocs } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
@@ -592,8 +593,7 @@ export function PropostaSection({ lead, pacotes, podeEditar, meId, meNome, onAva
                     <span className="inline-flex items-center gap-1"><span className="text-xs text-gray-400">R$</span>
                       <MoneyInput value={pc.valor} onChange={(v) => setParcelasEdit(prev => prev.map((x, j) => j === i ? { ...x, valor: v } : x))}
                         className="w-28 px-2 py-1 text-sm rounded-md border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-right tabular-nums" /></span>
-                    <input type="date" value={pc.vencimentoEm || ""} onChange={(e) => setParcelasEdit(prev => prev.map((x, j) => j === i ? { ...x, vencimentoEm: e.target.value || undefined } : x))}
-                      className="px-2 py-1 text-sm rounded-md border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900" />
+                    <DateField value={pc.vencimentoEm || ""} onChange={(e) => setParcelasEdit(prev => prev.map((x, j) => j === i ? { ...x, vencimentoEm: e.target.value || undefined } : x))} />
                     <button type="button" onClick={() => setParcelasEdit(prev => prev.filter((_, j) => j !== i))} className="text-rose-500 hover:text-rose-700 text-sm">✕</button>
                   </div>
                 ))}

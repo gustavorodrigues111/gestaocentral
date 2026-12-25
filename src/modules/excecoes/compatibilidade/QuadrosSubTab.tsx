@@ -14,6 +14,7 @@ import type { ReactNode } from "react";
 import { Hourglass, Repeat, Search, TriangleAlert, Check } from "lucide-react";
 import { collection, doc, getDoc, onSnapshot, query, setDoc, updateDoc, where } from "firebase/firestore";
 import { db } from "../../../core/firebase/config";
+import { DateField } from "../../../core/ui/DateField";
 import { sanitizeForFirestore } from "../../../core/firebase/sanitize";
 import { useAuth } from "../../../core/auth/AuthContext";
 import { useRestaurant } from "../../../core/restaurant/RestaurantContext";
@@ -823,11 +824,10 @@ function CopiarSolidesParaPlanejamentoModal({
             <label className="text-xs font-semibold text-gray-600 dark:text-gray-400 uppercase tracking-wider">
               Vigência a partir de
             </label>
-            <input
-              type="date"
+            <DateField
               value={validFrom}
               onChange={(e) => setValidFrom(e.target.value)}
-              className="mt-1.5 w-full px-3 py-2 text-sm rounded-md border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+              className="mt-1.5 w-full"
             />
             <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-1">
               O quadro novo passa a valer dessa data em diante. Cadastros anteriores continuam

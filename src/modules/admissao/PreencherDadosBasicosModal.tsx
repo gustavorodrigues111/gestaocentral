@@ -15,6 +15,7 @@ import { Clock, ClipboardList, TriangleAlert, Save } from "lucide-react";
 import { db } from "../../core/firebase/config";
 import { Modal } from "../../core/ui/Modal";
 import { Input } from "../../core/ui/Input";
+import { DateField } from "../../core/ui/DateField";
 import { Button } from "../../core/ui/Button";
 import { TimeInput } from "../../core/ui/TimeInput";
 import type { Admissao, Cargo, Empregado, HorarioDia, Restaurant } from "../../core/types";
@@ -232,9 +233,8 @@ export function PreencherDadosBasicosModal({ admissao, cargos, activeRestaurant,
             inputMode="numeric"
             placeholder="R$ 2.500,00"
           />
-          <Input
+          <DateField
             label="Data de admissão *"
-            type="date"
             value={dataAdmissao}
             onChange={(e) => setDataAdmissao(e.target.value)}
           />

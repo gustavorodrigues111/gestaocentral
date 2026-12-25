@@ -5,6 +5,7 @@ import { db } from "../../core/firebase/config";
 import { useAuth } from "../../core/auth/AuthContext";
 import { Modal } from "../../core/ui/Modal";
 import { Input } from "../../core/ui/Input";
+import { DateField } from "../../core/ui/DateField";
 import { Button } from "../../core/ui/Button";
 import { sanitizeForFirestore } from "../../core/firebase/sanitize";
 import { todayYmd, fmtBR } from "../../core/utils/date";
@@ -577,7 +578,7 @@ export function ReservaModal({ reserva, defaultData, clientes, mesas, saloes, re
 
           {/* Data + horário + pessoas */}
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-            <Input label="Data *" type="date" value={data} onChange={(e) => setData(e.target.value)} className="col-span-2 sm:col-span-1" />
+            <DateField label="Data *" value={data} onChange={(e) => setData(e.target.value)} className="col-span-2 sm:col-span-1" />
             <Input label="Horário *" type="time" value={horario} onChange={(e) => setHorario(e.target.value)} />
             <Input label="Pessoas *" type="number" min={1} value={pessoas} onChange={(e) => setPessoas(e.target.value)} />
           </div>

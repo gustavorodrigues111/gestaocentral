@@ -17,6 +17,7 @@ import { fetchPunches } from "../../core/excecoes/solidesClient";
 import type { SolidesPunch } from "../../core/excecoes/types";
 import { Modal } from "../../core/ui/Modal";
 import { MonthPicker } from "../../core/ui/MonthPicker";
+import { DateField } from "../../core/ui/DateField";
 import { useAuth } from "../../core/auth/AuthContext";
 import { useAbrirWhatsapp } from "../../core/whatsapp/roteios";
 import { canConfig } from "../../core/auth/permissions";
@@ -975,13 +976,11 @@ export function FechamentoTab({
           {/* Faixa de dias dentro do mês (padrão = mês inteiro) */}
           <div className="flex flex-col gap-1 shrink-0">
             <label className="text-[11px] font-semibold text-gray-500 dark:text-gray-400">De</label>
-            <input type="date" value={diaIni} min={`${mes}-01`} max={diaFim || undefined} onChange={(e) => setDiaIni(e.target.value)}
-              className="h-9 px-2.5 text-sm rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 dark:text-gray-100 [color-scheme:light] dark:[color-scheme:dark]" />
+            <DateField value={diaIni} min={`${mes}-01`} max={diaFim || undefined} onChange={(e) => setDiaIni(e.target.value)} />
           </div>
           <div className="flex flex-col gap-1 shrink-0">
             <label className="text-[11px] font-semibold text-gray-500 dark:text-gray-400">Até</label>
-            <input type="date" value={diaFim} min={diaIni || `${mes}-01`} max={diasDoMes(mes).at(-1)} onChange={(e) => setDiaFim(e.target.value)}
-              className="h-9 px-2.5 text-sm rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 dark:text-gray-100 [color-scheme:light] dark:[color-scheme:dark]" />
+            <DateField value={diaFim} min={diaIni || `${mes}-01`} max={diasDoMes(mes).at(-1)} onChange={(e) => setDiaFim(e.target.value)} />
           </div>
           {(() => { const ds = diasDoMes(mes); const cheio = diaIni === ds[0] && diaFim === ds[ds.length - 1]; return !cheio ? (
             <button type="button" onClick={() => { setDiaIni(ds[0]); setDiaFim(ds[ds.length - 1]); }}

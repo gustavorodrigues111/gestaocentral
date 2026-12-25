@@ -2,6 +2,7 @@
 // outro canal (telefone, indicação, WhatsApp direto) sem precisar abrir
 // o form público. Campos mínimos pra criar; resto preenche depois no LeadDrawer.
 import { useState } from "react";
+import { DateField } from "../../core/ui/DateField";
 import { doc, setDoc } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
 import { sanitizeForFirestore } from "../../core/firebase/sanitize";
@@ -147,7 +148,7 @@ export function NovoLeadManualModal({ rid, onClose, onCreated }: Props) {
         <div className="grid grid-cols-2 gap-2">
           <div>
             <label className="text-[11px] uppercase font-bold text-gray-500 dark:text-gray-400">Data *</label>
-            <input value={dataDesejada} onChange={e => setDataDesejada(e.target.value)} type="date" className="w-full mt-1 px-2 py-1.5 text-sm rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900" />
+            <DateField value={dataDesejada} onChange={e => setDataDesejada(e.target.value)} className="w-full mt-1" />
           </div>
           <div>
             <label className="text-[11px] uppercase font-bold text-gray-500 dark:text-gray-400">Nº convidados *</label>

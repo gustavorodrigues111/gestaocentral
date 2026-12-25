@@ -6,6 +6,7 @@ import { addDoc, collection, doc, onSnapshot, updateDoc } from "firebase/firesto
 import { db } from "../../core/firebase/config";
 import { sanitizeForFirestore } from "../../core/firebase/sanitize";
 import { Button } from "../../core/ui/Button";
+import { DateField } from "../../core/ui/DateField";
 import { TriangleAlert, CheckSquare, UserRoundMinus, Lock, Hourglass } from "lucide-react";
 import { nomeMes, pad2 } from "../../core/utils/date";
 import { apuracaoPraticada, proximaJanela, montarLinhasAjuste, totalAjuste } from "./ajuste";
@@ -111,7 +112,7 @@ export function AjustesTab(props: {
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-gray-700 dark:text-gray-200">
             <span>Reconciliar a partir de <b>{brDate(cursor.de)}</b></span>
             <span className="flex items-center gap-1.5">até
-              <input type="date" value={ate} min={cursor.de} max={`${sel.ano}-${pad2(sel.mes)}-${pad2(new Date(sel.ano, sel.mes, 0).getDate())}`} onChange={(e) => setAteManual(e.target.value)} className="rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-2 py-1 text-sm" />
+              <DateField value={ate} min={cursor.de} max={`${sel.ano}-${pad2(sel.mes)}-${pad2(new Date(sel.ano, sel.mes, 0).getDate())}`} onChange={(e) => setAteManual(e.target.value)} />
             </span>
             <span className="text-[11px] text-gray-400">alvo: até ontem ({brDate(alvo)})</span>
           </div>

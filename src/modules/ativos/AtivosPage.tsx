@@ -10,6 +10,7 @@ import { useCanAcao } from "../../core/auth/useCanAcao";
 import { useRestaurant } from "../../core/restaurant/RestaurantContext";
 import { sanitizeForFirestore } from "../../core/firebase/sanitize";
 import { Button } from "../../core/ui/Button";
+import { DateField } from "../../core/ui/DateField";
 import { Modal } from "../../core/ui/Modal";
 import { PageContainer } from "../../core/ui/PageContainer";
 import { CreditCard, Smartphone, Laptop, Bike, Car, IdCard, Package, Plus, Search, Lock, Pencil, Trash2, Undo2, Ban, CircleCheck, FileText } from "lucide-react";
@@ -290,7 +291,7 @@ function AtivoFormModal({ atual, empregados, rid, meId, meNome, onClose }: {
           ))}
           <div>
             <label className="text-[11px] text-gray-500">Data de entrega</label>
-            <input type="date" value={entregueEm} onChange={e => setEntregueEm(e.target.value)} className={`${inp} mt-0.5`} />
+            <DateField value={entregueEm} onChange={e => setEntregueEm(e.target.value)} className={`${inp} mt-0.5`} />
           </div>
         </div>
         <div>

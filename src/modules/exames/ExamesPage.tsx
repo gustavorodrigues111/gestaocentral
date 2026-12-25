@@ -18,6 +18,7 @@ import { useAuth } from "../../core/auth/AuthContext";
 import { useRestaurant } from "../../core/restaurant/RestaurantContext";
 import { useTodasPessoas } from "../../core/pessoas/PessoasContext";
 import { Button } from "../../core/ui/Button";
+import { DateField } from "../../core/ui/DateField";
 import { Flame, TriangleAlert, CheckSquare, Sprout, Users, Trash2, Paperclip, ArrowUp } from "lucide-react";
 import { pickDriveFile } from "../../core/google/drivePicker";
 import { subirExameNoDrive } from "./driveExames";
@@ -819,7 +820,7 @@ function LancarExameModal({ tipos, empregados, onClose, autor, rid, examesExiste
           <div className="grid grid-cols-2 gap-3">
             <label>
               <div className="text-xs text-gray-600 mb-1">Realizado em *</div>
-              <input type="date" value={realizadoEm} onChange={(e) => setRealizadoEm(e.target.value)} className="exm-input" />
+              <DateField value={realizadoEm} onChange={(e) => setRealizadoEm(e.target.value)} className="w-full" />
             </label>
             <label>
               <div className="text-xs text-gray-600 mb-1">Fornecedor</div>
@@ -1028,7 +1029,7 @@ function BaixaInlineForm({ exame, autor, onDone, onCancel }: {
       <div className="grid grid-cols-2 gap-2">
         <label>
           <div className="text-xs text-gray-600 mb-0.5">Realizado em *</div>
-          <input type="date" value={realizadoEm} onChange={(e) => setRealizadoEm(e.target.value)} className="exm-input" />
+          <DateField value={realizadoEm} onChange={(e) => setRealizadoEm(e.target.value)} className="w-full" />
         </label>
         <label>
           <div className="text-xs text-gray-600 mb-0.5">Fornecedor</div>

@@ -4,6 +4,7 @@ import { db } from "../../core/firebase/config";
 import { sanitizeForFirestore } from "../../core/firebase/sanitize";
 import { Modal } from "../../core/ui/Modal";
 import { Button } from "../../core/ui/Button";
+import { DateField } from "../../core/ui/DateField";
 import { Minus, Pencil } from "lucide-react";
 import type { DescontoCalc, GorjetaDesconto } from "./descontos";
 import { fimDoMes } from "./descontos";
@@ -121,8 +122,8 @@ function NovoDescontoModal({ restaurantId, competencia, areas, criadoPor, editar
               <input type="number" min="0" max="100" value={perc} onChange={e => setPerc(e.target.value)} className={inp} />
             </div>
             <div className="grid grid-cols-2 gap-2">
-              <div className="flex flex-col gap-1"><label className={lbl}>Período — de</label><input type="date" value={periodoDe} onChange={e => setPeriodoDe(e.target.value)} className={inp} /></div>
-              <div className="flex flex-col gap-1"><label className={lbl}>até</label><input type="date" value={periodoAte} onChange={e => setPeriodoAte(e.target.value)} className={inp} /></div>
+              <div className="flex flex-col gap-1"><label className={lbl}>Período — de</label><DateField value={periodoDe} onChange={e => setPeriodoDe(e.target.value)} className="w-full" /></div>
+              <div className="flex flex-col gap-1"><label className={lbl}>até</label><DateField value={periodoAte} onChange={e => setPeriodoAte(e.target.value)} className="w-full" /></div>
             </div>
             <p className="text-[11px] text-gray-500">Desconta {perc || 0}% do total pago em <strong>diárias</strong> de freelas da área <strong>{area || "—"}</strong> no período. O valor sai da gorjeta dos empregados dessa área (proporcional).</p>
           </>

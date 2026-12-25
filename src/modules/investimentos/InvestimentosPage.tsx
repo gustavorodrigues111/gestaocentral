@@ -16,6 +16,7 @@ import { INVEST_FORMA_LABEL, investFormaLabel } from "../../core/types";
 import type { InvestProjeto, InvestCategoria, InvestLancamento, InvestParcela, InvestForma, InvestPagador, InvestConfig } from "../../core/types";
 import { ouvirProjetos, salvarProjeto, excluirProjeto, ouvirCategorias, salvarCategoria, excluirCategoria, ouvirFormas, salvarForma, excluirForma, ouvirPagadores, salvarPagador, ouvirLancamentos, salvarLancamento, excluirLancamento, ouvirConfig, salvarConfig } from "./repository";
 import { PageContainer } from "../../core/ui/PageContainer";
+import { DateField } from "../../core/ui/DateField";
 
 const uid = () => { try { return crypto.randomUUID(); } catch { return "id" + Date.now() + Math.random().toString(36).slice(2); } };
 const fmtR = (n: number) => (n || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -1107,7 +1108,7 @@ function LancamentoModal(props: { registro: InvestLancamento | null; proj: Inves
           {iaBusy && <div className="text-[12px] text-indigo-600 mt-2 inline-flex items-center gap-1"><span className="w-3 h-3 rounded-full border-2 border-indigo-400 border-t-transparent animate-spin" /> Lendo o comprovante…</div>}
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div><label className={LBL}>Data</label><input type="date" value={data} onChange={(e) => setData(e.target.value)} className={INP + " mt-1"} /></div>
+          <div><label className={LBL}>Data</label><DateField value={data} onChange={(e) => setData(e.target.value)} className={INP + " mt-1"} /></div>
           <div><label className={LBL}>Valor</label>
             <div className="relative mt-1">
               <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400 pointer-events-none">R$</span>
@@ -1139,7 +1140,7 @@ function LancamentoModal(props: { registro: InvestLancamento | null; proj: Inves
             {parcelas.map((p, i) => (
               <div key={i} className="flex items-center gap-2">
                 <span className="text-[11px] text-gray-400 w-6">{p.n}ª</span>
-                <input type="date" value={p.data} onChange={(e) => setParcelas((arr) => arr.map((x, j) => j === i ? { ...x, data: e.target.value } : x))} className="h-9 px-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-[12px]" />
+                <DateField value={p.data} onChange={(e) => setParcelas((arr) => arr.map((x, j) => j === i ? { ...x, data: e.target.value } : x))} />
                 <input value={String(p.valor).replace(".", ",")} onChange={(e) => setParcelas((arr) => arr.map((x, j) => j === i ? { ...x, valor: parseR(e.target.value) } : x))} placeholder="valor" className="w-24 h-9 px-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-[12px] text-right" />
                 <button type="button" onClick={() => setParcelas((arr) => arr.filter((_, j) => j !== i))} className="text-rose-400 hover:text-rose-600"><X size={14} /></button>
               </div>

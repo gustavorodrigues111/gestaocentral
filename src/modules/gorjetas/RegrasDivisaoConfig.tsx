@@ -4,6 +4,7 @@ import { db } from "../../core/firebase/config";
 import { useAuth } from "../../core/auth/AuthContext";
 import { canExcluirPessoa } from "../../core/auth/permissions";  // pra checar isMaster
 import { Input } from "../../core/ui/Input";
+import { DateField } from "../../core/ui/DateField";
 import { Button } from "../../core/ui/Button";
 import { Lock, Pencil, ClipboardList, Lightbulb, TriangleAlert, Repeat, BarChart3, Tag, Check } from "lucide-react";
 import { sanitizeForFirestore } from "../../core/firebase/sanitize";
@@ -382,15 +383,13 @@ export function RegrasDivisaoConfig({ rid, onClose: _ }: Props) {
           Nova versão
         </label>
         <div className="grid grid-cols-2 gap-3">
-          <Input
+          <DateField
             label="Vigente a partir de *"
-            type="date"
             value={effectiveFrom}
             onChange={(e) => setEffectiveFrom(e.target.value)}
           />
-          <Input
+          <DateField
             label="Data da assembleia (ata)"
-            type="date"
             value={meetingDate}
             onChange={(e) => setMeetingDate(e.target.value)}
           />

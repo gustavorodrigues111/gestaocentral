@@ -3,6 +3,7 @@ import { doc, updateDoc } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
 import { Modal } from "../../core/ui/Modal";
 import { Button } from "../../core/ui/Button";
+import { DateField } from "../../core/ui/DateField";
 import { Search, Users, Backpack, Gift, CalendarDays } from "lucide-react";
 import { sanitizeForFirestore } from "../../core/firebase/sanitize";
 import type { Unidade } from "../../core/types";
@@ -68,7 +69,7 @@ export function EncerrarUnidadeModal({ rid, unidade, unidades, onClose, onDone }
 
         <div className="flex flex-col gap-1">
           <label className={lbl}>Último dia de funcionamento *</label>
-          <input type="date" value={corte} onChange={(e) => { setCorte(e.target.value); setImpacto(null); }} className={inp} />
+          <DateField value={corte} onChange={(e) => { setCorte(e.target.value); setImpacto(null); }} className={inp} />
         </div>
 
         <div className="flex flex-col gap-1">

@@ -4,6 +4,7 @@ import { Plus, Minus, Maximize2, ArrowLeft, X, GitFork, CalendarDays, ListTree, 
 import { useAuth } from "../../core/auth/AuthContext";
 import { useRestaurant } from "../../core/restaurant/RestaurantContext";
 import { useCanAcao } from "../../core/auth/useCanAcao";
+import { DateField } from "../../core/ui/DateField";
 import { fmtBR } from "../../core/utils/date";
 import type { MapaProjeto, MapaMarco, Tarefa, TarefaProjeto, TarefaSubprojeto, TarefaStatus } from "../../core/types";
 import { ouvirProjetos, ouvirSubprojetos, ouvirTodasTarefas, mudarStatus, atualizarTarefa } from "../tarefas/repository";
@@ -550,7 +551,7 @@ function ProjetoModal(props: { mode: "new" | "edit"; proj?: MapaProjeto; areas: 
           <div className="space-y-1.5 mt-1">
             {marcos.map((m, i) => <div key={m.id} className="flex gap-1.5 items-center">
               <input value={m.nome} onChange={e => setMarcos(ms => ms.map((x, j) => j === i ? { ...x, nome: e.target.value } : x))} placeholder="Nome do marco" className="flex-1 px-2 py-1.5 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-sm" />
-              <input type="date" value={m.data} onChange={e => setMarcos(ms => ms.map((x, j) => j === i ? { ...x, data: e.target.value } : x))} className="px-2 py-1.5 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-sm" />
+              <DateField value={m.data} onChange={e => setMarcos(ms => ms.map((x, j) => j === i ? { ...x, data: e.target.value } : x))} />
               <button onClick={() => setMarcos(ms => ms.filter((_, j) => j !== i))} className="w-7 h-7 grid place-items-center rounded-lg text-rose-500"><Trash2 size={14} /></button>
             </div>)}
             <button onClick={() => setMarcos(ms => [...ms, { id: uid(), nome: "", data: new Date().toISOString().slice(0, 10) }])} className="text-[12px] font-semibold text-indigo-600 inline-flex items-center gap-1"><Plus size={13} /> Adicionar marco</button>

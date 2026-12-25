@@ -7,6 +7,7 @@ import { useAuth } from "../../core/auth/AuthContext";
 import { useRestaurant } from "../../core/restaurant/RestaurantContext";
 import { Modal } from "../../core/ui/Modal";
 import { Input } from "../../core/ui/Input";
+import { DateField } from "../../core/ui/DateField";
 import { Button } from "../../core/ui/Button";
 import { PastaDriveEmpregado } from "./PastaDriveEmpregado";
 import { VigenciaModal, type ChangedField } from "../../core/ui/VigenciaModal";
@@ -761,13 +762,13 @@ export function EmpregadoModal({ empregado: empregadoProp, pessoa, restaurantId,
                       <div className="grid grid-cols-2 gap-2">
                         <div>
                           <label className="text-[11px] font-semibold text-gray-600 dark:text-gray-400">Primeiro dia *</label>
-                          <input type="date" value={r.primeiroDia} onChange={(e) => setCobertura(i, { primeiroDia: e.target.value })}
-                            className="w-full px-2 py-1.5 text-sm rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 dark:text-gray-100" />
+                          <DateField value={r.primeiroDia} onChange={(e) => setCobertura(i, { primeiroDia: e.target.value })}
+                            className="w-full" />
                         </div>
                         <div>
                           <label className="text-[11px] font-semibold text-gray-600 dark:text-gray-400">Último dia</label>
-                          <input type="date" value={r.ultimoDia} min={r.primeiroDia || undefined} onChange={(e) => setCobertura(i, { ultimoDia: e.target.value })}
-                            className="w-full px-2 py-1.5 text-sm rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 dark:text-gray-100" />
+                          <DateField value={r.ultimoDia} min={r.primeiroDia || undefined} onChange={(e) => setCobertura(i, { ultimoDia: e.target.value })}
+                            className="w-full" />
                         </div>
                       </div>
                       <div>
@@ -833,13 +834,13 @@ export function EmpregadoModal({ empregado: empregadoProp, pessoa, restaurantId,
                       <div className="grid grid-cols-2 gap-2">
                         <div>
                           <label className="text-[11px] font-semibold text-gray-600 dark:text-gray-400">De *</label>
-                          <input type="date" value={s.de} onChange={(e) => setSub(i, { de: e.target.value })}
-                            className="w-full px-2 py-1.5 text-sm rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 dark:text-gray-100" />
+                          <DateField value={s.de} onChange={(e) => setSub(i, { de: e.target.value })}
+                            className="w-full" />
                         </div>
                         <div>
                           <label className="text-[11px] font-semibold text-gray-600 dark:text-gray-400">Até *</label>
-                          <input type="date" value={s.ate} min={s.de || undefined} onChange={(e) => setSub(i, { ate: e.target.value })}
-                            className="w-full px-2 py-1.5 text-sm rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 dark:text-gray-100" />
+                          <DateField value={s.ate} min={s.de || undefined} onChange={(e) => setSub(i, { ate: e.target.value })}
+                            className="w-full" />
                         </div>
                       </div>
                       <div>
@@ -891,9 +892,8 @@ export function EmpregadoModal({ empregado: empregadoProp, pessoa, restaurantId,
 
         {/* Freela mensalista define as datas pela lista de períodos acima. */}
         {!freelaMensalista && (
-          <Input
+          <DateField
             label="Data de admissão *"
-            type="date"
             value={admissao}
             onChange={(e) => setAdmissao(e.target.value)}
           />

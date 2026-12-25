@@ -10,6 +10,7 @@ import { criarTarefaOperacional } from "../tarefas/repository";
 import { Modal } from "../../core/ui/Modal";
 import { Button } from "../../core/ui/Button";
 import { Input } from "../../core/ui/Input";
+import { DateField } from "../../core/ui/DateField";
 import { Target } from "lucide-react";
 
 // O que o modal devolve ao chamador (a origem registra a tratativa de volta).
@@ -94,7 +95,7 @@ export function VirarAcaoModal({ rid, meId, meNome, origem, tituloInicial, descr
           </div>
           <div className="flex flex-col gap-1">
             <span className="text-xs font-semibold text-gray-600 dark:text-gray-400">Prazo</span>
-            <input type="date" value={prazo} onChange={e => setPrazo(e.target.value)} className="h-9 px-3 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-sm dark:text-gray-100" />
+            <DateField value={prazo} onChange={e => setPrazo(e.target.value)} />
           </div>
         </div>
         <div className="flex items-center gap-3 flex-wrap">

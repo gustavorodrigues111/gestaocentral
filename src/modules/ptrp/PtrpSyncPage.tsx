@@ -17,6 +17,7 @@ import { Button } from "../../core/ui/Button";
 import { PtrpCctTab } from "./PtrpCctTab";
 import { PtrpApuracaoTab } from "./PtrpApuracaoTab";
 import { PageContainer } from "../../core/ui/PageContainer";
+import { DateField } from "../../core/ui/DateField";
 import { useTabPersistida } from "../../core/hooks/useTabPersistida";
 
 type SyncState = {
@@ -155,8 +156,7 @@ export function PtrpSyncPage() {
       </div>
       <div className="flex items-center gap-2 flex-wrap mb-3 text-xs text-gray-600 dark:text-gray-300">
         <span>Rebuscar desde:</span>
-        <input type="date" value={desdeInput} max={hoje} onChange={e => setDesdeInput(e.target.value)}
-          className="px-2 py-1 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 dark:text-gray-100 [color-scheme:light] dark:[color-scheme:dark]" />
+        <DateField value={desdeInput} max={hoje} onChange={e => setDesdeInput(e.target.value)} />
         <Button size="sm" variant="secondary" disabled={!!rodando || !desdeInput} onClick={() => void sincronizar({ empresa: shortCode, desde: desdeInput })}>Rebuscar</Button>
         <span className="text-gray-400">força puxar tudo a partir dessa data (ex.: início do mês a validar).</span>
       </div>

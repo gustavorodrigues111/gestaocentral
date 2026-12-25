@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useAuth } from "../../core/auth/AuthContext";
 import { Modal } from "../../core/ui/Modal";
 import { Input } from "../../core/ui/Input";
+import { DateField } from "../../core/ui/DateField";
 import { Button } from "../../core/ui/Button";
 import { todayYmd } from "../../core/utils/date";
 import { EVENTO_TRILHA_LUCIDE, EVENTO_TRILHA_LABEL } from "../../core/types";
@@ -116,9 +117,8 @@ export function EventoTrilhaModal({ empregadoId, empregados, cargoMap, evento, r
           </div>
         </div>
 
-        <Input
+        <DateField
           label="Data *"
-          type="date"
           value={data}
           onChange={(e) => setData(e.target.value)}
         />

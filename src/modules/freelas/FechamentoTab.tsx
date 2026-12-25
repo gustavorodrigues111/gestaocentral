@@ -6,6 +6,7 @@ import { sanitizeForFirestore } from "../../core/firebase/sanitize";
 import { useAuth } from "../../core/auth/AuthContext";
 import { Button } from "../../core/ui/Button";
 import { MonthPicker } from "../../core/ui/MonthPicker";
+import { DateField } from "../../core/ui/DateField";
 import {
   AREAS, type Area, type Cargo, type Empregado, type EscalaMes, type FreelaMensalistaLinha,
   type FreelaPagamento, type FreelaPagamentoResumoPessoa, type FreelaShift, type FreelaTurnoSnapshot,
@@ -1408,8 +1409,7 @@ function LotePendenteRow({ lote, shifts, restaurant, podeEditar }: {
             <div className="text-sm text-gray-600 dark:text-gray-300">Lote <strong>{lote.numero}</strong> · {lote.qtdPessoas} pessoa(s) · {lote.qtdShifts} turno(s) · <strong>{fmtBR(lote.totalGeral)}</strong></div>
             <div>
               <label className="text-xs font-semibold text-gray-600 dark:text-gray-400 block mb-1">Data do pagamento</label>
-              <input type="date" value={dataPag} onChange={(e) => setDataPag(e.target.value)}
-                className="w-full px-3 py-2 text-sm rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 dark:text-gray-100 [color-scheme:light] dark:[color-scheme:dark]" />
+              <DateField value={dataPag} onChange={(e) => setDataPag(e.target.value)} className="w-full" />
             </div>
             <div className="flex justify-end gap-2">
               <Button variant="secondary" size="sm" disabled={salvando} onClick={() => setPagarAberto(false)}>Cancelar</Button>

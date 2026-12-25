@@ -8,6 +8,7 @@
 // PainelEstacaoPage (parede, via feed).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Music, Play, Pause, SkipForward, SkipBack, Volume2, MessageSquare, CheckSquare, Utensils, ChefHat, Lock, Users, Clock, ChevronLeft, ChevronRight, Minus, Plus, Search, Shuffle, ListMusic, Send, X, Check, Bell } from "lucide-react";
+import { DateField } from "../../core/ui/DateField";
 
 export type PReserva = { id: string; horario?: string; status?: string; nome?: string; pessoas?: number; mesas?: string };
 export type PFreelaAberto = { id: string; nome?: string; area?: string; entrada?: string };
@@ -709,7 +710,7 @@ export function PainelColunas({ rid, data, atualizadoEm, tema, dataSel, onDataSe
             <p className="text-[12px] text-[var(--pnl-sub)] mb-3">registrando como {agindoComo?.nome}</p>
             <div className="flex flex-col gap-2">
               <label className="text-[11px] text-[var(--pnl-sub)] -mb-1">Dia</label>
-              <input type="date" value={resvForm.data} onChange={(e) => setResvForm({ ...resvForm, data: e.target.value })} className="h-10 rounded-xl bg-[var(--pnl-col)] border border-[var(--pnl-border)] px-3 text-sm outline-none" />
+              <DateField value={resvForm.data} onChange={(e) => setResvForm({ ...resvForm, data: e.target.value })} />
               <div className="grid grid-cols-2 gap-2">
                 <div><label className="text-[11px] text-[var(--pnl-sub)]">Horário</label><input type="time" value={resvForm.horario} onChange={(e) => setResvForm({ ...resvForm, horario: e.target.value })} className="w-full h-10 rounded-xl bg-[var(--pnl-col)] border border-[var(--pnl-border)] px-3 text-sm outline-none" /></div>
                 <div><label className="text-[11px] text-[var(--pnl-sub)]">Pessoas</label><input type="number" min={1} value={resvForm.pessoas} onChange={(e) => setResvForm({ ...resvForm, pessoas: e.target.value })} className="w-full h-10 rounded-xl bg-[var(--pnl-col)] border border-[var(--pnl-border)] px-3 text-sm outline-none" /></div>

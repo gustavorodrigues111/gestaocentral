@@ -7,6 +7,7 @@ import { db } from "../../core/firebase/config";
 import { useAuth } from "../../core/auth/AuthContext";
 import { Modal } from "../../core/ui/Modal";
 import { Button } from "../../core/ui/Button";
+import { DateField } from "../../core/ui/DateField";
 import { sanitizeForFirestore } from "../../core/firebase/sanitize";
 import { todayYmd, fmtBR } from "../../core/utils/date";
 import type {
@@ -246,7 +247,7 @@ export function ChecklistRunModal({ template, run, empregados, restaurantId, pod
             <p className="text-sm text-gray-600 dark:text-gray-300">Confirme a data e quem vai executar. Depois abre a lista — e <b>vários podem preencher juntos ao vivo</b>; cada item marcado fica assinado.</p>
             <div>
               <label className="text-xs font-semibold text-gray-600 dark:text-gray-400 block mb-1">Data</label>
-              <input type="date" value={data} onChange={(e) => setData(e.target.value)} className="w-full h-12 px-3 text-base rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900" />
+              <DateField value={data} onChange={(e) => setData(e.target.value)} className="w-full" />
             </div>
             <div>
               <label className="text-xs font-semibold text-gray-600 dark:text-gray-400 block mb-1">Quem está iniciando</label>

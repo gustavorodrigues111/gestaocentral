@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { DateField } from "../../core/ui/DateField";
 import { TriangleAlert, CalendarDays, Scissors, Ticket } from "lucide-react";
 import { collection, onSnapshot, query, where } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
@@ -548,9 +549,8 @@ export function HorariosTab({ rid, nomeRestaurante, podeEditar }: Props) {
         {podeEditar && (
           <div ref={novaExcecaoRef} className="rounded-lg border-2 border-dashed border-gray-300 dark:border-gray-700 p-3 space-y-2">
             <div className="grid grid-cols-1 sm:grid-cols-[160px_1fr_auto] gap-2 items-end">
-              <Input
+              <DateField
                 label="Data"
-                type="date"
                 value={nova.data}
                 onChange={(e) => setNova({ ...nova, data: e.target.value })}
               />

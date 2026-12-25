@@ -9,6 +9,7 @@
 // da janela de um dia da semana similar (poupa cliques).
 
 import { useEffect, useMemo, useState } from "react";
+import { DateField } from "../../core/ui/DateField";
 import { ClipboardList } from "lucide-react";
 import { addDoc, collection, doc, getDoc } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
@@ -134,12 +135,11 @@ export function JanelaExtraModal({
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="text-[11px] uppercase font-bold text-gray-500 tracking-wider">Data</label>
-              <input
-                type="date"
+              <DateField
                 value={data}
                 min={hoje}
                 onChange={(e) => setData(e.target.value)}
-                className="mt-1 w-full px-3 py-2 rounded border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-sm"
+                className="mt-1 w-full"
               />
             </div>
             <div>

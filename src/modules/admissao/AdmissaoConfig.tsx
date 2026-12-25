@@ -9,6 +9,7 @@ import { Smartphone, TriangleAlert, Folder, Repeat, PenLine, FileText, Stethosco
 import { db } from "../../core/firebase/config";
 import { Button } from "../../core/ui/Button";
 import { Input } from "../../core/ui/Input";
+import { DateField } from "../../core/ui/DateField";
 import { useAuth } from "../../core/auth/AuthContext";
 import {
   getContatoClinica,
@@ -421,9 +422,8 @@ export function AdmissaoConfig({ rid, activeRestaurant }: Props) {
               placeholder="000.000.000-00"
               inputMode="numeric"
             />
-            <Input
+            <DateField
               label="Data de nascimento"
-              type="date"
               value={clicksignEmpresaNascimento}
               onChange={(e) => setClicksignEmpresaNascimento(e.target.value)}
             />

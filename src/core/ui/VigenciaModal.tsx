@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { TriangleAlert, CalendarDays } from "lucide-react";
 import { Modal } from "./Modal";
-import { Input } from "./Input";
+import { DateField } from "./DateField";
 import { Button } from "./Button";
 import { todayYmd } from "../utils/date";
 
@@ -76,9 +76,8 @@ export function VigenciaModal({ titulo, changes, impacto, onConfirm, onClose }: 
 
         {/* Data de vigência */}
         <div>
-          <Input
+          <DateField
             label="A partir de quando essa mudança vale? *"
-            type="date"
             value={vigencia}
             onChange={(e) => setVigencia(e.target.value)}
           />

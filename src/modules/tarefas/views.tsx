@@ -2,6 +2,7 @@ import { useEffect, useState, useMemo, type ReactNode } from "react";
 import { Inbox, Layers, ChevronDown, Lock, Pencil, Flame, Trash2, Check, CalendarDays, CheckSquare, MessageSquare, Bot, PartyPopper, Folder, SlidersHorizontal, AlarmClock } from "lucide-react";
 import { useRestaurant } from "../../core/restaurant/RestaurantContext";
 import { Button } from "../../core/ui/Button";
+import { DateField } from "../../core/ui/DateField";
 import { doc, writeBatch } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
 import { usePessoasAtivasLista } from "../../core/pessoas/PessoasContext";
@@ -1172,7 +1173,7 @@ export function CalendarioView({ tarefas, projetos, onAbrir, autor, onNovaTarefa
                 <CalendarDays size={13} className="text-gray-400" />
                 {fmtBR(dias[0]).slice(0, 5)} – {fmtBR(dias[6]).slice(0, 5)}
               </span>
-              <input type="date" value={dias[0]} onChange={e => e.target.value && setSemanaInicio(inicioSemanaSeg(e.target.value))} title="Ir para uma data" className="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
+              <DateField value={dias[0]} onChange={e => e.target.value && setSemanaInicio(inicioSemanaSeg(e.target.value))} title="Ir para uma data" className="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
             </div>
             <button type="button" onClick={() => navegarSemanas(1)} title="Próxima semana" className="w-8 h-8 text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-800">›</button>
           </div>

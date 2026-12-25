@@ -16,6 +16,7 @@ import { useRestaurant } from "../../core/restaurant/RestaurantContext";
 import { useCanAcao } from "../../core/auth/useCanAcao";
 import { Button } from "../../core/ui/Button";
 import { Input } from "../../core/ui/Input";
+import { DateField } from "../../core/ui/DateField";
 import { Select } from "../../core/ui/Select";
 import { Modal } from "../../core/ui/Modal";
 import { useAbrirWhatsapp } from "../../core/whatsapp/roteios";
@@ -445,7 +446,7 @@ function NovaVendaModal({ rid, produtos, clientes, vendas, vendaEdit, meId, meNo
             <option value="">Selecione…</option>
             {clientesAtivos.map(c => <option key={c.id} value={c.id}>{c.nome}{c.tipo === "interna" ? " (interna)" : ""}</option>)}
           </Select>
-          <Input label="Data" type="date" value={data} onChange={e => setData(e.target.value)} />
+          <DateField label="Data" value={data} onChange={e => setData(e.target.value)} />
         </div>
 
         <div>
@@ -622,7 +623,7 @@ function PagamentoModal({ venda, formas, vendasRecebidas, empresaNome, meId, meN
               <input value={valorStr} onChange={e => setValorStr(maskMoeda(e.target.value))} inputMode="numeric" placeholder="0,00" className="w-full px-1 py-2 bg-transparent text-right outline-none" />
             </div>
           </label>
-          <Input label="Data" type="date" value={data} onChange={e => setData(e.target.value)} />
+          <DateField label="Data" value={data} onChange={e => setData(e.target.value)} />
         </div>
 
         <div className="flex justify-end gap-2 pt-1">

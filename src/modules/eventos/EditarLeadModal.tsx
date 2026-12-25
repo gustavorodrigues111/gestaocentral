@@ -8,6 +8,7 @@
 //      pra aparecer no histórico "📇 Tratativas com o cliente" do LeadDrawer.
 // ════════════════════════════════════════════════════════════════════════════
 import { useMemo, useState } from "react";
+import { DateField } from "../../core/ui/DateField";
 import { doc, updateDoc } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
 import { sanitizeForFirestore } from "../../core/firebase/sanitize";
@@ -191,9 +192,9 @@ export function EditarLeadModal({ lead, meId, meNome, onClose }: Props) {
           <div className="text-[11px] font-bold uppercase tracking-wider text-gray-500">Evento desejado</div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label className="flex flex-col gap-1"><span className={lblCls}>Data</span>
-              <input type="date" value={dataDesejada} onChange={e => setDataDesejada(e.target.value)} className={inCls} /></label>
+              <DateField value={dataDesejada} onChange={e => setDataDesejada(e.target.value)} className="w-full" /></label>
             <label className="flex flex-col gap-1"><span className={lblCls}>Data alternativa (opcional)</span>
-              <input type="date" value={dataAlternativa} onChange={e => setDataAlternativa(e.target.value)} className={inCls} /></label>
+              <DateField value={dataAlternativa} onChange={e => setDataAlternativa(e.target.value)} className="w-full" /></label>
             <label className="flex flex-col gap-1"><span className={lblCls}>Início</span>
               <input type="time" value={horaInicio} onChange={e => setHoraInicio(e.target.value)} className={inCls} /></label>
             <label className="flex flex-col gap-1"><span className={lblCls}>Fim</span>

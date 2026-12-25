@@ -45,6 +45,7 @@ import { useTodasPessoas } from "../../core/pessoas/PessoasContext";
 import type { PontoColaborador } from "../../core/ponto/analise";
 import { nomeMes } from "../../core/utils/date";
 import { MonthPicker } from "../../core/ui/MonthPicker";
+import { DateField } from "../../core/ui/DateField";
 
 const labelComp = (ym: string) => { const [y, m] = ym.split("-"); return `${nomeMes(Number(m))}/${y}`; };
 
@@ -2141,8 +2142,8 @@ function AjusteModal({ empresaKey, emp, data, bs, reorgExistente, solidesEmpId, 
             <div className="flex flex-col gap-1">
               <label className="text-[11px] font-semibold text-gray-500">Período do atestado (dia inteiro)</label>
               <div className="grid grid-cols-2 gap-2">
-                <label className="text-[10px] text-gray-500">Início<input type="date" value={atIni} onChange={e => { setAtIni(e.target.value); if (e.target.value > atFim) setAtFim(e.target.value); }} className={inp} /></label>
-                <label className="text-[10px] text-gray-500">Fim<input type="date" value={atFim} min={atIni} onChange={e => setAtFim(e.target.value)} className={inp} /></label>
+                <label className="text-[10px] text-gray-500">Início<DateField value={atIni} onChange={e => { setAtIni(e.target.value); if (e.target.value > atFim) setAtFim(e.target.value); }} className="w-full" /></label>
+                <label className="text-[10px] text-gray-500">Fim<DateField value={atFim} min={atIni} onChange={e => setAtFim(e.target.value)} className="w-full" /></label>
               </div>
               {nDias > 0 && <span className="text-[11px] text-gray-500">{nDias} dia(s) — 1 lançamento na Sólides cobrindo o período.</span>}
             </div>

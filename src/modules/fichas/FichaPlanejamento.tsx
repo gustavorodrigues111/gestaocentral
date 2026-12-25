@@ -10,6 +10,7 @@ import type { FtCategoria, FtConfig, FtFicha, FtInsumo, FtPlanoProducao, Pessoa 
 import { Modal } from "../../core/ui/Modal";
 import { Button } from "../../core/ui/Button";
 import { Input } from "../../core/ui/Input";
+import { DateField } from "../../core/ui/DateField";
 import { labelUnidade } from "./unidades";
 import { explodirLote } from "./producao";
 import { custoLoteFicha } from "./custo";
@@ -207,7 +208,7 @@ function PlanoEditor({ plano, planos, fichas, insumos, categorias, restauranteNo
       {/* Cabeçalho do plano */}
       <div className="rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 shadow-sm p-4 grid grid-cols-1 sm:grid-cols-[auto_1fr] gap-3 items-end">
         <div className="flex flex-col gap-1"><span className="text-xs font-semibold text-gray-600 dark:text-gray-400">Dia de produção</span>
-          <input type="date" value={p.data} onChange={e => setP({ ...p, data: e.target.value })} className="h-9 px-3 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-sm dark:text-gray-100" /></div>
+          <DateField value={p.data} onChange={e => setP({ ...p, data: e.target.value })} /></div>
         <Input label="Nome do plano" value={p.nome} onChange={e => { setNomeEditado(true); setP({ ...p, nome: e.target.value }); }} placeholder="ex: Produção de terça" />
       </div>
 

@@ -21,6 +21,7 @@ import { useAuth } from "../../core/auth/AuthContext";
 import { useRestaurant } from "../../core/restaurant/RestaurantContext";
 import { useCanAcao } from "../../core/auth/useCanAcao";
 import { Button } from "../../core/ui/Button";
+import { DateField } from "../../core/ui/DateField";
 import { Modal } from "../../core/ui/Modal";
 import { enviarWhatsapp } from "../../core/whatsapp/enviar";
 import type { AnexoFechamento, ComandaCadastro, ComandaConsumo, FechamentoCaixa, GrupoAnexoFechamento, MaquininhaFechamento, Pessoa, TurnoCaixa } from "../../core/types";
@@ -910,7 +911,7 @@ function NovoFechamentoModal({ rid, restaurant, pessoas, por, recentes, onClose,
               </div>
               <div>
                 <label className="text-xs font-semibold text-gray-600 dark:text-gray-400 block mb-1">Data</label>
-                <input type="date" value={data} onChange={(e) => setData(e.target.value)} className="w-48 max-w-full px-3 py-2 text-base rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 dark:text-gray-100 [color-scheme:light] dark:[color-scheme:dark]" />
+                <DateField value={data} onChange={(e) => setData(e.target.value)} className="w-48 max-w-full" />
               </div>
             </div>
             <div className="rounded-xl border border-indigo-200 dark:border-indigo-900 bg-indigo-50 dark:bg-indigo-950/20 p-3 flex items-center justify-between gap-2">
@@ -989,7 +990,7 @@ function NovoFechamentoModal({ rid, restaurant, pessoas, por, recentes, onClose,
                   <div className="text-[11px] text-gray-500">Fechando agora: <b>{fmtDataHora(new Date().toISOString())}</b></div>
                   <div>
                     <label className="text-xs font-semibold text-gray-600 dark:text-gray-400 block mb-1">Data deste fechamento</label>
-                    <input type="date" value={data} onChange={(e) => setData(e.target.value)} className="w-full h-11 px-3 text-base rounded-lg border-2 border-red-300 dark:border-red-800 bg-white dark:bg-gray-900 [color-scheme:light] dark:[color-scheme:dark]" />
+                    <DateField value={data} onChange={(e) => setData(e.target.value)} className="w-full" />
                   </div>
                   <div>
                     <label className="text-xs font-semibold text-gray-600 dark:text-gray-400 block mb-1">Turno</label>
@@ -1139,11 +1140,11 @@ function ControleComandas({ fechamentos, restaurantNome }: { fechamentos: Fecham
         <div className="flex flex-wrap items-end gap-3">
           <div>
             <label className="text-[11px] font-semibold text-gray-500 block mb-0.5">De</label>
-            <input type="date" value={dataIni} onChange={(e) => setDataIni(e.target.value)} className="px-2 py-1.5 text-sm rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 dark:text-gray-100 [color-scheme:light] dark:[color-scheme:dark]" />
+            <DateField value={dataIni} onChange={(e) => setDataIni(e.target.value)} />
           </div>
           <div>
             <label className="text-[11px] font-semibold text-gray-500 block mb-0.5">Até</label>
-            <input type="date" value={dataFim} onChange={(e) => setDataFim(e.target.value)} className="px-2 py-1.5 text-sm rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 dark:text-gray-100 [color-scheme:light] dark:[color-scheme:dark]" />
+            <DateField value={dataFim} onChange={(e) => setDataFim(e.target.value)} />
           </div>
           <div className="flex-1" />
           {filtradas.length > 0 && (
@@ -2145,7 +2146,7 @@ function EditarFechamentoModal({ f, onClose, onSaved }: { f: FechamentoCaixa; on
           </div>
           <div>
             <label className="text-xs font-semibold text-gray-600 dark:text-gray-400 block mb-1">Data</label>
-            <input type="date" value={data} onChange={(e) => setData(e.target.value)} className={`${inputCls} [color-scheme:light] dark:[color-scheme:dark]`} />
+            <DateField value={data} onChange={(e) => setData(e.target.value)} className={`${inputCls} [color-scheme:light] dark:[color-scheme:dark]`} />
           </div>
           <div><label className="text-xs font-semibold text-gray-600 dark:text-gray-400 block mb-0.5">Total de vendas</label><input value={totalVendas} onChange={(e) => setTotalVendas(e.target.value)} onBlur={() => setTotalVendas(fmtMilhar)} inputMode="decimal" className={inputCls} /></div>
           <div><label className="text-xs font-semibold text-gray-600 dark:text-gray-400 block mb-0.5">Dinheiro</label><input value={dinheiro} onChange={(e) => setDinheiro(e.target.value)} onBlur={() => setDinheiro(fmtMilhar)} inputMode="decimal" className={inputCls} /></div>

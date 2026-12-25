@@ -3,6 +3,7 @@
 // pagamento + comprovante). Pasta do Drive por evento (conta central, subpasta
 // de uma pasta-raiz indicada pelo usuário).
 import { useEffect, useMemo, useState } from "react";
+import { DateField } from "../../core/ui/DateField";
 import { CalendarHeart, Plus, Settings, Trash2, X, Check, ChevronLeft, FolderOpen, CalendarDays, Link2, Armchair, Wine, RefreshCw, Ban, Users } from "lucide-react";
 import { useAuth } from "../../core/auth/AuthContext";
 import { fmtBR } from "../../core/utils/date";
@@ -642,8 +643,8 @@ function EventoModal({ rid, ev, central, cfg, onClose, onSaved }: {
         <label className={lbl}>Nome</label>
         <input value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Ex.: Jantar harmonizado" autoFocus className={inp + " mt-1 mb-3"} />
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
-          <div><label className={lbl}>Data início</label><input type="date" value={dataInicio} onChange={(e) => setDataInicio(e.target.value)} className={inp + " mt-1"} /></div>
-          <div><label className={lbl}>Data fim <span className="text-gray-400 normal-case">(opcional)</span></label><input type="date" value={dataFim} onChange={(e) => setDataFim(e.target.value)} className={inp + " mt-1"} /></div>
+          <div><label className={lbl}>Data início</label><DateField value={dataInicio} onChange={(e) => setDataInicio(e.target.value)} className="w-full mt-1" /></div>
+          <div><label className={lbl}>Data fim <span className="text-gray-400 normal-case">(opcional)</span></label><DateField value={dataFim} onChange={(e) => setDataFim(e.target.value)} className="w-full mt-1" /></div>
           <div><label className={lbl}>Horário padrão</label><input type="time" value={horario} onChange={(e) => setHorario(e.target.value)} className={inp + " mt-1"} /></div>
           <div><label className={lbl}>Valor por pessoa</label>
             <div className="relative mt-1">

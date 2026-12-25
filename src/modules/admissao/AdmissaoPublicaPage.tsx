@@ -18,6 +18,7 @@ import { ref as storageRef, uploadBytes } from "firebase/storage";
 import { db, storage } from "../../core/firebase/config";
 import { Button } from "../../core/ui/Button";
 import { Input } from "../../core/ui/Input";
+import { DateField } from "../../core/ui/DateField";
 import {
   buscarUltimaAdmissaoAprovadaDaPessoa,
   linkWhatsAppDP,
@@ -947,7 +948,7 @@ function ListaDependentesField({
           <div key={i} className="border border-gray-200 rounded-lg p-2 space-y-1.5 bg-gray-50/50">
             <div className="grid grid-cols-2 gap-2">
               <Input label="Nome" value={d.nome} onChange={(e) => up(i, { nome: e.target.value })} />
-              <Input label="Nascimento" type="date" value={d.nascimento} onChange={(e) => up(i, { nascimento: e.target.value })} />
+              <DateField label="Nascimento" value={d.nascimento} onChange={(e) => up(i, { nascimento: e.target.value })} />
               <Input label="CPF" value={d.cpf} onChange={(e) => up(i, { cpf: e.target.value })} placeholder="000.000.000-00" />
               <Input label="Parentesco" value={d.parentesco} onChange={(e) => up(i, { parentesco: e.target.value })} placeholder="Filho(a), cônjuge…" />
             </div>

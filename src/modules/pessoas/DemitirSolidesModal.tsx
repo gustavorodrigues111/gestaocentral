@@ -10,6 +10,7 @@ import { db } from "../../core/firebase/config";
 import type { Pessoa } from "../../core/types";
 import { demitirNoSolides } from "../../core/ponto/solidesPontoClient";
 import { Modal } from "../../core/ui/Modal";
+import { DateField } from "../../core/ui/DateField";
 
 export function DemitirSolidesModal({
   pessoa, shortCode, ultimoDiaTrabalhado, por, onClose,
@@ -60,8 +61,7 @@ export function DemitirSolidesModal({
         <div className="grid grid-cols-2 gap-3">
           <div className="flex flex-col gap-1">
             <label className="text-xs font-semibold text-gray-600 dark:text-gray-400">Último dia trabalhado</label>
-            <input type="date" value={data} onChange={(e) => setData(e.target.value)}
-              className="px-3 py-2 text-sm rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 dark:text-gray-100 [color-scheme:light] dark:[color-scheme:dark]" />
+            <DateField value={data} onChange={(e) => setData(e.target.value)} />
           </div>
           <div className="flex flex-col gap-1">
             <label className="text-xs font-semibold text-gray-600 dark:text-gray-400">Aviso prévio</label>

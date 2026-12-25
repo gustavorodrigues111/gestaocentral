@@ -10,6 +10,7 @@ import { sanitizeForFirestore } from "../../core/firebase/sanitize";
 import { useAuth } from "../../core/auth/AuthContext";
 import { Button } from "../../core/ui/Button";
 import { Input } from "../../core/ui/Input";
+import { DateField } from "../../core/ui/DateField";
 import {
   type Proposta, propostaJojo, propostaStatus, URL_BASE_PROPOSTA,
 } from "./tipos";
@@ -132,7 +133,7 @@ function EditorProposta({ proposta, onClose, onSaved }: { proposta: Proposta; on
             <div className="flex flex-col gap-1"><label className={lbl}>Logomarca do cliente</label>
               <select value={p.logo} onChange={e => set("logo", e.target.value as Proposta["logo"])} className={ta}><option value="none">Nenhuma</option><option value="jojo">Jojo Ramen (tigela)</option></select></div>
             <Input label="Palavra-chave (vazio = sem trava)" value={p.senha} onChange={e => set("senha", e.target.value)} />
-            <Input label="Emissão" type="date" value={p.emissao} onChange={e => set("emissao", e.target.value)} />
+            <DateField label="Emissão" value={p.emissao} onChange={e => set("emissao", e.target.value)} />
             <Input label="Validade (dias)" type="number" value={p.validadeDias} onChange={e => set("validadeDias", Number(e.target.value) || 0)} />
             <Input label="Apresentado por" value={p.apresentadoPor} onChange={e => set("apresentadoPor", e.target.value)} className="sm:col-span-2" />
             <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" checked={p.ativo} onChange={e => set("ativo", e.target.checked)} /> Publicada (desmarque pra tirar do ar sem excluir)</label>

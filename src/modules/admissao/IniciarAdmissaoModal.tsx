@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { UserRoundPlus, Link, X } from "lucide-react";
 import { Modal } from "../../core/ui/Modal";
 import { Input } from "../../core/ui/Input";
+import { DateField } from "../../core/ui/DateField";
 import { Button } from "../../core/ui/Button";
 import type { Admissao, Cargo, FormField } from "../../core/types";
 import {
@@ -262,7 +263,7 @@ export function IniciarAdmissaoModal({ rid, cargos, schemaUsado, defaults, onClo
 
         <div className="grid grid-cols-2 gap-3">
           <Input label="Salário (opcional)" value={salario} onChange={(e) => setSalario(e.target.value)} placeholder="2500,00" inputMode="decimal" />
-          <Input label="Data de admissão" value={dataAdmissao} onChange={(e) => setDataAdmissao(e.target.value)} type="date" />
+          <DateField label="Data de admissão" value={dataAdmissao} onChange={(e) => setDataAdmissao(e.target.value)} />
         </div>
 
         <label className="flex items-center gap-2 text-xs text-gray-600 dark:text-gray-400 select-none">
