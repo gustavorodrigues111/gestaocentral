@@ -2,7 +2,7 @@ import { useEffect, useState, useMemo, type ReactNode } from "react";
 import { Inbox, Layers, ChevronDown, Lock, Pencil, Flame, Trash2, Check, CalendarDays, CheckSquare, MessageSquare, Bot, PartyPopper, Folder, SlidersHorizontal, AlarmClock } from "lucide-react";
 import { useRestaurant } from "../../core/restaurant/RestaurantContext";
 import { Button } from "../../core/ui/Button";
-import { DateField } from "../../core/ui/DateField";
+import { WeekNav } from "../../core/ui/WeekNav";
 import { doc, writeBatch } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
 import { usePessoasAtivasLista } from "../../core/pessoas/PessoasContext";
@@ -1166,18 +1166,15 @@ export function CalendarioView({ tarefas, projetos, onAbrir, autor, onNovaTarefa
           {acoes && <div className="flex items-center gap-1.5 sm:hidden mr-0.5">{acoes}</div>}
           {/* Seletor de semana: ‹ [intervalo] › — o intervalo abre um date-picker
               nativo pra pular pra qualquer data. */}
-          <div className="inline-flex items-center rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden">
-            <button type="button" onClick={() => navegarSemanas(-1)} title="Semana anterior" className="w-8 h-8 text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-800">‹</button>
-            <div className="relative">
-              <span className="flex items-center gap-1.5 px-2.5 h-8 text-sm font-semibold text-gray-700 dark:text-gray-200 border-x border-gray-200 dark:border-gray-700 whitespace-nowrap pointer-events-none">
-                <CalendarDays size={13} className="text-gray-400" />
-                {fmtBR(dias[0]).slice(0, 5)} – {fmtBR(dias[6]).slice(0, 5)}
-              </span>
-              <DateField value={dias[0]} onChange={e => e.target.value && setSemanaInicio(inicioSemanaSeg(e.target.value))} title="Ir para uma data" className="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
-            </div>
-            <button type="button" onClick={() => navegarSemanas(1)} title="Próxima semana" className="w-8 h-8 text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-800">›</button>
-          </div>
-          {dias[0] !== inicioSemanaSeg(hoje) && <button type="button" onClick={() => setSemanaInicio(inicioSemanaSeg(hoje))} className="text-xs font-semibold text-indigo-600 dark:text-indigo-300 px-2 py-1.5 hover:underline">Hoje</button>}
+          <WeekNav
+            icon
+            label={`${fmtBR(dias[0]).slice(0, 5)} – ${fmtBR(dias[6]).slice(0, 5)}`}
+            onPrev={() => navegarSemanas(-1)}
+            onNext={() => navegarSemanas(1)}
+            dateValue={dias[0]}
+            onPickDate={(v) => setSemanaInicio(inicioSemanaSeg(v))}
+            onHoje={dias[0] !== inicioSemanaSeg(hoje) ? () => setSemanaInicio(inicioSemanaSeg(hoje)) : undefined}
+          />
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           {semProprio.length > 0 && (

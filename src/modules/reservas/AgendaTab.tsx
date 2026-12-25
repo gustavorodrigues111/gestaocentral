@@ -19,6 +19,7 @@ import {
 } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
 import { todayYmd } from "../../core/utils/date";
+import { WeekNav } from "../../core/ui/WeekNav";
 import type {
   ConfiguracaoReservas, DiaResolvido, ExcecaoReserva, Salao, SiteConfig,
   SlotResolvido,
@@ -173,34 +174,12 @@ export function AgendaTab({
 
       {/* Navegação de semana + legenda */}
       <div className="flex flex-wrap items-center gap-3 pb-3 border-b border-gray-200 dark:border-gray-800">
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={semanaPassada}
-            className="px-2.5 py-1 text-sm rounded border border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800"
-            aria-label="Semana anterior"
-          >
-            ◀
-          </button>
-          <button
-            type="button"
-            onClick={irPraHoje}
-            className="px-3 py-1 text-xs font-semibold rounded border border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800"
-          >
-            Hoje
-          </button>
-          <button
-            type="button"
-            onClick={semanaProxima}
-            className="px-2.5 py-1 text-sm rounded border border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800"
-            aria-label="Próxima semana"
-          >
-            ▶
-          </button>
-          <span className="ml-3 text-sm font-semibold text-gray-900 dark:text-gray-100">
-            {fmtRangeSemana(segundaAtual)}
-          </span>
-        </div>
+        <WeekNav
+          label={fmtRangeSemana(segundaAtual)}
+          onPrev={semanaPassada}
+          onNext={semanaProxima}
+          onHoje={irPraHoje}
+        />
         <div className="flex items-center gap-3 text-[11px] flex-wrap ml-auto">
           <LegendaItem cor="emerald" label="Normal" />
           <LegendaItem cor="amber"   label="Personalizado" />

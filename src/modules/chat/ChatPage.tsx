@@ -29,6 +29,7 @@ import { CentralConfig } from "./CentralConfig";
 import type { FaleDpMensagem, Pessoa } from "../../core/types";
 import { FALE_DP_CATEGORIA_LABEL, FALE_DP_CATEGORIA_ICONE } from "../../core/types";
 import { PageContainer } from "../../core/ui/PageContainer";
+import { WeekNav } from "../../core/ui/WeekNav";
 import { useTabPersistida } from "../../core/hooks/useTabPersistida";
 
 type AbaCentral = "semana" | "avisos" | "whatsapp" | "historico" | "config";
@@ -354,12 +355,12 @@ function SemanaView({ todos, lidosIds, multiRest, onAbrir, marcarLido, concluirR
       {/* Barra: navegação de semana + ações */}
       <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
         <div className="flex items-center gap-1.5">
-          <div className="flex items-center rounded-lg border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900">
-            <button className="px-3 py-1.5 text-gray-500 hover:text-gray-900 dark:hover:text-gray-100" onClick={() => setRef(addYmd(seg, -7))} title="Semana anterior">‹</button>
-            <span className="px-2 text-sm font-semibold text-gray-800 dark:text-gray-100 min-w-[130px] text-center">{rangeLabel}</span>
-            <button className="px-3 py-1.5 text-gray-500 hover:text-gray-900 dark:hover:text-gray-100" onClick={() => setRef(addYmd(seg, 7))} title="Próxima semana">›</button>
-          </div>
-          <button className="px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 text-sm font-medium text-gray-700 dark:text-gray-200" onClick={() => setRef(ymdHoje())}>Hoje</button>
+          <WeekNav
+            label={rangeLabel}
+            onPrev={() => setRef(addYmd(seg, -7))}
+            onNext={() => setRef(addYmd(seg, 7))}
+            onHoje={() => setRef(ymdHoje())}
+          />
         </div>
         {acoes.length > 0 && activeRestaurant && (
           <div className="flex flex-wrap gap-1.5">
