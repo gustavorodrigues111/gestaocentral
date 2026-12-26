@@ -5,7 +5,7 @@
 //  está FORA desta primeira versão (volta quando embarcar IA).
 // ════════════════════════════════════════════════════════════════════════════
 import { useEffect, useMemo, useState } from "react";
-import { Search, Moon, CircleDot, Menu, LogOut } from "lucide-react";
+import { Search, Moon, CircleDot, Menu, LogOut, UserPlus } from "lucide-react";
 import { Routes, Route } from "react-router-dom";
 import { collection, onSnapshot } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
@@ -24,6 +24,7 @@ import { OperacionalKiosk } from "./OperacionalKiosk";
 import { OperadoresAdmin } from "./OperadoresAdmin";
 import ModulosOpAdmin from "./ModulosOpAdmin";
 import { ouvirModulosOp } from "./modulosOp";
+import { PessoaModal } from "../pessoas/PessoaModal";
 import { ouvirOperadores } from "../comandas/comandasRepo";
 import { LogoMark } from "./Logo";
 import type { ComandaOperador } from "../../core/types";
@@ -32,6 +33,7 @@ import { APP_VERSION_LABEL } from "../../core/version";
 import "./portal.css";
 
 const THEME_KEY = "np_theme";
+const NAV_KEY = "np_nav";   // lembra superfície + módulo aberto entre refreshes
 
 export default function NovoPortal({ lockSurface }: { lockSurface?: Surface } = {}) {
   const { pessoa, signOut } = useAuth();
@@ -41,8 +43,16 @@ export default function NovoPortal({ lockSurface }: { lockSurface?: Surface } = 
   const [meOpen, setMeOpen] = useState(false);   // menu do usuário (versão + sair)
 
   const [theme, setTheme] = useState<string>(() => { try { return localStorage.getItem(THEME_KEY) || ""; } catch { return ""; } });
-  const [surface, setSurface] = useState<Surface>(lockSurface ?? "adm");
-  const [navId, setNavId] = useState<string>("inicio");
+  // Restaura o módulo/superfície do último acesso, pra o refresh cair no mesmo lugar.
+  const navSalvo = useMemo<{ surface?: Surface; navId?: string }>(() => {
+    try { return JSON.parse(localStorage.getItem(NAV_KEY) || "{}"); } catch { return {}; }
+  }, []);
+  const surfInicial: Surface = lockSurface ?? (navSalvo.surface && SURFACES[navSalvo.surface] ? navSalvo.surface : "adm");
+  const [surface, setSurface] = useState<Surface>(surfInicial);
+  const [navId, setNavId] = useState<string>(() => {
+    const its = SURFACES[surfInicial] || [];
+    return navSalvo.navId && its.some((i) => i.id === navSalvo.navId) ? navSalvo.navId : (its[0]?.id ?? "inicio");
+  });
   const [busca, setBusca] = useState("");
   const [selPessoa, setSelPessoa] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);   // gaveta do menu (mobile)
@@ -52,6 +62,13 @@ export default function NovoPortal({ lockSurface }: { lockSurface?: Surface } = 
   const restNome = useMemo(() => Object.fromEntries(restaurants.map((r) => [r.id, r.nome])), [restaurants]);
   const activeRest = useMemo(() => restaurants.find((r) => r.id === activeId) || restaurants[0] || null, [restaurants, activeId]);
   // Copiloto FORA desta primeira versão (nem home, nem lateral) — volta quando embarcar IA.
+
+  // Grava o módulo aberto a cada troca, pra refresh/reabrir cair no mesmo lugar.
+  // Em host travado por superfície (lockSurface) não mexe na memória do portal.
+  useEffect(() => {
+    if (lockSurface) return;
+    try { localStorage.setItem(NAV_KEY, JSON.stringify({ surface, navId })); } catch { /* */ }
+  }, [surface, navId, lockSurface]);
 
   const [cargos, setCargos] = useState<Record<string, Cargo>>({});
   useEffect(() => {
@@ -277,6 +294,7 @@ function PessoasPane({ pessoas, loading, busca, setBusca, sel, setSel, cargos, r
   const [escopo, setEscopo] = useState<"empresa" | "todas">("empresa");
   const [tipo, setTipo] = useState<"todos" | "emp" | "outros">("todos");
   const [mostrarInativos, setMostrarInativos] = useState(false);
+  const [criando, setCriando] = useState(false);   // modal "+ Nova pessoa"
 
   // é empregado (tem vínculo de trabalho) no escopo corrente?
   const ehEmpregado = (p: any) => {
@@ -307,6 +325,15 @@ function PessoasPane({ pessoas, loading, busca, setBusca, sel, setSel, cargos, r
   return (
     <>
       <div className="np-col np-pplist" style={{ width: 268, flex: "none", borderRight: "1px solid var(--np-line)", background: "var(--np-surface)", padding: "14px 10px" }}>
+        {activeId && (
+          <button
+            className="np-btn brand"
+            style={{ width: "100%", justifyContent: "center", padding: "9px 12px", marginBottom: 10 }}
+            onClick={() => setCriando(true)}
+          >
+            <UserPlus size={15} /> Nova pessoa
+          </button>
+        )}
         <div className="np-scope">
           <button className={escopo === "empresa" ? "on" : ""} onClick={() => setEscopo("empresa")}>Desta empresa</button>
           <button className={escopo === "todas" ? "on" : ""} onClick={() => setEscopo("todas")}>Todas</button>
@@ -337,9 +364,17 @@ function PessoasPane({ pessoas, loading, busca, setBusca, sel, setSel, cargos, r
       </div>
       <div className="np-col np-main" style={{ flex: 1 }}>
         {selecionada
-          ? <FichaPessoa pessoa={selecionada} cargos={cargos} restNome={restNome} />
+          ? <FichaPessoa pessoa={selecionada} cargos={cargos} restNome={restNome} restaurantId={activeId} />
           : <div className="np-empty">Nenhuma pessoa nesta empresa. Tente “Todas”.</div>}
       </div>
+
+      {criando && activeId && (
+        <PessoaModal
+          pessoa={null}
+          restaurantId={activeId}
+          onClose={() => setCriando(false)}
+        />
+      )}
     </>
   );
 }
