@@ -51,7 +51,7 @@ export default function EncerrarVinculoModal({
         </div>
 
         <div style={{ fontSize: 13, color: "var(--np-ink-soft, #667)", margin: "0 0 14px", display: "flex", alignItems: "center", gap: 6 }}>
-          <Building2 size={14} /> Encerra só o vínculo em <b>&nbsp;{empresaNome}</b>. A pessoa segue ativa se tiver vínculo em outra empresa.
+          <Building2 size={14} /> Encerra o vínculo em <b>&nbsp;{empresaNome}&nbsp;</b> e <b>revoga o acesso</b> dela a esta empresa. A pessoa segue ativa se tiver vínculo em outra.
         </div>
 
         <label style={lbl}>Último dia trabalhado</label>

@@ -8,7 +8,7 @@
 // Encerrar 1 vínculo ≠ inativar a pessoa inteira (InativarModal faz isso, pra
 // quem saiu de tudo). Aqui encerramos só o empregado daquela empresa e
 // recomputamos o "ativa".
-import { collection, doc, getDocs, query, updateDoc, where } from "firebase/firestore";
+import { arrayRemove, collection, deleteField, doc, getDocs, query, updateDoc, where } from "firebase/firestore";
 import { db } from "../firebase/config";
 import { logAudit } from "../audit/versionedChange";
 import { registrarDemissao } from "../../modules/trilha/autoEventos";
@@ -65,7 +65,28 @@ export async function encerrarVinculoEmpregado(
     await desativarExamesPorDemissao(emp.id, { id: me.id, nome: me.nome || "" }, motivo);
   } catch (e) { console.warn("[encerrarVinculo] exames:", e); }
 
-  if (emp.pessoaId) await recomputarPessoaAtiva(emp.pessoaId, me);
+  // Revoga o ACESSO da pessoa a esta empresa — senão um demitido continua
+  // enxergando (e mexendo) nos módulos da empresa que deixou.
+  if (emp.pessoaId) {
+    await revogarAcessoEmpresa(emp.pessoaId, emp.restaurantId);
+    await recomputarPessoaAtiva(emp.pessoaId, me);
+  }
+}
+
+/**
+ * Corta todo o acesso de uma pessoa a UMA empresa: tira o rid de restaurantIds
+ * e apaga permissions/profileIds/specialPermissions/vinculos daquela empresa.
+ * O histórico (empregado com demissão) é preservado; só o acesso vivo some.
+ * Idempotente (arrayRemove/deleteField em chave ausente não dão erro).
+ */
+export async function revogarAcessoEmpresa(pessoaId: string, rid: string): Promise<void> {
+  await updateDoc(doc(db, "pessoas", pessoaId), {
+    restaurantIds: arrayRemove(rid),
+    [`permissions.${rid}`]: deleteField(),
+    [`profileIds.${rid}`]: deleteField(),
+    [`specialPermissions.${rid}`]: deleteField(),
+    [`vinculos.${rid}`]: deleteField(),
+  });
 }
 
 /**
