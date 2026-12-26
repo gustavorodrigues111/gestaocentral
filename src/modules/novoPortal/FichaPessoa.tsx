@@ -1,11 +1,12 @@
 // Ficha única da Pessoa — identidade é fonte única; Empregado é só o vínculo.
 import { useEffect, useState } from "react";
-import { ShieldCheck, Users, Building2, Pencil, Check, X, ArrowUpRight } from "lucide-react";
+import { ShieldCheck, Users, Building2, Pencil, Check, X, ArrowUpRight, Settings2 } from "lucide-react";
 import { collection, onSnapshot, query, where, doc, updateDoc } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
 import { sanitizeForFirestore } from "../../core/firebase/sanitize";
 import type { Pessoa, Empregado, Cargo } from "../../core/types";
 import { iniciais, corAvatar } from "./util";
+import { PessoaModal } from "../pessoas/PessoaModal";
 
 const VINCULO_LABEL: Record<string, string> = {
   clt: "CLT", estagiario: "Estagiário", freela: "Freela",
@@ -14,12 +15,15 @@ const VINCULO_LABEL: Record<string, string> = {
 };
 
 export function FichaPessoa({
-  pessoa, cargos, restNome,
+  pessoa, cargos, restNome, restaurantId,
 }: {
   pessoa: Pessoa;
   cargos: Record<string, Cargo>;
   restNome: Record<string, string>;
+  restaurantId?: string | null;
 }) {
+  // Editor completo (vínculos, acesso, permissões): reusa o PessoaModal testado.
+  const [gerenciar, setGerenciar] = useState(false);
   const [vinculos, setVinculos] = useState<Empregado[]>([]);
   useEffect(() => {
     const unsub = onSnapshot(
@@ -109,7 +113,15 @@ export function FichaPessoa({
 
       {/* Vínculos */}
       <section className="np-block">
-        <div className="np-bhead"><Users size={16} /><h3>Vínculos de trabalho</h3><span className="np-src" style={{ color: "var(--np-ink-faint)" }}>{vinculos.length} empresa(s)</span></div>
+        <div className="np-bhead">
+          <Users size={16} /><h3>Vínculos de trabalho</h3>
+          <span className="np-src" style={{ color: "var(--np-ink-faint)" }}>{vinculos.length} empresa(s)</span>
+          {restaurantId && (
+            <button className="np-btn brand" style={{ marginLeft: "auto", padding: "6px 12px" }} onClick={() => setGerenciar(true)}>
+              <Settings2 size={13} /> Gerenciar cadastro
+            </button>
+          )}
+        </div>
         <div className="np-bbody">
           {vinculos.length === 0 && <div className="np-val empty" style={{ fontSize: 13 }}>Nenhum vínculo de trabalho encontrado para esta pessoa.</div>}
           {vinculos.map((emp) => {
@@ -151,6 +163,10 @@ export function FichaPessoa({
           </div>
         </div>
       </section>
+
+      {gerenciar && restaurantId && (
+        <PessoaModal pessoa={pessoa} restaurantId={restaurantId} onClose={() => setGerenciar(false)} />
+      )}
     </>
   );
 }
