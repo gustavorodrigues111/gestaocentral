@@ -22,6 +22,8 @@ import { Inicio } from "./Inicio";
 import { EmpregadoHome, FaleDpForm } from "./Empregado";
 import { OperacionalKiosk } from "./OperacionalKiosk";
 import { OperadoresAdmin } from "./OperadoresAdmin";
+import ModulosOpAdmin from "./ModulosOpAdmin";
+import { ouvirModulosOp } from "./modulosOp";
 import { ouvirOperadores } from "../comandas/comandasRepo";
 import { LogoMark } from "./Logo";
 import type { ComandaOperador } from "../../core/types";
@@ -66,6 +68,15 @@ export default function NovoPortal({ lockSurface }: { lockSurface?: Surface } = 
     return () => unsub();
   }, [activeId]);
 
+  // Módulos do Operacional desativados neste restaurante (config por empresa,
+  // editável na tela adm "Módulos"). Padrão = nenhum desativado = tudo ligado.
+  const [opDesativados, setOpDesativados] = useState<string[]>([]);
+  useEffect(() => {
+    if (!activeId) { setOpDesativados([]); return; }
+    const unsub = ouvirModulosOp(activeId, setOpDesativados);
+    return () => unsub();
+  }, [activeId]);
+
   // Quem é EMPREGADO (tem vínculo de trabalho) e em quais empresas — mesma fonte
   // que a ficha (coleção `empregados`). Um listener só, aqui no topo da casca.
   const [empRestsByPessoa, setEmpRestsByPessoa] = useState<Record<string, string[]>>({});
@@ -82,7 +93,12 @@ export default function NovoPortal({ lockSurface }: { lockSurface?: Surface } = 
     return () => unsub();
   }, []);
 
-  const items = SURFACES[surface];
+  // No Operacional, esconde os módulos que o restaurante desativou (config
+  // "Módulos" no adm). Nas outras superfícies, lista cheia.
+  const items = useMemo(
+    () => (surface === "op" ? SURFACES.op.filter((i) => !opDesativados.includes(i.id)) : SURFACES[surface]),
+    [surface, opDesativados],
+  );
   const item: NavItem | undefined = items.find((i) => i.id === navId) || items[0];
   // kiosk: o Operacional fica "trancado" até identificar o operador (toque + PIN)
   const locked = surface === "op" && !operador;
@@ -218,6 +234,8 @@ export default function NovoPortal({ lockSurface }: { lockSurface?: Surface } = 
             </div>
           ) : item?.kind === "operadores" ? (
             <div className="np-modhost"><div className="np-main"><OperadoresAdmin restaurantId={activeId} pessoas={pessoas} restNome={restNome} /></div></div>
+          ) : item?.kind === "modulosOp" ? (
+            <ModulosOpAdmin restaurantId={activeId} restNome={restNome} />
           ) : item?.kind === "empHome" ? (
             pessoa ? (
               item.id === "faleDp"

@@ -12,7 +12,7 @@ import {
   CalendarCheck2, ListChecks, Map as MapIcon, FileSpreadsheet, Boxes, Package,
   Utensils, BookOpen, FolderOpen, Store, ShoppingCart, Music4, ShieldCheck, Fish,
   Receipt, CreditCard, PiggyBank, Cog, Plug, Bot, FileCode2, Download, MonitorSmartphone,
-  NotebookPen, KeyRound, Landmark, CalendarRange, ClipboardCheck, Home, Send,
+  NotebookPen, KeyRound, Landmark, CalendarRange, ClipboardCheck, Home, Send, LayoutGrid,
 } from "lucide-react";
 
 export type Surface = "adm" | "op" | "emp" | "master";
@@ -21,7 +21,7 @@ export type NavItem = {
   id: string;
   label: string;
   icon: LucideIcon;
-  kind: "home" | "fichaPessoa" | "fichaEmpresa" | "empHome" | "operadores" | "module";
+  kind: "home" | "fichaPessoa" | "fichaEmpresa" | "empHome" | "operadores" | "modulosOp" | "module";
   moduleId?: string;   // quando kind === "module"
   grupo?: string;      // cabeçalho do grupo no menu
 };
@@ -66,6 +66,7 @@ export const SURFACES: Record<Surface, NavItem[]> = {
     { id: "cardapio", label: "Cardápio", icon: Utensils, kind: "module", moduleId: "cardapio", grupo: "Operação (gestão)" },
 
     { id: "operadores", label: "Operadores", icon: KeyRound, kind: "operadores", grupo: "Ajustes" },
+    { id: "modulosOp", label: "Módulos", icon: LayoutGrid, kind: "modulosOp", grupo: "Ajustes" },
     { id: "configuracoes", label: "Configurações", icon: Cog, kind: "module", moduleId: "configuracoes", grupo: "Ajustes" },
   ],
 
