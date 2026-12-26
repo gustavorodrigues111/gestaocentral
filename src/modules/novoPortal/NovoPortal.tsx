@@ -64,11 +64,11 @@ export default function NovoPortal({ lockSurface }: { lockSurface?: Surface } = 
   // Copiloto FORA desta primeira versão (nem home, nem lateral) — volta quando embarcar IA.
 
   // Grava o módulo aberto a cada troca, pra refresh/reabrir cair no mesmo lugar.
-  // Em host travado por superfície (lockSurface) não mexe na memória do portal.
+  // A superfície é fixada pelo host (lockSurface) e cada host é uma origem
+  // separada (localStorage isolado), então basta lembrar o módulo (navId).
   useEffect(() => {
-    if (lockSurface) return;
     try { localStorage.setItem(NAV_KEY, JSON.stringify({ surface, navId })); } catch { /* */ }
-  }, [surface, navId, lockSurface]);
+  }, [surface, navId]);
 
   const [cargos, setCargos] = useState<Record<string, Cargo>>({});
   useEffect(() => {
