@@ -45,11 +45,12 @@ export default function NovaPessoaCpf({
   const matches = useMemo(() => {
     const t = termo.trim();
     if (t.length < 2) return [];
+    const temDigitos = digits.length >= 2;
     return (todas as Pessoa[])
       .filter((p) => {
         const pc = soDigitos(p.cpf || "");
-        if (buscandoPorCpf) return pc.includes(digits);
-        return nrm(p.nome).includes(termoNome) || (pc && pc.includes(digits));
+        if (buscandoPorCpf) return temDigitos && pc.includes(digits);
+        return nrm(p.nome).includes(termoNome) || (temDigitos && pc.includes(digits));
       })
       .sort((a, b) => (a.nome || "").localeCompare(b.nome || "", "pt-BR"))
       .slice(0, 8);
