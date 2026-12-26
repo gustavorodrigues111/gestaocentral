@@ -77,6 +77,7 @@ export const SURFACES: Record<Surface, NavItem[]> = {
     { id: "ocorrencias", label: "Ocorrências", icon: NotebookPen, kind: "module", moduleId: "ocorrencias", grupo: "Do dia" },
     { id: "estoqueValidade", label: "Validades", icon: ListChecks, kind: "module", moduleId: "estoqueValidade", grupo: "Do dia" },
     { id: "seguranca", label: "Sanitário", icon: ShieldCheck, kind: "module", moduleId: "seguranca", grupo: "Do dia" },
+    { id: "reservas", label: "Reservas", icon: BookOpen, kind: "module", moduleId: "reservas", grupo: "Do dia" },
 
     { id: "comandas", label: "Comandas (PDV)", icon: Store, kind: "module", moduleId: "comandas", grupo: "Venda & recebimento" },
     { id: "encomendas", label: "Encomendas", icon: Package, kind: "module", moduleId: "encomendas", grupo: "Venda & recebimento" },
