@@ -2146,7 +2146,7 @@ function EditarFechamentoModal({ f, onClose, onSaved }: { f: FechamentoCaixa; on
           </div>
           <div>
             <label className="text-xs font-semibold text-gray-600 dark:text-gray-400 block mb-1">Data</label>
-            <DateField value={data} onChange={(e) => setData(e.target.value)} className={`${inputCls} [color-scheme:light] dark:[color-scheme:dark]`} />
+            <DateField value={data} onChange={(e) => setData(e.target.value)} className="w-full text-base" />
           </div>
           <div><label className="text-xs font-semibold text-gray-600 dark:text-gray-400 block mb-0.5">Total de vendas</label><input value={totalVendas} onChange={(e) => setTotalVendas(e.target.value)} onBlur={() => setTotalVendas(fmtMilhar)} inputMode="decimal" className={inputCls} /></div>
           <div><label className="text-xs font-semibold text-gray-600 dark:text-gray-400 block mb-0.5">Dinheiro</label><input value={dinheiro} onChange={(e) => setDinheiro(e.target.value)} onBlur={() => setDinheiro(fmtMilhar)} inputMode="decimal" className={inputCls} /></div>

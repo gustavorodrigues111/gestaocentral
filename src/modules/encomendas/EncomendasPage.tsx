@@ -1300,7 +1300,7 @@ function PagamentoModal({ p, me, onClose }: { p: Encomenda; me: Me; onClose: () 
                 ))}
               </div>
             </div>
-            <div><label className={LBL}>Data do pagamento</label><DateField className={`${INP} max-w-[200px]`} value={pagoEm} onChange={e => setPagoEm(e.target.value)} /></div>
+            <div><label className={LBL}>Data do pagamento</label><DateField className="w-full max-w-[200px]" value={pagoEm} onChange={e => setPagoEm(e.target.value)} /></div>
             <div>
               <label className={LBL}>Comprovante (opcional)</label>
               {compUrl && !file && (
@@ -1348,7 +1348,7 @@ function ProducaoTab({ pedidos, restNome, dataPadrao, podeRelatorios }: { pedido
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <DateField className={`${INP} w-auto`} value={data} onChange={e => setData(e.target.value)} />
+        <DateField className="w-auto" value={data} onChange={e => setData(e.target.value)} />
         <span className="text-sm text-gray-500">Soma dos itens dos pedidos do dia, sem os cancelados.</span>
         {podeRelatorios && <Button variant="secondary" className="ml-auto" onClick={() => void exportarProducaoPDF(linhas, fmtData(data), restNome)} disabled={linhas.length === 0}><Printer size={16} /> Imprimir ficha</Button>}
       </div>

@@ -1108,7 +1108,7 @@ function LancamentoModal(props: { registro: InvestLancamento | null; proj: Inves
           {iaBusy && <div className="text-[12px] text-indigo-600 mt-2 inline-flex items-center gap-1"><span className="w-3 h-3 rounded-full border-2 border-indigo-400 border-t-transparent animate-spin" /> Lendo o comprovante…</div>}
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div><label className={LBL}>Data</label><DateField value={data} onChange={(e) => setData(e.target.value)} className={INP + " mt-1"} /></div>
+          <div><label className={LBL}>Data</label><DateField value={data} onChange={(e) => setData(e.target.value)} className="w-full mt-1" /></div>
           <div><label className={LBL}>Valor</label>
             <div className="relative mt-1">
               <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400 pointer-events-none">R$</span>

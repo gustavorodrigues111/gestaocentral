@@ -75,6 +75,8 @@ export function MonthPicker({
   const alt = size === "md" ? "h-9" : "h-8";
   const btnSeta = `${alt} w-8 grid place-items-center rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 disabled:opacity-30 shrink-0`;
   const txt = size === "md" ? "text-base font-extrabold" : "text-sm font-bold";
+  // Largura fixa no rótulo pra o nome do mês (Maio vs Fevereiro) não empurrar as setas.
+  const minW = size === "md" ? "min-w-[156px]" : "min-w-[136px]";
 
   const rel = chip ? relacao(value) : null;
   const chipCls =
@@ -95,7 +97,7 @@ export function MonthPicker({
             type="button"
             onClick={() => !disabled && setAberto(v => !v)}
             disabled={disabled}
-            className={`${alt} px-3 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 hover:bg-gray-50 dark:hover:bg-gray-800 inline-flex items-center gap-1.5 whitespace-nowrap disabled:opacity-60`}
+            className={`${alt} ${minW} px-3 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 hover:bg-gray-50 dark:hover:bg-gray-800 inline-flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-60`}
           >
             <span className={`${txt} text-gray-900 dark:text-gray-100`}>{nomeMes(mes)}</span>
             <span className={`${txt} text-gray-400`}>{ano}</span>

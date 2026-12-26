@@ -29,7 +29,7 @@ export function WeekNav({ label, onPrev, onNext, onHoje, onPickDate, dateValue, 
       <div className="inline-flex items-center rounded-lg border border-gray-300 dark:border-gray-700 overflow-hidden bg-white dark:bg-gray-900">
         <button type="button" onClick={onPrev} title="Semana anterior" className={seta}><ChevronLeft size={16} /></button>
         <div className="relative">
-          <span className="flex items-center gap-1.5 px-2.5 h-8 text-sm font-semibold text-gray-700 dark:text-gray-200 border-x border-gray-200 dark:border-gray-700 whitespace-nowrap pointer-events-none">
+          <span className="flex items-center justify-center gap-1.5 px-2.5 h-8 min-w-[136px] text-sm font-semibold text-gray-700 dark:text-gray-200 border-x border-gray-200 dark:border-gray-700 whitespace-nowrap pointer-events-none">
             {icon && <CalendarDays size={13} className="text-gray-400" />}{label}
           </span>
           {onPickDate && (

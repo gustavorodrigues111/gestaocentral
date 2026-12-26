@@ -291,7 +291,7 @@ function AtivoFormModal({ atual, empregados, rid, meId, meNome, onClose }: {
           ))}
           <div>
             <label className="text-[11px] text-gray-500">Data de entrega</label>
-            <DateField value={entregueEm} onChange={e => setEntregueEm(e.target.value)} className={`${inp} mt-0.5`} />
+            <DateField value={entregueEm} onChange={e => setEntregueEm(e.target.value)} className="w-full mt-0.5" />
           </div>
         </div>
         <div>

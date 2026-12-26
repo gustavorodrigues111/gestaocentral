@@ -69,7 +69,7 @@ export function EncerrarUnidadeModal({ rid, unidade, unidades, onClose, onDone }
 
         <div className="flex flex-col gap-1">
           <label className={lbl}>Último dia de funcionamento *</label>
-          <DateField value={corte} onChange={(e) => { setCorte(e.target.value); setImpacto(null); }} className={inp} />
+          <DateField value={corte} onChange={(e) => { setCorte(e.target.value); setImpacto(null); }} className="w-full" />
         </div>
 
         <div className="flex flex-col gap-1">

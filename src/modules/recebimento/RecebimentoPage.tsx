@@ -1541,7 +1541,7 @@ function EditarRecebimentoModal({ nota, restaurant, onClose, onSaved }: {
           </div>
           <div>
             <label className="text-xs font-semibold text-gray-600 dark:text-gray-400 block mb-0.5">Data de emissão</label>
-            <DateField value={dataEmissao} onChange={(e) => setDataEmissao(e.target.value)} className={`${inputCls} [color-scheme:light] dark:[color-scheme:dark]`} />
+            <DateField value={dataEmissao} onChange={(e) => setDataEmissao(e.target.value)} className="w-full" />
           </div>
         </div>
 
@@ -1556,7 +1556,7 @@ function EditarRecebimentoModal({ nota, restaurant, onClose, onSaved }: {
             {dups.map((d, i) => (
               <div key={i} className="flex items-center gap-2">
                 <input value={d.numero || ""} onChange={(e) => setDup(i, "numero", e.target.value)} placeholder={`Parcela ${i + 1}`} className={`${inputCls} flex-1`} />
-                <DateField value={d.vencimento || ""} onChange={(e) => setDup(i, "vencimento", e.target.value)} className={`${inputCls} w-[150px] [color-scheme:light] dark:[color-scheme:dark]`} />
+                <DateField value={d.vencimento || ""} onChange={(e) => setDup(i, "vencimento", e.target.value)} className="w-[150px]" />
                 <input value={d.valor != null ? String(d.valor).replace(".", ",") : ""} onChange={(e) => setDup(i, "valor", e.target.value)} inputMode="decimal" placeholder="R$" className={`${inputCls} w-24`} />
                 <button type="button" className="shrink-0 text-gray-400 hover:text-rose-600" title="Remover" onClick={() => setDups((prev) => prev.filter((_, j) => j !== i))}>✕</button>
               </div>
@@ -1895,7 +1895,7 @@ function IncluirDanfeModal({ nota, restaurant, por, onClose, onSaved }: {
           </div>
           <div>
             <label className="text-xs font-semibold text-gray-600 dark:text-gray-400 block mb-0.5">Data de emissão</label>
-            <DateField value={dataEmissao} onChange={(e) => setDataEmissao(e.target.value)} className={`${inputCls} [color-scheme:light] dark:[color-scheme:dark]`} />
+            <DateField value={dataEmissao} onChange={(e) => setDataEmissao(e.target.value)} className="w-full" />
           </div>
         </div>
 
@@ -1910,7 +1910,7 @@ function IncluirDanfeModal({ nota, restaurant, por, onClose, onSaved }: {
             {dups.map((d, i) => (
               <div key={i} className="flex items-center gap-2">
                 <input value={d.numero || ""} onChange={(e) => setDup(i, "numero", e.target.value)} placeholder={`Parcela ${i + 1}`} className={`${inputCls} flex-1`} />
-                <DateField value={d.vencimento || ""} onChange={(e) => setDup(i, "vencimento", e.target.value)} className={`${inputCls} w-[150px] [color-scheme:light] dark:[color-scheme:dark]`} />
+                <DateField value={d.vencimento || ""} onChange={(e) => setDup(i, "vencimento", e.target.value)} className="w-[150px]" />
                 <input value={d.valor != null ? String(d.valor).replace(".", ",") : ""} onChange={(e) => setDup(i, "valor", e.target.value)} inputMode="decimal" placeholder="R$" className={`${inputCls} w-24`} />
                 <button type="button" className="shrink-0 text-gray-400 hover:text-rose-600" title="Remover" onClick={() => setDups((prev) => prev.filter((_, j) => j !== i))}>✕</button>
               </div>
