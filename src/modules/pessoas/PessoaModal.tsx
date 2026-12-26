@@ -42,9 +42,10 @@ type Props = {
   restaurantId: string;
   onClose: () => void;
   initialCpf?: string;            // pré-preenche o CPF na criação (fluxo "começa pelo CPF")
+  skin?: "np";                    // reskin do portal novo (repassado ao Modal + aninhados)
 };
 
-export function PessoaModal({ pessoa, restaurantId, onClose, initialCpf }: Props) {
+export function PessoaModal({ pessoa, restaurantId, onClose, initialCpf, skin }: Props) {
   const { pessoa: me } = useAuth();
   const isNew = !pessoa;
   const [tab, setTab] = useState<Tab>("identidade");
@@ -79,6 +80,7 @@ export function PessoaModal({ pessoa, restaurantId, onClose, initialCpf }: Props
       onClose={onClose}
       maxWidth="max-w-2xl"
       headerAction={headerAction}
+      skin={skin}
     >
       <div className="flex border-b border-gray-200 dark:border-gray-800 -mx-6 -mt-2 px-6 mb-4">
         {tabs.map(t => (
@@ -108,7 +110,7 @@ export function PessoaModal({ pessoa, restaurantId, onClose, initialCpf }: Props
       {tab === "identidade" && pessoa && modo === "ver"
         ? <FichaIdentidade pessoa={pessoa} restaurantId={restaurantId} onEditar={() => setModo("editar")} />
         : tab === "identidade" && <TabIdentidade pessoa={pessoa} restaurantId={restaurantId} onCreated={onClose} onClose={onClose} initialCpf={initialCpf} />}
-      {tab === "vinculos"   && pessoa && <TabVinculos pessoa={pessoa} restaurantId={restaurantId} />}
+      {tab === "vinculos"   && pessoa && <TabVinculos pessoa={pessoa} restaurantId={restaurantId} skin={skin} />}
     </Modal>
   );
 }
@@ -788,7 +790,7 @@ function TabIdentidade({
 // TAB 2: VÍNCULOS (empregado em cada restaurante)
 // ════════════════════════════════════════════════════════════════
 
-function TabVinculos({ pessoa, restaurantId }: { pessoa: Pessoa; restaurantId: string }) {
+function TabVinculos({ pessoa, restaurantId, skin }: { pessoa: Pessoa; restaurantId: string; skin?: "np" }) {
   const { restaurants } = useRestaurant();
   const [empregado, setEmpregado] = useState<Empregado | null>(null);
   const [cargos, setCargos] = useState<Cargo[]>([]);
@@ -884,6 +886,7 @@ function TabVinculos({ pessoa, restaurantId }: { pessoa: Pessoa; restaurantId: s
           restaurantId={restaurantId}
           cargos={cargos}
           initialTab={empModalTab}
+          skin={skin}
           onClose={() => setEmpModalTab(null)}
         />
       )}

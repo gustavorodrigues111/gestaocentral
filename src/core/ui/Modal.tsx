@@ -6,17 +6,19 @@ type Props = {
   onClose: () => void;
   maxWidth?: string;
   headerAction?: ReactNode;   // ex.: caneta de editar, ao lado do ×
+  skin?: "np";                // "np" = reskin do portal novo (escopado em .np-skin)
 };
 
-export function Modal({ title, children, onClose, maxWidth = "max-w-lg", headerAction }: Props) {
+export function Modal({ title, children, onClose, maxWidth = "max-w-lg", headerAction, skin }: Props) {
+  const np = skin === "np";
   return (
     <div
-      className="fixed inset-0 bg-black/50 z-[200] flex items-center justify-center p-4"
+      className={`fixed inset-0 bg-black/50 z-[200] flex items-center justify-center p-4 ${np ? "np-skin" : ""}`}
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`bg-white dark:bg-gray-900 rounded-2xl shadow-xl w-full ${maxWidth} max-h-[90vh] overflow-y-auto`}
+        className={`bg-white dark:bg-gray-900 rounded-2xl shadow-xl w-full ${maxWidth} max-h-[90vh] overflow-y-auto ${np ? "np-modal-shell" : ""}`}
       >
         <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200 dark:border-gray-800">
           <h2 className="text-lg font-bold text-gray-900 dark:text-gray-100">{title}</h2>

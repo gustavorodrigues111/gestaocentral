@@ -25,6 +25,7 @@ type Props = {
   onClose: () => void;
   onSaved?: (empregadoId: string) => void;
   initialTab?: "dados" | "horarios";
+  skin?: "np";
 };
 
 // Soma/subtrai dias de uma data YYYY-MM-DD (UTC, sem fuso). Usado pra converter
@@ -43,7 +44,7 @@ type CoberturaRow = { cargoId: string; primeiroDia: string; ultimoDia: string; m
 // outro cargo numa janela. `de`/`ate` INCLUSIVOS.
 type SubRow = { cargoId: string; de: string; ate: string; motivo: string };
 
-export function EmpregadoModal({ empregado: empregadoProp, pessoa, restaurantId, cargos, onClose, onSaved, initialTab }: Props) {
+export function EmpregadoModal({ empregado: empregadoProp, pessoa, restaurantId, cargos, onClose, onSaved, initialTab, skin }: Props) {
   const { pessoa: me } = useAuth();
   const { restaurants } = useRestaurant();
   const restaurant = restaurants.find(r => r.id === restaurantId);
@@ -603,7 +604,7 @@ export function EmpregadoModal({ empregado: empregadoProp, pessoa, restaurantId,
   }
 
   return (
-    <Modal title={isNew ? "+ Vincular como empregado" : "Editar dados de empregado"} onClose={onClose} maxWidth="max-w-2xl">
+    <Modal title={isNew ? "+ Vincular como empregado" : "Editar dados de empregado"} onClose={onClose} maxWidth="max-w-2xl" skin={skin}>
       {/* Tabs (só aparecem se empregado já criado) */}
       {!isNew && empregado && (
         <div className="flex border-b border-gray-200 dark:border-gray-800 -mx-6 px-6 mb-4">

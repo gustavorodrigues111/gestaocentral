@@ -457,3 +457,35 @@
 .np-ops-cancel{border:1px solid var(--np-line);background:var(--np-surface);color:var(--np-ink-soft);border-radius:10px;padding:9px 14px;font-size:13px;font-weight:600;cursor:pointer}
 .np-ops-ok{display:inline-flex;align-items:center;gap:6px;border:none;background:var(--np-brand);color:#fff;border-radius:10px;padding:9px 16px;font-size:13px;font-weight:700;cursor:pointer}
 .np-ops-ok:disabled{opacity:.45;cursor:not-allowed}
+
+/* ── Reskin np de modais compartilhados (PessoaModal etc.) ──
+   Escopado em .np-skin (só quando o /novo passa skin="np"); telas clássicas
+   não recebem a classe, então ficam intactas. O modal renderiza DENTRO de
+   .np-root, então as --np-* resolvem aqui. */
+.np-skin .np-modal-shell{
+  background:var(--np-surface);
+  border:1px solid var(--np-line);
+  border-radius:var(--np-r-lg);
+  box-shadow:var(--np-shadow);
+  font-family:var(--np-sans);
+  color:var(--np-ink);
+}
+.np-skin .np-modal-shell h2{font-family:var(--np-display)}
+/* bordas/texto neutros → tokens np */
+.np-skin .np-modal-shell .border-gray-200,
+.np-skin .np-modal-shell .border-gray-800,
+.np-skin .np-modal-shell .border-gray-300,
+.np-skin .np-modal-shell .border-gray-700,
+.np-skin .np-modal-shell .dark\:border-gray-800,
+.np-skin .np-modal-shell .dark\:border-gray-700{border-color:var(--np-line)}
+.np-skin .np-modal-shell .text-gray-900,
+.np-skin .np-modal-shell .dark\:text-gray-100{color:var(--np-ink)}
+.np-skin .np-modal-shell .text-gray-500,
+.np-skin .np-modal-shell .text-gray-400{color:var(--np-ink-soft)}
+/* acento indigo → brand np (abas ativas + botões primários) */
+.np-skin .np-modal-shell .text-indigo-600,
+.np-skin .np-modal-shell .dark\:text-indigo-400{color:var(--np-brand)}
+.np-skin .np-modal-shell .border-indigo-600{border-color:var(--np-brand)}
+.np-skin .np-modal-shell .bg-indigo-600{background-color:var(--np-brand);border-color:var(--np-brand)}
+.np-skin .np-modal-shell .hover\:bg-indigo-700:hover{background-color:var(--np-brand-ink)}
+.np-skin .np-modal-shell .hover\:text-indigo-600:hover{color:var(--np-brand)}

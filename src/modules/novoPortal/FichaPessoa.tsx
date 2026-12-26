@@ -165,7 +165,7 @@ export function FichaPessoa({
       </section>
 
       {gerenciar && restaurantId && (
-        <PessoaModal pessoa={pessoa} restaurantId={restaurantId} onClose={() => setGerenciar(false)} />
+        <PessoaModal pessoa={pessoa} restaurantId={restaurantId} skin="np" onClose={() => setGerenciar(false)} />
       )}
     </>
   );

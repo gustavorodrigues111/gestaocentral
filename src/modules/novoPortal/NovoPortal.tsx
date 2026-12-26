@@ -388,6 +388,7 @@ function PessoasPane({ pessoas, loading, busca, setBusca, sel, setSel, cargos, r
           pessoa={null}
           restaurantId={activeId}
           initialCpf={criarCpf}
+          skin="np"
           onClose={() => setCriarCpf(null)}
         />
       )}
@@ -396,7 +397,7 @@ function PessoasPane({ pessoas, loading, busca, setBusca, sel, setSel, cargos, r
       {abrirId && activeId && (() => {
         const p = (pessoas as any[]).find((x) => x.id === abrirId);
         return p ? (
-          <PessoaModal pessoa={p} restaurantId={activeId} onClose={() => setAbrirId(null)} />
+          <PessoaModal pessoa={p} restaurantId={activeId} skin="np" onClose={() => setAbrirId(null)} />
         ) : null;
       })()}
     </>
