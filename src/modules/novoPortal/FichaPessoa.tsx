@@ -109,6 +109,25 @@ export function FichaPessoa({
               <label>Acesso ao sistema</label>
               <div className="np-val">{pessoa.temLogin ? "Sim" : "Não"}{pessoa.isMaster ? " · Master" : ""}</div>
             </div>
+            <div className="np-field">
+              <label>Dispositivo compartilhado</label>
+              <button
+                type="button"
+                onClick={async () => {
+                  try { await updateDoc(doc(db, "pessoas", pessoa.id), { contaCompartilhada: !pessoa.contaCompartilhada }); } catch { /* */ }
+                }}
+                title="Máquina de uso comum do restaurante: o Operacional pede 'toque no seu nome + PIN'. No login pessoal, não."
+                style={{
+                  display: "inline-flex", alignItems: "center", gap: 8, cursor: "pointer",
+                  padding: "6px 12px", borderRadius: 999, fontSize: 13, fontWeight: 600,
+                  border: "1px solid var(--np-line)",
+                  background: pessoa.contaCompartilhada ? "var(--np-brand)" : "transparent",
+                  color: pessoa.contaCompartilhada ? "#fff" : "var(--np-ink-soft)",
+                }}
+              >
+                {pessoa.contaCompartilhada ? "Sim · pede operador" : "Não · conta pessoal"}
+              </button>
+            </div>
           </div>
         </div>
       </section>

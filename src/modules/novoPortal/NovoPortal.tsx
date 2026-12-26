@@ -118,8 +118,10 @@ export default function NovoPortal({ lockSurface }: { lockSurface?: Surface } = 
     [surface, opDesativados],
   );
   const item: NavItem | undefined = items.find((i) => i.id === navId) || items[0];
-  // kiosk: o Operacional fica "trancado" até identificar o operador (toque + PIN)
-  const locked = surface === "op" && !operador;
+  // kiosk: só a CONTA DE DISPOSITIVO COMPARTILHADO (máquina de uso comum) pede
+  // "toque no seu nome + PIN". No login pessoal o sistema já sabe quem é você.
+  const ehContaCompartilhada = !!pessoa?.contaCompartilhada;
+  const locked = surface === "op" && ehContaCompartilhada && !operador;
 
   function trocarSurface(s: Surface) {
     setSurface(s);

@@ -1347,6 +1347,11 @@ export type Pessoa = {
   // acesso). Só quando true o sistema oferece convidar/provisionar. Retrocompat:
   // undefined → tratado como "tem login" se já foi provisionado/logou.
   temLogin?: boolean;
+  // Conta de DISPOSITIVO COMPARTILHADO (máquina de uso comum do restaurante —
+  // balcão/cozinha). Quando true, o Operacional pede "toque no seu nome + PIN"
+  // (kiosk) pra identificar quem está operando. Conta pessoal (padrão) opera
+  // direto como a própria pessoa logada, sem perguntar.
+  contaCompartilhada?: boolean;
   isMaster: boolean;
   restaurantIds: string[];
   permissions: { [restaurantId: string]: RestaurantPermissions };
