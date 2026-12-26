@@ -1,12 +1,13 @@
 // Ficha única da Pessoa — identidade é fonte única; Empregado é só o vínculo.
 import { useEffect, useState } from "react";
-import { ShieldCheck, Users, Building2, Pencil, Check, X, ArrowUpRight, Settings2 } from "lucide-react";
+import { ShieldCheck, Users, Building2, Pencil, Check, X, ArrowUpRight, Settings2, DoorOpen } from "lucide-react";
 import { collection, onSnapshot, query, where, doc, updateDoc } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
 import { sanitizeForFirestore } from "../../core/firebase/sanitize";
 import type { Pessoa, Empregado, Cargo } from "../../core/types";
 import { iniciais, corAvatar } from "./util";
 import { PessoaModal } from "../pessoas/PessoaModal";
+import EncerrarVinculoModal from "./EncerrarVinculoModal";
 
 const VINCULO_LABEL: Record<string, string> = {
   clt: "CLT", estagiario: "Estagiário", freela: "Freela",
@@ -24,6 +25,7 @@ export function FichaPessoa({
 }) {
   // Editor completo (vínculos, acesso, permissões): reusa o PessoaModal testado.
   const [gerenciar, setGerenciar] = useState(false);
+  const [encerrarEmp, setEncerrarEmp] = useState<Empregado | null>(null);
   const [vinculos, setVinculos] = useState<Empregado[]>([]);
   useEffect(() => {
     const unsub = onSnapshot(
@@ -135,6 +137,16 @@ export function FichaPessoa({
                   <span className="np-rest">{restNome[emp.restaurantId] || emp.restaurantId}</span>
                   <span className="np-role">{cargo?.nome || emp.cargoId}{cargo?.area ? ` · ${cargo.area}` : ""}</span>
                   <span className={`np-pill ${emp.estaAtivo ? "ok" : "crit"}`} style={{ marginLeft: "auto" }}>{emp.estaAtivo ? "ativa" : "encerrada"}</span>
+                  {emp.estaAtivo !== false && restaurantId && (
+                    <button
+                      className="np-btn ghost"
+                      style={{ padding: "5px 10px", fontSize: 12 }}
+                      title="Encerrar o vínculo nesta empresa (não inativa a pessoa)"
+                      onClick={() => setEncerrarEmp(emp)}
+                    >
+                      <DoorOpen size={12} /> Encerrar
+                    </button>
+                  )}
                 </div>
                 <div className="np-vgrid">
                   <Mini label="Vínculo" v={VINCULO_LABEL[String(vinc)] || String(vinc)} />
@@ -166,6 +178,15 @@ export function FichaPessoa({
 
       {gerenciar && restaurantId && (
         <PessoaModal pessoa={pessoa} restaurantId={restaurantId} skin="np" onClose={() => setGerenciar(false)} />
+      )}
+
+      {encerrarEmp && (
+        <EncerrarVinculoModal
+          emp={encerrarEmp}
+          empresaNome={restNome[encerrarEmp.restaurantId] || encerrarEmp.restaurantId}
+          onClose={() => setEncerrarEmp(null)}
+          onDone={() => setEncerrarEmp(null)}
+        />
       )}
     </>
   );

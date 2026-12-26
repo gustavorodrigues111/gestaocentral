@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { addDoc, collection, deleteDoc, doc, updateDoc } from "firebase/firestore";
 import { Contact, Clock, User, Crown, CalendarDays, CreditCard, Zap, UtensilsCrossed, Trash2 } from "lucide-react";
+import { recomputarPessoaAtiva } from "../../core/pessoas/vinculoLifecycle";
 import { registrarAdmissao, registrarMudancaCargo } from "../trilha/autoEventos";
 import { db } from "../../core/firebase/config";
 import { useAuth } from "../../core/auth/AuthContext";
@@ -431,6 +432,9 @@ export function EmpregadoModal({ empregado: empregadoProp, pessoa, restaurantId,
         };
         setEmpregado(novoEmpregado);
         setTab("horarios");
+        // Modelo "ativo derivado": criar um vínculo ativo deixa a pessoa ativa
+        // (cobre abrir vínculo numa nova empresa após sair de outra).
+        if (pessoa?.id) { try { await recomputarPessoaAtiva(pessoa.id, { id: me.id, nome: me.nome }); } catch { /* best-effort */ } }
         onSaved?.(ref.id);
       } catch (e) {
         console.error(e);
