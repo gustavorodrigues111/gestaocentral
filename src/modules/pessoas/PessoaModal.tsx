@@ -41,9 +41,10 @@ type Props = {
   pessoa: Pessoa | null;          // null = criar nova
   restaurantId: string;
   onClose: () => void;
+  initialCpf?: string;            // pré-preenche o CPF na criação (fluxo "começa pelo CPF")
 };
 
-export function PessoaModal({ pessoa, restaurantId, onClose }: Props) {
+export function PessoaModal({ pessoa, restaurantId, onClose, initialCpf }: Props) {
   const { pessoa: me } = useAuth();
   const isNew = !pessoa;
   const [tab, setTab] = useState<Tab>("identidade");
@@ -106,7 +107,7 @@ export function PessoaModal({ pessoa, restaurantId, onClose }: Props) {
 
       {tab === "identidade" && pessoa && modo === "ver"
         ? <FichaIdentidade pessoa={pessoa} restaurantId={restaurantId} onEditar={() => setModo("editar")} />
-        : tab === "identidade" && <TabIdentidade pessoa={pessoa} restaurantId={restaurantId} onCreated={onClose} onClose={onClose} />}
+        : tab === "identidade" && <TabIdentidade pessoa={pessoa} restaurantId={restaurantId} onCreated={onClose} onClose={onClose} initialCpf={initialCpf} />}
       {tab === "vinculos"   && pessoa && <TabVinculos pessoa={pessoa} restaurantId={restaurantId} />}
     </Modal>
   );
@@ -187,12 +188,13 @@ function buildConviteMsg(nomePrimeiro: string, email: string, senha: string, bas
 }
 
 function TabIdentidade({
-  pessoa, restaurantId, onCreated, onClose,
+  pessoa, restaurantId, onCreated, onClose, initialCpf,
 }: {
   pessoa: Pessoa | null;
   restaurantId: string;
   onCreated: () => void;
   onClose: () => void;
+  initialCpf?: string;
 }) {
   const { pessoa: me, pessoaReal, startImpersonate } = useAuth();
   const { restaurants } = useRestaurant();
@@ -214,7 +216,7 @@ function TabIdentidade({
   const [form, setForm] = useState({
     nome: pessoa?.nome || "",
     email: pessoa?.email || "",
-    cpf: pessoa?.cpf || "",
+    cpf: pessoa?.cpf || initialCpf || "",
     whatsapp: pessoa?.whatsapp || "",
     pix: pessoa?.pix || "",
   });

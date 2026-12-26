@@ -25,6 +25,7 @@ import { OperadoresAdmin } from "./OperadoresAdmin";
 import ModulosOpAdmin from "./ModulosOpAdmin";
 import { ouvirModulosOp } from "./modulosOp";
 import { PessoaModal } from "../pessoas/PessoaModal";
+import NovaPessoaCpf from "./NovaPessoaCpf";
 import { ouvirOperadores } from "../comandas/comandasRepo";
 import { LogoMark } from "./Logo";
 import type { ComandaOperador } from "../../core/types";
@@ -294,7 +295,9 @@ function PessoasPane({ pessoas, loading, busca, setBusca, sel, setSel, cargos, r
   const [escopo, setEscopo] = useState<"empresa" | "todas">("empresa");
   const [tipo, setTipo] = useState<"todos" | "emp" | "outros">("todos");
   const [mostrarInativos, setMostrarInativos] = useState(false);
-  const [criando, setCriando] = useState(false);   // modal "+ Nova pessoa"
+  const [criando, setCriando] = useState(false);     // passo 1: CPF-first
+  const [criarCpf, setCriarCpf] = useState<string | null>(null);   // CPF novo → PessoaModal(null)
+  const [abrirId, setAbrirId] = useState<string | null>(null);     // existente → PessoaModal(pessoa)
 
   // é empregado (tem vínculo de trabalho) no escopo corrente?
   const ehEmpregado = (p: any) => {
@@ -368,13 +371,34 @@ function PessoasPane({ pessoas, loading, busca, setBusca, sel, setSel, cargos, r
           : <div className="np-empty">Nenhuma pessoa nesta empresa. Tente “Todas”.</div>}
       </div>
 
+      {/* Passo 1 — começa pelo CPF (novo cadastro vs vínculo de já existente) */}
       {criando && activeId && (
+        <NovaPessoaCpf
+          restaurantId={activeId}
+          restNome={restNome}
+          onClose={() => setCriando(false)}
+          onCriarNova={(cpf) => { setCriando(false); setCriarCpf(cpf); }}
+          onAbrirExistente={(id) => { setCriando(false); setSel(id); setAbrirId(id); }}
+        />
+      )}
+
+      {/* Passo 2a — cadastro novo com CPF pré-preenchido */}
+      {criarCpf !== null && activeId && (
         <PessoaModal
           pessoa={null}
           restaurantId={activeId}
-          onClose={() => setCriando(false)}
+          initialCpf={criarCpf}
+          onClose={() => setCriarCpf(null)}
         />
       )}
+
+      {/* Passo 2b — gerenciar pessoa já existente (recém-vinculada ou não) */}
+      {abrirId && activeId && (() => {
+        const p = (pessoas as any[]).find((x) => x.id === abrirId);
+        return p ? (
+          <PessoaModal pessoa={p} restaurantId={activeId} onClose={() => setAbrirId(null)} />
+        ) : null;
+      })()}
     </>
   );
 }
