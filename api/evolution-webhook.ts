@@ -400,7 +400,11 @@ async function automacao(numeroId: string, waIdCru: string, textoMsg: string): P
     return;
   }
 
-  // 2) Menu de triagem por área (config no número).
+  // 2) Motor de IA (concierge) — SÓ se ligado no número (assistenteWhatsapp.ativo).
+  //    Desligado por padrão. Em copiloto, só RASCUNHA no thread (não envia).
+  try { if (await assistenteConcierge(numeroId, waIdCru, textoMsg)) return; } catch (e) { console.log("[evo-webhook] concierge:", (e as Error)?.message); }
+
+  // 3) Menu de triagem por área (config no número).
   const numero = await firestoreLer("whatsappNumeros", numeroId);
   const rot = (numero?.roteamento || undefined) as Roteamento | undefined;
   if (!rot || !rot.ativo || !Array.isArray(rot.opcoes) || rot.opcoes.length === 0) return;
@@ -467,6 +471,119 @@ async function msgSistema(numeroId: string, to: string, texto: string): Promise<
     waId: to, numeroId, direcao: "out", tipo: "sistema", sistema: true, lido: true,
     texto, timestamp: new Date().toISOString(), recebidoEm: new Date().toISOString(),
   }).catch(() => {});
+}
+
+// ── MOTOR DE IA (CONCIERGE) — v2 ──────────────────────────────────────────────
+// Ligado por número em assistenteWhatsapp/{numeroId}.ativo (DESLIGADO por padrão).
+// Lê o briefing (diretrizes + infoExtra) + conhecimento do site (sitesConfig) e
+// classifica a dúvida numa alçada (🟢 verde / 🟡 amarelo / 🔴 vermelho), gerando
+// um rascunho de resposta. modo "copiloto" (padrão) = só rascunha no thread, NÃO
+// envia. modo "automatico" = responde sozinho os temas seguros e, no que é de
+// humano, manda a mensagem de espera e deixa pra equipe.
+type AssistConf = {
+  ativo?: boolean; restaurantId?: string | null; diretrizes?: string;
+  infoExtra?: string; modo?: "copiloto" | "automatico"; mensagemEspera?: string;
+};
+type SiteConf = {
+  endereco?: { rua?: string; numero?: string; bairro?: string; cidade?: string; uf?: string };
+  horarios?: Array<{ dia?: number; fechado?: boolean; turnos?: Array<{ abre?: string; fecha?: string }> }>;
+  telefone?: string; cardapioModo?: string; cardapioPdfPtUrl?: string;
+  reservasModo?: string; reservasUrlExterna?: string;
+};
+const DIAS_SEM = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
+
+function conhecimentoDoSite(s: SiteConf | null): string {
+  if (!s) return "(sem site configurado — use só as diretrizes e informações extras)";
+  const linhas: string[] = [];
+  const e = s.endereco;
+  if (e?.rua) linhas.push(`Endereço: ${[e.rua, e.numero].filter(Boolean).join(", ")}${e.bairro ? " — " + e.bairro : ""}${e.cidade ? ", " + e.cidade : ""}${e.uf ? "/" + e.uf : ""}`);
+  if (s.telefone) linhas.push(`Telefone: ${s.telefone}`);
+  const hs = s.horarios || [];
+  if (hs.length) {
+    const h = [0, 1, 2, 3, 4, 5, 6].map((d) => {
+      const x = hs.find((y) => y.dia === d);
+      if (!x || x.fechado || !(x.turnos || []).length) return `${DIAS_SEM[d]}: fechado`;
+      return `${DIAS_SEM[d]}: ${(x.turnos || []).map((t) => `${t.abre}–${t.fecha}`).join(", ")}`;
+    });
+    linhas.push("Horário:\n" + h.join("\n"));
+  }
+  if (s.cardapioModo === "editor") linhas.push("Cardápio: digital no site.");
+  else if (s.cardapioPdfPtUrl) linhas.push("Cardápio: PDF publicado no site.");
+  if (s.reservasModo === "externo") linhas.push(`Reservas: ${s.reservasUrlExterna || "pelo WhatsApp (chamar humano)"}`);
+  return linhas.join("\n") || "(site sem dados preenchidos)";
+}
+
+// Uma chamada ao Claude → JSON { alcada, resposta, precisaHumano, motivo }.
+async function conciergePensar(args: { conhecimento: string; diretrizes: string; infoExtra: string; mensagemCliente: string; restaurante: string }): Promise<{ alcada: "verde" | "amarelo" | "vermelho"; resposta: string; precisaHumano: boolean; motivo: string } | null> {
+  const key = process.env.ANTHROPIC_API_KEY;
+  if (!key) return null;
+  const sys =
+    `Você é o atendente virtual do restaurante "${args.restaurante}" no WhatsApp. Fale como um atendente humano brasileiro: simpático, direto, frases curtas, sem soar robótico. Nunca se passe por humano se perguntarem, mas também não anuncie que é um robô sem necessidade.\n\n` +
+    `CONHECIMENTO (site):\n${args.conhecimento}\n\n` +
+    (args.infoExtra ? `INFORMAÇÕES EXTRAS:\n${args.infoExtra}\n\n` : "") +
+    (args.diretrizes ? `DIRETRIZES (obedeça SEMPRE):\n${args.diretrizes}\n\n` : "") +
+    `Classifique a mensagem do cliente numa ALÇADA e rascunhe a resposta:\n` +
+    `- "verde": dúvida fatual e segura que você responde com o conhecimento acima (horário, endereço, estacionamento, cardápio, formas de pagamento). Escreva a resposta.\n` +
+    `- "amarelo": pedido de reserva/disponibilidade/remarcar — responda de forma útil pedindo os dados que faltam (data, horário, nº de pessoas), SEM confirmar nada que dependa de verificação.\n` +
+    `- "vermelho": evento/grupo grande, reclamação, pedido de desconto/cortesia, alergia/saúde, vaga de emprego, ou qualquer coisa fora do conhecimento/diretrizes, ou se o cliente pedir um humano. Aqui precisaHumano=true e a resposta pode ficar vazia.\n\n` +
+    `Responda SOMENTE um JSON válido, sem texto fora dele:\n{"alcada":"verde|amarelo|vermelho","precisaHumano":true|false,"resposta":"texto pro cliente (vazio se vermelho)","motivo":"1 frase curta do porquê"}`;
+  try {
+    const resp = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+      body: JSON.stringify({ model: "claude-haiku-4-5", max_tokens: 500, system: sys, messages: [{ role: "user", content: [{ type: "text", text: (args.mensagemCliente || "").slice(0, 1000) }] }] }),
+    });
+    const j = (await resp.json()) as { content?: Array<{ type?: string; text?: string }> };
+    const raw = ((j.content || []).find((b) => b.type === "text")?.text || "").trim();
+    const m = raw.match(/\{[\s\S]*\}/);
+    if (!m) return null;
+    const p = JSON.parse(m[0]) as { alcada?: string; resposta?: string; precisaHumano?: boolean; motivo?: string };
+    const alcada = p.alcada === "verde" || p.alcada === "amarelo" || p.alcada === "vermelho" ? p.alcada : "vermelho";
+    return { alcada, resposta: String(p.resposta || ""), precisaHumano: alcada === "vermelho" ? true : !!p.precisaHumano, motivo: String(p.motivo || "") };
+  } catch { return null; }
+}
+
+async function assistenteConcierge(numeroId: string, waIdCru: string, textoMsg: string): Promise<boolean> {
+  const conf = (await firestoreLer("assistenteWhatsapp", numeroId)) as AssistConf | null;
+  if (!conf || !conf.ativo) return false;   // motor desligado → nada
+  if (!(textoMsg || "").trim()) return false;
+  const modo = conf.modo === "automatico" ? "automatico" : "copiloto";
+  const rid = String(conf.restaurantId || "");
+  const site = rid ? ((await firestoreLer("sitesConfig", rid)) as SiteConf | null) : null;
+  const restaurante = rid ? String((await firestoreLer("restaurants", rid))?.nome || "") : "";
+  const pensou = await conciergePensar({
+    conhecimento: conhecimentoDoSite(site), diretrizes: String(conf.diretrizes || ""),
+    infoExtra: String(conf.infoExtra || ""), mensagemCliente: textoMsg, restaurante,
+  });
+  if (!pensou) return false;   // sem chave/erro → deixa cair no fluxo normal (menu/humano)
+  const ck = chaveBR(waIdCru);
+  const selo = pensou.alcada === "verde" ? "🟢" : pensou.alcada === "amarelo" ? "🟡" : "🔴";
+
+  if (modo === "copiloto") {
+    // Só rascunha: grava sugestão no thread + no contato (pra o inbox mostrar).
+    const sugestao = pensou.precisaHumano
+      ? `${selo} IA sugere passar pra um humano — ${pensou.motivo || "fora do escopo seguro"}.`
+      : `${selo} Rascunho da IA (copiloto) — revise e envie:\n\n${pensou.resposta}`;
+    await msgSistema(numeroId, waIdCru, `🤖 ${sugestao}`);
+    await firestoreAtualizar("whatsappContatos", ck, {
+      rascunhoIA: pensou.precisaHumano ? null : pensou.resposta,
+      rascunhoIAAlcada: pensou.alcada, rascunhoIAEm: new Date().toISOString(), precisaAtencao: true,
+    }).catch(() => {});
+    return true;
+  }
+
+  // modo automatico
+  if (!pensou.precisaHumano && pensou.resposta.trim()) {
+    await enviarTexto(numeroId, waIdCru, pensou.resposta.trim());
+    await msgSistema(numeroId, waIdCru, `🤖 IA respondeu sozinha (${selo} ${pensou.alcada}).`);
+    return true;
+  }
+  // precisa de humano → mensagem de espera + deixa em "sem dono" pra equipe pegar.
+  const espera = (conf.mensagemEspera || "").trim() || "Opa! Deixa eu confirmar isso com a equipe rapidinho — já te respondo por aqui 🙏";
+  await enviarTexto(numeroId, waIdCru, espera);
+  await msgSistema(numeroId, waIdCru, `🤖 ${selo} IA escalou pra humano — ${pensou.motivo || "fora do escopo seguro"}. Mensagem de espera enviada.`);
+  await firestoreAtualizar("whatsappContatos", ck, { precisaAtencao: true }).catch(() => {});
+  return true;
 }
 
 // ── CONFIRMAÇÃO DE RESERVA (Fase 2) — IA lê a resposta e confirma/escala ──────

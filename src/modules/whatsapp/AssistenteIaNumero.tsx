@@ -57,6 +57,8 @@ export function AssistenteIaNumero({ numero, restaurants }: { numero: WhatsappNu
   const rests = restaurants.filter((r) => (numero.restaurantIds || []).includes(r.id));
 
   const [ativo, setAtivo] = useState(false);
+  const [modo, setModo] = useState<"copiloto" | "automatico">("copiloto");
+  const [mensagemEspera, setMensagemEspera] = useState("");
   const [restaurantId, setRestaurantId] = useState<string>("");
   const [diretrizes, setDiretrizes] = useState("");
   const [infoExtra, setInfoExtra] = useState("");
@@ -70,6 +72,8 @@ export function AssistenteIaNumero({ numero, restaurants }: { numero: WhatsappNu
         if (snap.exists()) {
           const c = snap.data() as AssistenteWhatsappConfig;
           setAtivo(!!c.ativo);
+          setModo(c.modo === "automatico" ? "automatico" : "copiloto");
+          setMensagemEspera(c.mensagemEspera || "");
           setRestaurantId(c.restaurantId || (rests.length === 1 ? rests[0].id : ""));
           setDiretrizes(c.diretrizes || "");
           setInfoExtra(c.infoExtra || "");
@@ -106,6 +110,8 @@ export function AssistenteIaNumero({ numero, restaurants }: { numero: WhatsappNu
         numeroId,
         restaurantId: restaurantId || null,
         ativo,
+        modo,
+        mensagemEspera: mensagemEspera.trim() || undefined,
         diretrizes: diretrizes.trim() || undefined,
         infoExtra: infoExtra.trim() || undefined,
         confirmacaoAtiva,
@@ -132,13 +138,39 @@ export function AssistenteIaNumero({ numero, restaurants }: { numero: WhatsappNu
   return (
     <div className="space-y-4">
       <p className="text-[11px] text-gray-500">
-        🤖 A IA atende neste número usando as informações do <b>site</b> do restaurante + as diretrizes abaixo. No que não souber ou fugir do escopo, encaminha pra um humano.
+        🤖 A IA atende neste número usando as informações do <b>site</b> do restaurante + as diretrizes abaixo. No que não souber ou fugir do escopo, encaminha pra um humano. Vem <b>desligada</b>: só age quando você liga o toggle abaixo.
       </p>
 
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" checked={ativo} onChange={(e) => setAtivo(e.target.checked)} />
-        <span className="font-medium">IA atende neste número</span>
+        <span className="font-medium">Ligar o motor de IA neste número</span>
       </label>
+
+      {ativo && (
+        <div className="rounded-lg border border-gray-200 dark:border-gray-800 p-3 space-y-2.5">
+          <div className={lbl}>Como a IA age</div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <button type="button" onClick={() => setModo("copiloto")}
+              className={`text-left px-3 py-2 rounded-lg border text-[12.5px] transition-colors ${modo === "copiloto" ? "bg-indigo-600 text-white border-indigo-600" : "bg-white dark:bg-gray-900 text-gray-600 dark:text-gray-300 border-gray-300 dark:border-gray-700 hover:border-indigo-400"}`}>
+              <div className="font-semibold">🧑‍💻 Copiloto <span className="opacity-80 font-normal">(recomendado)</span></div>
+              <div className={modo === "copiloto" ? "text-white/85" : "text-gray-400"}>A IA <b>rascunha</b> a resposta no chat; quem envia é a pessoa.</div>
+            </button>
+            <button type="button" onClick={() => setModo("automatico")}
+              className={`text-left px-3 py-2 rounded-lg border text-[12.5px] transition-colors ${modo === "automatico" ? "bg-indigo-600 text-white border-indigo-600" : "bg-white dark:bg-gray-900 text-gray-600 dark:text-gray-300 border-gray-300 dark:border-gray-700 hover:border-indigo-400"}`}>
+              <div className="font-semibold">⚡ Automático</div>
+              <div className={modo === "automatico" ? "text-white/85" : "text-gray-400"}>A IA responde sozinha os temas seguros; no resto, chama humano.</div>
+            </button>
+          </div>
+          {modo === "automatico" && (
+            <div className="space-y-1.5 pt-1">
+              <label className={lbl}>Mensagem de espera (quando a IA chama um humano)</label>
+              <textarea value={mensagemEspera} onChange={(e) => setMensagemEspera(e.target.value)} rows={2} className={ta}
+                placeholder={"Opa! Deixa eu confirmar isso com a equipe rapidinho — já te respondo por aqui 🙏"} />
+              <p className="text-[10px] text-gray-400">Enviada automaticamente pro cliente não ficar sem resposta enquanto alguém assume. Vazio = usa um texto padrão.</p>
+            </div>
+          )}
+        </div>
+      )}
 
       <div>
         <label className={lbl}>Restaurante (de qual site a IA tira as informações)</label>

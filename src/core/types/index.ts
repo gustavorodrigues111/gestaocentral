@@ -2744,6 +2744,14 @@ export type AssistenteWhatsappConfig = {
   diretrizes?: string;                // do/don't livre — "nunca responda X", "sempre faça Y"
   infoExtra?: string;                 // infos que NÃO estão no site (pet, estacionamento, kids…)
   confirmacaoAtiva?: boolean;         // dispara/interpreta confirmação de reserva
+  // Modo do motor quando `ativo`. copiloto (PADRÃO/seguro) = a IA só RASCUNHA a
+  // resposta no thread; quem envia é a pessoa. automatico = a IA responde sozinha
+  // os temas seguros (🟢) e, no que precisa de humano (🔴), manda a mensagem de
+  // espera e deixa pra equipe. Ausente = copiloto.
+  modo?: "copiloto" | "automatico";
+  // Mensagem de espera no handoff: quando a IA precisa chamar um humano, manda
+  // isto antes de sair pra o cliente não ficar no vácuo (só no modo automatico).
+  mensagemEspera?: string;
   atualizadoEm: string;
   atualizadoPor: string;
 };
