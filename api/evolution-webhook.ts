@@ -513,8 +513,32 @@ function conhecimentoDoSite(s: SiteConf | null): string {
   return linhas.join("\n") || "(site sem dados preenchidos)";
 }
 
+// Monta um resumo compacto das REGRAS DE RESERVA do restaurante (configReservas)
+// pra IA fazer read-back e saber o que fere a regra (vira 🔴/humano).
+function regrasDeReserva(cfg: Record<string, unknown> | null): string {
+  if (!cfg) return "";
+  const linhas: string[] = [];
+  const janelas = Array.isArray(cfg.janelas) ? (cfg.janelas as Array<{ dia?: number; fechado?: boolean; horarios?: string[]; abre?: string; fecha?: string }>) : [];
+  if (janelas.length) {
+    const txt = [0, 1, 2, 3, 4, 5, 6].map((d) => {
+      const j = janelas.find((x) => x.dia === d);
+      if (!j || j.fechado) return `${DIAS_SEM[d]}: não aceita reserva`;
+      const hs = Array.isArray(j.horarios) && j.horarios.length ? j.horarios.join(", ") : [j.abre, j.fecha].filter(Boolean).join("–");
+      return `${DIAS_SEM[d]}: ${hs || "sob consulta"}`;
+    });
+    linhas.push("Janelas de reserva por dia:\n" + txt.join("\n"));
+  }
+  const capMax = cfg.capacidadeMaxPax ?? cfg.capacidadeMax;
+  if (capMax) linhas.push(`Capacidade máxima por horário: ${capMax} pessoas.`);
+  const pMin = cfg.paxMinPorMesaCap, pMax = cfg.paxMaxPorMesaCap;
+  if (pMin || pMax) linhas.push(`Tamanho de grupo aceito por reserva automática: de ${pMin || 1} a ${pMax || "?"} pessoas (acima disso = chamar humano / evento).`);
+  const ant = cfg.janelaAntecedenciaDias ?? cfg.antecedenciaDias;
+  if (ant) linhas.push(`Aceita reserva com até ${ant} dias de antecedência.`);
+  return linhas.join("\n");
+}
+
 // Uma chamada ao Claude → JSON { alcada, resposta, precisaHumano, motivo }.
-async function conciergePensar(args: { conhecimento: string; diretrizes: string; infoExtra: string; mensagemCliente: string; restaurante: string }): Promise<{ alcada: "verde" | "amarelo" | "vermelho"; resposta: string; precisaHumano: boolean; motivo: string } | null> {
+async function conciergePensar(args: { conhecimento: string; diretrizes: string; infoExtra: string; mensagemCliente: string; restaurante: string; regrasReserva?: string }): Promise<{ alcada: "verde" | "amarelo" | "vermelho"; resposta: string; precisaHumano: boolean; motivo: string } | null> {
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) return null;
   const sys =
@@ -522,10 +546,11 @@ async function conciergePensar(args: { conhecimento: string; diretrizes: string;
     `CONHECIMENTO (site):\n${args.conhecimento}\n\n` +
     (args.infoExtra ? `INFORMAÇÕES EXTRAS:\n${args.infoExtra}\n\n` : "") +
     (args.diretrizes ? `DIRETRIZES (obedeça SEMPRE):\n${args.diretrizes}\n\n` : "") +
+    (args.regrasReserva ? `REGRAS DE RESERVA (use pra o read-back e pra saber o que foge da regra):\n${args.regrasReserva}\n\n` : "") +
     `Classifique a mensagem do cliente numa ALÇADA e rascunhe a resposta:\n` +
     `- "verde": dúvida fatual e segura que você responde com o conhecimento acima (horário, endereço, estacionamento, cardápio, formas de pagamento). Escreva a resposta.\n` +
-    `- "amarelo": pedido de reserva/disponibilidade/remarcar — responda de forma útil pedindo os dados que faltam (data, horário, nº de pessoas), SEM confirmar nada que dependa de verificação.\n` +
-    `- "vermelho": evento/grupo grande, reclamação, pedido de desconto/cortesia, alergia/saúde, vaga de emprego, ou qualquer coisa fora do conhecimento/diretrizes, ou se o cliente pedir um humano. Aqui precisaHumano=true e a resposta pode ficar vazia.\n\n` +
+    `- "amarelo": pedido de RESERVA/disponibilidade/remarcar DENTRO das regras. Se faltam dados (data, horário, nº de pessoas), peça só o que falta. Se já tem TODOS os dados E batem com as regras, faça o READ-BACK: repita os detalhes e peça a confirmação do cliente (ex.: "Confirmando: mesa pra 4, sábado 03/01 às 19h. Posso reservar?"). NUNCA diga que a reserva está feita/garantida — você só propõe; quem efetiva é a equipe.\n` +
+    `- "vermelho": evento/grupo acima do limite, reserva que FURA a regra (dia sem reserva, fora da janela, além da antecedência, grupo grande), reclamação, desconto/cortesia, alergia/saúde, vaga de emprego, fora do conhecimento/diretrizes, ou se o cliente pedir um humano. precisaHumano=true e a resposta pode ficar vazia.\n\n` +
     `Responda SOMENTE um JSON válido, sem texto fora dele:\n{"alcada":"verde|amarelo|vermelho","precisaHumano":true|false,"resposta":"texto pro cliente (vazio se vermelho)","motivo":"1 frase curta do porquê"}`;
   try {
     const resp = await fetch("https://api.anthropic.com/v1/messages", {
@@ -551,9 +576,11 @@ async function assistenteConcierge(numeroId: string, waIdCru: string, textoMsg: 
   const rid = String(conf.restaurantId || "");
   const site = rid ? ((await firestoreLer("sitesConfig", rid)) as SiteConf | null) : null;
   const restaurante = rid ? String((await firestoreLer("restaurants", rid))?.nome || "") : "";
+  const cfgReservas = rid ? ((await firestoreLer("configReservas", rid)) as Record<string, unknown> | null) : null;
   const pensou = await conciergePensar({
     conhecimento: conhecimentoDoSite(site), diretrizes: String(conf.diretrizes || ""),
     infoExtra: String(conf.infoExtra || ""), mensagemCliente: textoMsg, restaurante,
+    regrasReserva: regrasDeReserva(cfgReservas),
   });
   if (!pensou) return false;   // sem chave/erro → deixa cair no fluxo normal (menu/humano)
   const ck = chaveBR(waIdCru);
