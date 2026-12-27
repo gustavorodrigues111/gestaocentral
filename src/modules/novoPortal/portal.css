@@ -177,7 +177,7 @@
 }
 @media(max-width:760px){
   .np-body, .np-body.np-body--nocop{grid-template-columns:1fr}   /* bate a especificidade do --nocop, senão não colapsa */
-  .np-side{position:fixed;top:54px;left:0;bottom:0;width:min(250px,82vw);transform:translateX(-100%);transition:transform .22s ease;z-index:50;box-shadow:var(--np-shadow)}
+  .np-side{position:fixed;top:54px;left:0;bottom:0;height:auto;width:min(250px,82vw);transform:translateX(-100%);transition:transform .22s ease;z-index:50;box-shadow:var(--np-shadow);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
   .np-side.open{transform:none}
   .np-drawerbtn.menu{display:grid}
   .np-seg{display:none}            /* superfícies viram menu de seleção no mobile */
