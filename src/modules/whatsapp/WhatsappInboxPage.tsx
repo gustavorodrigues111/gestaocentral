@@ -22,6 +22,7 @@ import { Modal } from "../../core/ui/Modal";
 import { WhatsappTemplatesTab } from "./WhatsappTemplatesTab";
 import { AssistenteIaNumero } from "./AssistenteIaNumero";
 import type { Pessoa, WhatsappTag, WhatsappContato, WhatsappNumero, WhatsappResposta, WhatsappRoteamento, Cliente } from "../../core/types";
+import { BadgeIA } from "../../core/ui/BadgeIA";
 import { PAPEIS_WHATSAPP, PAPEL_WHATSAPP_ICON, type PapelWhatsapp, type WhatsappRoteio } from "../../core/whatsapp/roteios";
 import { PAISES } from "../eventos/paises";
 import { PageContainer } from "../../core/ui/PageContainer";
@@ -1333,6 +1334,11 @@ export function WhatsappInboxPage({ modo = "completo", voltarListaSignal, deepLi
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5 min-w-0">
             <span className={`truncate ${naoLida ? "font-bold text-gray-900 dark:text-gray-50" : "font-medium text-gray-900 dark:text-gray-100"}`}>{nomeConversa(c.waId, c.nome)}</span>
+            {(cont?.rascunhoIA || "").trim() && (
+              <span className="shrink-0 inline-flex items-center gap-0.5 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-[#F6E7DE] text-[#8C4E33] dark:bg-[#35231A] dark:text-[#ECB69B]" title="A IA preparou um rascunho — abra pra revisar e enviar">
+                <Bot size={10} /> {cont?.rascunhoIAAlcada === "verde" ? "🟢" : cont?.rascunhoIAAlcada === "amarelo" ? "🟡" : cont?.rascunhoIAAlcada === "vermelho" ? "🔴" : "rascunho"}
+              </span>
+            )}
             {cTags.map(t => <span key={t.id} className="inline-block w-2 h-2 rounded-full shrink-0" style={{ background: t.cor || "#6366f1" }} title={t.nome} />)}
           </div>
           <div className={`text-xs truncate ${naoLida ? "text-gray-700 dark:text-gray-200 font-medium" : "text-gray-500"}`}>{c.ultima.direcao === "out" ? "Você: " : ""}{textoMostra(c.ultima)}</div>
@@ -1763,7 +1769,9 @@ export function WhatsappInboxPage({ modo = "completo", voltarListaSignal, deepLi
                         <div className="text-[12px] text-gray-600 dark:text-gray-300 truncate">{m.quotedTexto || "mensagem citada"}</div>
                       </div>
                     )}
-                    {m.direcao === "out" && m.autorNome && <div className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 mb-0.5">{m.autorNome}{m.viaAparelho && <> <InfoBadge texto="Enviada direto pelo celular, fora do sistema." /></>}</div>}
+                    {m.direcao === "out" && m.autorNome && ((m.autorNome || "").includes("🤖")
+                      ? <div className="mb-0.5"><BadgeIA rotulo="Enviado pela IA" origem={`Assistente · ${numeroSelObj?.nome || "este número"}`} quando={m.timestamp} acao="respondeu automaticamente (modo automático)" modelo="Claude · haiku" editadoPor={null} /></div>
+                      : <div className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 mb-0.5">{m.autorNome}{m.viaAparelho && <> <InfoBadge texto="Enviada direto pelo celular, fora do sistema." /></>}</div>)}
                     {m.direcao === "in" && m.ehGrupo && m.autorNome && <div className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-300 mb-0.5">{m.autorNome}</div>}
                     {m.direcao === "in" && m.ehGrupo && !m.autorNome && <div className="text-[11px] font-semibold text-gray-400 mb-0.5 inline-flex items-center gap-1">Participante <InfoBadge texto="Ainda não sabemos quem é. O nome aparece quando essa pessoa fala com você em particular." /></div>}
                     {m.apagada ? (
@@ -1910,6 +1918,27 @@ export function WhatsappInboxPage({ modo = "completo", voltarListaSignal, deepLi
                 </div>
               )}
 
+              {(() => {
+                const cRasc = sel ? contatoDe(sel) : null;
+                const rasc = (cRasc?.rascunhoIA || "").trim();
+                if (!rasc || gravando) return null;
+                const al = cRasc?.rascunhoIAAlcada;
+                const selo = al === "verde" ? "🟢" : al === "amarelo" ? "🟡" : al === "vermelho" ? "🔴" : "";
+                return (
+                  <div className="mb-1.5 rounded-lg border border-[#BA7153]/40 bg-[#F6E7DE]/70 dark:bg-[#35231A]/70 px-2.5 py-2">
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <BadgeIA rotulo="Rascunho da IA (copiloto)" origem={`Assistente · ${numeroSelObj?.nome || "este número"}`} quando={cRasc?.rascunhoIAEm || undefined} acao={`classificou ${selo || "a dúvida"} e rascunhou a resposta`} modelo="Claude · haiku" editadoPor={null} />
+                      <span className="text-[11px] text-[#8C4E33] dark:text-[#ECB69B]">{selo}</span>
+                    </div>
+                    <div className="text-[13px] text-gray-700 dark:text-gray-200 whitespace-pre-wrap mb-1.5">{rasc}</div>
+                    <div className="flex items-center gap-2">
+                      <button type="button" onClick={() => { setResposta(rasc); if (sel) void salvarContato(sel, { rascunhoIA: null, rascunhoIAAlcada: null }); }} className="px-3 py-1.5 rounded-lg bg-[#BA7153] hover:opacity-90 text-white text-[12.5px] font-semibold inline-flex items-center gap-1.5"><Send size={13} /> Usar rascunho</button>
+                      <button type="button" onClick={() => { if (sel) void salvarContato(sel, { rascunhoIA: null, rascunhoIAAlcada: null }); }} className="px-3 py-1.5 rounded-lg border border-gray-300 dark:border-gray-700 text-gray-600 dark:text-gray-300 text-[12.5px]">Descartar</button>
+                      <span className="text-[11px] text-gray-400 ml-auto">revise antes de enviar</span>
+                    </div>
+                  </div>
+                );
+              })()}
               {respondendo && !gravando && (
                 <div className="mb-1.5 flex items-start gap-2 rounded-lg border-l-2 border-emerald-500 bg-gray-50 dark:bg-gray-800/60 px-2.5 py-1.5">
                   <div className="min-w-0 flex-1">

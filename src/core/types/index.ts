@@ -7922,6 +7922,13 @@ export type WhatsappContato = {
   spamPor?: string | null;
   spamEm?: string | null;
   roteamentoEstado?: "menu_enviado" | "roteado" | null;  // estado do menu automático (bot)
+  // ── Copiloto da IA (motor v2) ───────────────────────────────────────────
+  // Rascunho que a IA preparou pra esta conversa (modo copiloto). O inbox mostra
+  // num banner com "Usar"/"Descartar"; não vai pro cliente até alguém enviar.
+  rascunhoIA?: string | null;
+  rascunhoIAAlcada?: "verde" | "amarelo" | "vermelho" | null;
+  rascunhoIAEm?: string | null;
+  precisaAtencao?: boolean;           // a IA sinalizou que esta conversa precisa de olho humano
   tagIds?: string[];
   // ── Grupo de WhatsApp ──────────────────────────────────────────────────
   // Conversa de grupo: id = "g:<groupId>" (chave virtual, não é telefone).
