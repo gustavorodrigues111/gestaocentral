@@ -506,7 +506,7 @@ export function PersonalizadoTemplate({ siteConfig: cfg, edit }: Props) {
             titulo: t("historiaTitulo", "A nossa história"),
             conteudo: <EditWrap edit={edit} sel={{ tipo: "texto", campo: "historia" }} block titulo="Editar o texto Sobre"><HistoriaExpansivel texto={cfg.historia} bgSecao={bg} corPrimaria={corPrimaria} fontSizeCorpo={txCorpo(17)} /></EditWrap>,
           } : null,
-          cardapio: () => (cfg.features.hasCardapio !== false && (cfg.cardapioModo === "editor" || cfg.cardapioPdfPtUrl || cfg.cardapioPdfEnUrl)) ? {
+          cardapio: () => (cfg.features.hasCardapio !== false && (cfg.cardapioModo === "editor" || cfg.cardapioPdfPtUrl || cfg.cardapioPdfEnUrl || cfg.cardapioPdfVinhosUrl)) ? {
             titulo: t("cardapioTitulo", "Cardápio"),
             conteudo: cfg.cardapioModo === "editor"
               ? <CardapioEstruturadoView rid={cfg.restaurantId} corPrimaria={corPrimaria} corSecundaria={corSecundaria} txCorpo={txCorpo} />
@@ -1153,13 +1153,21 @@ export function PersonalizadoTemplate({ siteConfig: cfg, edit }: Props) {
     );
   }
 
+  function textoSobre(bg: string): string {
+    const h = (bg || "").replace("#", "");
+    if (h.length < 6) return corFundo;
+    const r = parseInt(h.slice(0, 2), 16), g = parseInt(h.slice(2, 4), 16), b = parseInt(h.slice(4, 6), 16);
+    const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    return lum > 0.58 ? corTexto : corFundo;
+  }
   function primaryButton(cor: string): React.CSSProperties {
     return {
       display: "inline-block",
       padding: "14px 32px",
       backgroundColor: cor,
-      // Dourado tem brilho — texto preto contrasta melhor. Outras cores, fundo claro.
-      color: cor === corSecundaria ? "#1a1a1a" : corFundo,
+      // Cor do texto escolhida por contraste: fundo claro recebe tinta escura,
+      // fundo escuro recebe o creme. Nunca preto puro.
+      color: textoSobre(cor),
       textDecoration: "none",
       fontSize: txBotao(15),
       fontWeight: 600,
@@ -1682,32 +1690,42 @@ function CardapioPreview({
           + botão grande "Toque pra abrir cardápio". Abre o PDF em nova aba
           via viewer nativo do iOS/Android — escala perfeita, sem custo. */}
       {pdfUrl && isMobile && (
-        <div style={{ marginBottom: 24, textAlign: "center" }}>
+        <div style={{ marginBottom: 24 }}>
           <a
             href={pdfUrl}
             target="_blank"
             rel="noreferrer"
+            aria-label="Abrir o cardápio em PDF"
             style={{
               display: "block",
-              padding: "32px 24px",
+              position: "relative",
               borderRadius: 12,
-              border: `2px dashed ${corSecundaria}60`,
+              overflow: "hidden",
+              border: `1px solid ${corSecundaria}40`,
               backgroundColor: "#fff",
               textDecoration: "none",
-              color: corPrimaria,
-              boxShadow: "0 2px 8px rgba(0,0,0,0.04)",
+              boxShadow: "0 4px 16px rgba(0,0,0,0.08)",
             }}
           >
-            <div style={{ fontSize: 48, marginBottom: 12 }}>📄</div>
-            <div style={{
-              fontFamily: "inherit",
-              fontSize: 18, fontWeight: 600,
-              marginBottom: 4,
-            }}>
-              Toque para abrir o cardápio
+            <div style={{ position: "relative", width: "100%", aspectRatio: "1 / 1.25", overflow: "hidden", backgroundColor: "#fff" }}>
+              <iframe
+                src={`${pdfUrl}#toolbar=0&navpanes=0&scrollbar=0&view=FitH&pagemode=none`}
+                title="Preview do cardápio"
+                scrolling="no"
+                loading="lazy"
+                style={{
+                  position: "absolute", top: 0, left: 0,
+                  width: "calc(100% + 20px)", height: "150%",
+                  border: "none", pointerEvents: "none",
+                }}
+              />
             </div>
-            <div style={{ fontSize: 12, opacity: 0.7 }}>
-              Abre em nova aba (PDF)
+            <div style={{
+              padding: "13px 16px", textAlign: "center",
+              color: corPrimaria, fontSize: 15, fontWeight: 600,
+              borderTop: `1px solid ${corSecundaria}30`, backgroundColor: corFundo,
+            }}>
+              Toque para abrir o cardápio completo
             </div>
           </a>
         </div>
@@ -1782,16 +1800,21 @@ function CardapioPreview({
           é a única forma de ver o cardápio completo). No mobile com só
           1 idioma, o próprio card "Toque para abrir o cardápio" já é o
           link — segunda exibição vira ruído. */}
-      {(cfg.cardapioPdfEnUrl || !isMobile) && (
+      {(cfg.cardapioPdfEnUrl || cfg.cardapioPdfVinhosUrl || !isMobile) && (
         <div style={{ display: "flex", gap: 16, justifyContent: "center", flexWrap: "wrap" }}>
           {cfg.cardapioPdfPtUrl && (
             <a href={cfg.cardapioPdfPtUrl} target="_blank" rel="noreferrer" style={menuButton(corPrimaria, corFundo)}>
-              {cfg.cardapioPdfEnUrl ? "Português" : "Ver cardápio completo"}
+              {cfg.cardapioPdfEnUrl ? "Português" : (cfg.cardapioPdfVinhosUrl ? "Cardápio" : "Ver cardápio completo")}
             </a>
           )}
           {cfg.cardapioPdfEnUrl && (
             <a href={cfg.cardapioPdfEnUrl} target="_blank" rel="noreferrer" style={menuButton(corPrimaria, corFundo)}>
               English
+            </a>
+          )}
+          {cfg.cardapioPdfVinhosUrl && (
+            <a href={cfg.cardapioPdfVinhosUrl} target="_blank" rel="noreferrer" style={menuButton(corPrimaria, corFundo)}>
+              Carta de vinhos
             </a>
           )}
         </div>
