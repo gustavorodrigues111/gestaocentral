@@ -594,11 +594,8 @@ function TabIdentidade({
         <PerfilAcessoSection pessoa={pessoa} restaurantId={restaurantId} />
       )}
 
-      {/* Vínculo lógico por restaurante + toggles "depende da pessoa".
-          Define comportamento da pessoa: escala, gorjeta, ponto, benefícios. */}
-      {!isNew && pessoa && !pessoa.isMaster && (
-        <VinculoSection pessoa={pessoa} restaurantId={restaurantId} />
-      )}
+      {/* O tipo de vínculo (CLT/Freela/Prestador/…) foi movido pra aba Vínculos,
+          junto do registro de trabalho — ver TabVinculos. */}
 
       {!isNew && (
         <div className="border-t border-gray-200 dark:border-gray-800 pt-3 flex flex-wrap gap-2">
@@ -829,14 +826,21 @@ function TabVinculos({ pessoa, restaurantId, skin }: { pessoa: Pessoa; restauran
 
   return (
     <div className="space-y-3">
+      {/* 1) TIPO DE VÍNCULO — como a pessoa trabalha nesta empresa (comportamento:
+             escala, gorjeta, ponto, benefícios). Antes ficava na aba Identidade. */}
+      {!pessoa.isMaster && <VinculoSection pessoa={pessoa} restaurantId={restaurantId} />}
+
+      {/* 2) REGISTRO DE TRABALHO (empregado) — cargo, horários, admissão. */}
       <p className="text-xs text-gray-500 dark:text-gray-400">
-        Vínculo de equipe = essa pessoa é empregada em algum restaurante. Aparece na escala, gorjeta, benefícios.
+        <strong>Registro de trabalho</strong> = cargo, horários e admissão nesta empresa.
+        Obrigatório pra CLT/Estagiário e pra quem entra na escala/gorjeta. Prestador e Diretoria
+        normalmente só precisam do tipo de vínculo acima.
       </p>
 
       {!empregado ? (
         <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl p-4 text-center py-6">
           <p className="text-sm text-gray-700 dark:text-gray-300 mb-3">
-            {pessoa.nome} <strong>não é empregada</strong> deste restaurante.
+            {pessoa.nome} ainda <strong>não tem registro de trabalho</strong> nesta empresa.
           </p>
           <Button onClick={() => setEmpModalTab("dados")}>+ Vincular como empregado</Button>
         </div>
