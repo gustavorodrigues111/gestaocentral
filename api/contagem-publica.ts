@@ -11,7 +11,7 @@
 // ════════════════════════════════════════════════════════════════════════════
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { randomUUID } from "node:crypto";
-import { firestoreConsultarUm, firestoreLer, firestoreRunQuery, firestoreCriarSeAusente, firestorePatchCampos, firestoreCriar, fEq } from "./_firestoreRest.js";
+import { firestoreConsultarUm, firestoreLer, firestoreRunQuery, firestoreCriarSeAusente, firestorePatchCampos, firestoreCriar, fEq, firestoreDisponivel } from "./_firestoreRest.js";
 
 const hojeYmd = () => new Date().toISOString().slice(0, 10);
 
@@ -23,6 +23,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const body = (typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body) || {};
     const token = String(body.token || "").trim();
     const acao = String(body.acao || "");
+
+    // DIAGNÓSTICO TEMPORÁRIO — revela por que a resolução do link falha (sem
+    // expor segredos nem dados). Remover após investigar.
+    if (acao === "diag" && body.diag === "src-diag-27dez") {
+      const out: Record<string, unknown> = { disponivel: firestoreDisponivel() };
+      try { const r = await firestoreConsultarUm("restaurants", "subdomain", "sororoca"); out.restBySub = r ? { id: r.id, sub: r.subdomain, short: r.shortCode } : null; }
+      catch (e) { out.restBySubErr = e instanceof Error ? e.message : String(e); }
+      try { const c = await firestoreLer("contagemLinks", "ucPUFirPOjBZTU8jYbkf"); out.clink = c ? { ativo: c.ativo, restaurantId: c.restaurantId } : null; }
+      catch (e) { out.clinkErr = e instanceof Error ? e.message : String(e); }
+      res.status(200).json({ ok: true, diag: out }); return;
+    }
+
     if (!token) { res.status(400).json({ ok: false, error: "token faltando" }); return; }
 
     // Resolve o identificador da URL → restaurante. Aceita: (a) token antigo
