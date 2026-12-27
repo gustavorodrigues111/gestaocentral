@@ -13,7 +13,7 @@ import {
   Utensils, BookOpen, FolderOpen, Store, ShoppingCart, Music4, ShieldCheck, Fish,
   Receipt, CreditCard, PiggyBank, Cog, Plug, Bot, FileCode2, Download, MonitorSmartphone,
   NotebookPen, KeyRound, Landmark, CalendarRange, ClipboardCheck, Home, Send, LayoutGrid,
-  AtSign,
+  AtSign, MessageCircle,
 } from "lucide-react";
 
 export type Surface = "adm" | "op" | "emp" | "master";
@@ -67,6 +67,8 @@ export const SURFACES: Record<Surface, NavItem[]> = {
     { id: "recebimento", label: "Recebimento", icon: Package, kind: "module", moduleId: "recebimento", grupo: "Operação (gestão)" },
     { id: "cardapio", label: "Cardápio", icon: Utensils, kind: "module", moduleId: "cardapio", grupo: "Operação (gestão)" },
 
+    { id: "whatsapp", label: "WhatsApp", icon: MessageCircle, kind: "module", moduleId: "whatsapp", grupo: "Atendimento" },
+
     { id: "operadores", label: "Operadores", icon: KeyRound, kind: "operadores", grupo: "Ajustes" },
     { id: "modulosOp", label: "Módulos", icon: LayoutGrid, kind: "modulosOp", grupo: "Ajustes" },
     { id: "configuracoes", label: "Configurações", icon: Cog, kind: "module", moduleId: "configuracoes", grupo: "Ajustes" },
@@ -80,6 +82,8 @@ export const SURFACES: Record<Surface, NavItem[]> = {
     { id: "estoqueValidade", label: "Validades", icon: ListChecks, kind: "module", moduleId: "estoqueValidade", grupo: "Do dia" },
     { id: "seguranca", label: "Sanitário", icon: ShieldCheck, kind: "module", moduleId: "seguranca", grupo: "Do dia" },
     { id: "reservas", label: "Reservas", icon: BookOpen, kind: "module", moduleId: "reservas", grupo: "Do dia" },
+
+    { id: "whatsapp", label: "WhatsApp", icon: MessageCircle, kind: "module", moduleId: "whatsapp", grupo: "Atendimento" },
 
     { id: "comandas", label: "Comandas (PDV)", icon: Store, kind: "module", moduleId: "comandas", grupo: "Venda & recebimento" },
     { id: "encomendas", label: "Encomendas", icon: Package, kind: "module", moduleId: "encomendas", grupo: "Venda & recebimento" },
