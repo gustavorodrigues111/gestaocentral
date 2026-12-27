@@ -13,6 +13,7 @@ import {
   Utensils, BookOpen, FolderOpen, Store, ShoppingCart, Music4, ShieldCheck, Fish,
   Receipt, CreditCard, PiggyBank, Cog, Plug, Bot, FileCode2, Download, MonitorSmartphone,
   NotebookPen, KeyRound, Landmark, CalendarRange, ClipboardCheck, Home, Send, LayoutGrid,
+  AtSign,
 } from "lucide-react";
 
 export type Surface = "adm" | "op" | "emp" | "master";
@@ -60,6 +61,7 @@ export const SURFACES: Record<Surface, NavItem[]> = {
 
     { id: "eventos", label: "Eventos", icon: CalendarCheck2, kind: "module", moduleId: "eventos", grupo: "Operação (gestão)" },
     { id: "reservas", label: "Reservas", icon: BookOpen, kind: "module", moduleId: "reservas", grupo: "Operação (gestão)" },
+    { id: "redes", label: "Redes Sociais", icon: AtSign, kind: "module", moduleId: "redes", grupo: "Operação (gestão)" },
     { id: "fichas", label: "Fichas Técnicas", icon: Utensils, kind: "module", moduleId: "fichas", grupo: "Operação (gestão)" },
     { id: "abastecimento", label: "Abastecimento", icon: Boxes, kind: "module", moduleId: "abastecimento", grupo: "Operação (gestão)" },
     { id: "recebimento", label: "Recebimento", icon: Package, kind: "module", moduleId: "recebimento", grupo: "Operação (gestão)" },

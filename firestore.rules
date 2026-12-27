@@ -631,6 +631,7 @@ service cloud.firestore {
     match /termoUniformesConfig/{id} { allow read, write: if authed(); }
     // (clientes está definido acima com create público pra form de reservas)
     match /mesas/{id}               { allow read, write: if authed(); }
+    match /redesSociaisPosts/{id}   { allow read, write: if authed(); }
     match /checklistTemplates/{id}  { allow read, write: if authed(); }
     match /checklistRuns/{id}       { allow read, write: if authed(); }
     match /segurancaModelos/{id}    { allow read, write: if authed(); }

@@ -74,6 +74,20 @@ export const CATALOGO: CatalogoModulo[] = [
     ],
   },
   {
+    id: "redes",
+    icon: "instagram",
+    label: "Redes Sociais",
+    desc: "Planejar, agendar e visualizar posts do Instagram",
+    area: "operacao",
+    acoes: [
+      { id: "ver",        label: "Ver o planejador e o calendário" },
+      { id: "criar",      label: "Criar e agendar posts" },
+      { id: "editar",     label: "Editar posts" },
+      { id: "excluir",    label: "Excluir posts" },
+      { id: "publicar",   label: "Publicar na hora / aprovar publicação", sensivel: true },
+    ],
+  },
+  {
     id: "horarios",
     icon: "store",
     label: "Horários",

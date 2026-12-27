@@ -40,6 +40,7 @@ import { LenteEnxutaPage } from "../../modules/planoDeAcao/LenteEnxutaPage";
 import { RotinasPage } from "../../modules/rotinas/RotinasPage";
 import { ChecklistsPage } from "../../modules/checklists/ChecklistsPage";
 import { ReservasPage } from "../../modules/reservas/ReservasPage";
+import { RedesSociaisPage } from "../../modules/redes/RedesSociaisPage";
 import { HorariosPage } from "../../modules/horarios/HorariosPage";
 import { ContagensPage } from "../../modules/contagens/ContagensPage";
 import { ComprasPage } from "../../modules/compras/ComprasPage";
@@ -141,6 +142,7 @@ export function ModuleRouter({ moduleId: pModuleId, rid: pRid }: { moduleId?: st
     case "rotinas":       return <RotinasPage key={k} />;
     case "checklists":    return <ChecklistsPage key={k} />;
     case "reservas":      return <ReservasPage key={k} />;
+    case "redes":         return <RedesSociaisPage key={k} />;
     case "horarios":      return <HorariosPage key={k} />;
     case "contagens":     return <ContagensPage key={k} />;
     case "compras":       return <ComprasPage key={k} />;

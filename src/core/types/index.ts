@@ -4745,6 +4745,42 @@ export type RedeSocial = {
   label?: string;                    // se outro
 };
 
+// ─── Módulo Redes Sociais (planejador de conteúdo) ──────────────────────────
+// Posts planejados/agendados por restaurante. v1 = Instagram. O agendamento é
+// NOSSO (Firestore); a publicação na hora entra depois, via cron + Meta Graph
+// API (mesma plumbing do WhatsApp oficial), quando a conta Meta estiver
+// conectada. Até lá o post fica em "agendado"/"rascunho" como planejamento.
+// Coleção: /redesSociaisPosts/{id}
+export type SocialPostRede = "instagram";   // futuro: "facebook" | "tiktok"
+export type SocialPostTipo = "feed" | "reels" | "story" | "carrossel";
+export type SocialPostStatus = "rascunho" | "agendado" | "publicado" | "falhou" | "cancelado";
+export const SOCIAL_POST_TIPO_LABEL: Record<SocialPostTipo, string> = {
+  feed: "Feed", reels: "Reels", story: "Story", carrossel: "Carrossel",
+};
+export const SOCIAL_POST_STATUS_LABEL: Record<SocialPostStatus, string> = {
+  rascunho: "Rascunho", agendado: "Agendado", publicado: "Publicado", falhou: "Falhou", cancelado: "Cancelado",
+};
+export type SocialPost = {
+  id: string;
+  restaurantId: string;
+  rede: SocialPostRede;
+  tipo: SocialPostTipo;
+  midias: string[];                  // URLs no Storage (foto/vídeo). Carrossel = várias.
+  legenda: string;
+  primeiroComentario?: string;       // 1º comentário (hashtags etc.)
+  musica?: string;                   // faixa (reels/story)
+  local?: string;                    // geo/localização
+  status: SocialPostStatus;
+  agendadoPara?: string;             // ISO datetime (quando publicar)
+  publicadoEm?: string;
+  publicadoPor?: string;
+  igMediaId?: string;                // id retornado pela Meta após publicar
+  erro?: string;
+  criadoEm: string;
+  criadoPor: string;
+  atualizadoEm?: string;
+};
+
 export type LinkDelivery = {
   plataforma: "ifood" | "rappi" | "uber" | "proprio" | "outro";
   url: string;
