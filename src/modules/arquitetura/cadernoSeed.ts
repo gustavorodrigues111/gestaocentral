@@ -81,6 +81,9 @@ const SEED: Seed[] = [
   { modulo: "redesSociais", resp: "ia", titulo: "F4 — Conversas do Instagram (DM + comentários) entram no MESMO inbox do WhatsApp (mesmo briefing/alçadas/copiloto/badge). NÃO é módulo separado. Canal por casa (cada restaurante decide se usa WhatsApp, Instagram ou os dois — padrão operacionalModulos/{rid})." },
   { modulo: "redesSociais", resp: "ia", titulo: "F4 — Módulo NOVO 'Redes Sociais' (planejar+publicar): composer (foto/legenda/🎵 música/📍 geo/1º comentário/tipo feed/reels/story/carrossel), preview 'como vai ficar o feed' (grade IG com agendados 🕐), fila/calendário, agendamento NOSSO + publicação na hora via cron + API da Meta. Mockup aprovado." },
 
+  // ── Reservas: botão do Google ──
+  { modulo: "reservas", resp: "gustavo", titulo: "Botão 'Reservar' no Google (caminho 1, grátis e recomendado): no Google Meu Negócio de cada casa, setar o link de ação de Reservas apontando pra página pública de reserva do site da casa. UX boa, não é gambiarra. Pré-requisito: cada site ter a tela pública de reserva do cliente exposta. Dá pra setar na mão no painel ou via API/conector Google Meu Negócio (alteração no perfil real → confirmar casa por casa).", descricao: "Caminho 2 (Reserve with Google, reserva DENTRO do Google) exige parceiro credenciado — rota sem custo novo = via Getin (já é parceiro RwG) jogando a reserva pro app pelo conector GetIn→app já desenhado. TheFork/OpenTable cobram. Integração própria como parceiro RwG = projeto (feed + API + aprovação)." },
+
   // ── Prazos / aposentadoria dos módulos antigos ──
   { modulo: "prazos", resp: "gustavo", titulo: "Confirmar migração e então apagar as coleções legadas contasFixas/manutencoes do Firestore" },
   { modulo: "prazos", resp: "ia", titulo: "Aposentar o Planner (desacoplar ContaFixaForm/ManutencaoForm) e deletar as páginas legadas ContasFixas/Manutenções" },
