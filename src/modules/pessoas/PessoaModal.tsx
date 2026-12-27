@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { addDoc, collection, deleteDoc, doc, getDoc, getDocs, limit, onSnapshot, query, updateDoc, where } from "firebase/firestore";
-import { Contact, Handshake, TriangleAlert, User, Lock, KeyRound, Repeat, Eye, CheckSquare, ClipboardList, MessageSquare, UserRoundMinus, Ban, LockOpen, Trash2, Mail, Crown, ShieldCheck, Unlink, Pencil, Clock, MapPin, CalendarDays } from "lucide-react";
+import { Contact, Handshake, TriangleAlert, User, Lock, KeyRound, Repeat, Eye, CheckSquare, ClipboardList, MessageSquare, UserRoundMinus, Ban, LockOpen, Trash2, Mail, Crown, ShieldCheck, Unlink, Pencil, Clock, MapPin, CalendarDays, Sparkles } from "lucide-react";
 import { getActiveWorkSchedule, WEEKDAYS } from "../../core/escala/horarios";
 import type { WorkSchedule, HorarioDia } from "../../core/types";
 import { db, auth } from "../../core/firebase/config";
@@ -228,6 +228,15 @@ function TabIdentidade({
   async function setTemLoginPersist(v: boolean) {
     setTemLogin(v);
     if (pessoa) { try { await updateDoc(doc(db, "pessoas", pessoa.id), { temLogin: v }); } catch { /* salva junto no Salvar */ } }
+  }
+  // Rollout da interface nova (/novo), ligado pelo Master por pessoa (adm/op).
+  const [betaAdm, setBetaAdm] = useState<boolean>(() => !!pessoa?.betaNovaUI?.adm);
+  const [betaOp, setBetaOp] = useState<boolean>(() => !!pessoa?.betaNovaUI?.op);
+  async function setBetaNovaUI(patch: { adm?: boolean; op?: boolean }) {
+    if (!pessoa) return;
+    const next = { adm: patch.adm ?? betaAdm, op: patch.op ?? betaOp };
+    setBetaAdm(next.adm); setBetaOp(next.op);
+    try { await updateDoc(doc(db, "pessoas", pessoa.id), { betaNovaUI: next }); } catch { /* ignora; é só rollout */ }
   }
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState("");
@@ -653,6 +662,26 @@ function TabIdentidade({
                   </div>
                 )}
               </div>
+
+              {/* ── Interface nova (/novo) — rollout por pessoa, só Master ── */}
+              {pessoaReal?.isMaster && pessoa && temLogin && (
+                <div className="rounded-xl border border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/60 dark:bg-indigo-950/20 p-3">
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-500 dark:text-indigo-300 inline-flex items-center gap-1"><Sparkles size={12} /> Interface nova (beta)</span>
+                  </div>
+                  <p className="text-[12px] text-gray-500 dark:text-gray-400 mb-2.5">Libera o portal novo pra esta pessoa. Sem marcar, ela continua no sistema atual (V1). {pessoa.isMaster && <span className="italic">Master já tem acesso total.</span>}</p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <button type="button" onClick={() => void setBetaNovaUI({ adm: !betaAdm })}
+                      className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg border text-[13px] font-semibold transition-colors ${betaAdm ? "bg-indigo-600 text-white border-indigo-600" : "bg-white dark:bg-gray-900 text-gray-600 dark:text-gray-300 border-gray-200 dark:border-gray-700 hover:border-indigo-400"}`}>
+                      <span>Administrativo</span><span className="text-[11px] opacity-80">{betaAdm ? "liberado" : "V1"}</span>
+                    </button>
+                    <button type="button" onClick={() => void setBetaNovaUI({ op: !betaOp })}
+                      className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg border text-[13px] font-semibold transition-colors ${betaOp ? "bg-indigo-600 text-white border-indigo-600" : "bg-white dark:bg-gray-900 text-gray-600 dark:text-gray-300 border-gray-200 dark:border-gray-700 hover:border-indigo-400"}`}>
+                      <span>Operacional</span><span className="text-[11px] opacity-80">{betaOp ? "liberado" : "V1"}</span>
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {/* ── Situação da pessoa — separado do acesso ── */}
               {podeDemitir && (

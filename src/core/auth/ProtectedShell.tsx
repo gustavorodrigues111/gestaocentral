@@ -263,12 +263,13 @@ export function ProtectedShell() {
       <SubdomainGuard>
         <PessoasProvider>
         <AvisosProvider>
-        {/* Portal novo, só Master, dentro dos mesmos provedores (reusa o cache
-            de pessoas) e FORA do AppShell (chrome próprio). Não-master nesses
-            hosts/rotas cai no app normal (V1). Montamos sob um contexto de rota
-            fixo "/novo" pra os módulos legados resolverem o :rid via
-            <Routes location> sem tela branca (ver NovoPortal). */}
-        {novoSurface && pessoa.isMaster ? (
+        {/* Portal novo: Master SEMPRE + pessoas liberadas por rollout
+            (pessoa.betaNovaUI.adm/op), dentro dos mesmos provedores (reusa o
+            cache de pessoas) e FORA do AppShell (chrome próprio). Quem não está
+            liberado nesses hosts/rotas cai no app normal (V1). Montamos sob um
+            contexto de rota fixo "/novo" pra os módulos legados resolverem o
+            :rid via <Routes location> sem tela branca (ver NovoPortal). */}
+        {novoSurface && (pessoa.isMaster || !!pessoa.betaNovaUI?.[novoSurface]) ? (
           <Suspense fallback={<div className="min-h-screen flex items-center justify-center text-sm text-gray-500">Carregando portal novo…</div>}>
             <Routes location="/novo">
               <Route path="/novo/*" element={<NovoPortal lockSurface={novoSurface} />} />

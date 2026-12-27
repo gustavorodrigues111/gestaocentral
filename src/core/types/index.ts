@@ -1352,6 +1352,11 @@ export type Pessoa = {
   // (kiosk) pra identificar quem está operando. Conta pessoal (padrão) opera
   // direto como a própria pessoa logada, sem perguntar.
   contaCompartilhada?: boolean;
+  // ── Rollout da interface nova (/novo) — POR PESSOA, ligado pelo Master ──
+  // Sem isto, só Master entra na interface nova (admin./operacional.); todos os
+  // demais ficam no V1. Permite liberar Administrativo e/ou Operacional pra
+  // pessoas escolhidas (beta gradual, enquanto o portal novo é refinado).
+  betaNovaUI?: { adm?: boolean; op?: boolean };
   isMaster: boolean;
   restaurantIds: string[];
   permissions: { [restaurantId: string]: RestaurantPermissions };
