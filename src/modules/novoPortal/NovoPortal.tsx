@@ -5,7 +5,7 @@
 //  está FORA desta primeira versão (volta quando embarcar IA).
 // ════════════════════════════════════════════════════════════════════════════
 import { useEffect, useMemo, useState } from "react";
-import { Search, Moon, CircleDot, Menu, LogOut, UserPlus } from "lucide-react";
+import { Search, Moon, CircleDot, Menu, LogOut, UserPlus, ArrowLeftRight } from "lucide-react";
 import { Routes, Route } from "react-router-dom";
 import { collection, onSnapshot } from "firebase/firestore";
 import { db } from "../../core/firebase/config";
@@ -30,6 +30,7 @@ import { ouvirOperadores } from "../comandas/comandasRepo";
 import { LogoMark } from "./Logo";
 import type { ComandaOperador } from "../../core/types";
 import { iniciais, corAvatar } from "./util";
+import { setCascaPref } from "../../core/layout/cascaPref";
 import { APP_VERSION_LABEL } from "../../core/version";
 import "./portal.css";
 
@@ -179,6 +180,15 @@ export default function NovoPortal({ lockSurface }: { lockSurface?: Surface } = 
                     <small>{pessoa?.email || ""}</small>
                   </span>
                 </div>
+                {pessoa?.isMaster && (
+                  <button
+                    onClick={() => { setMeOpen(false); setCascaPref("v1"); window.location.reload(); }}
+                    style={{ display: "flex", alignItems: "center", gap: 8, width: "100%", padding: "9px 12px", background: "none", border: "none", borderTop: "1px solid var(--np-line)", cursor: "pointer", font: "inherit", fontSize: 13, color: "var(--np-text)", textAlign: "left" }}
+                    title="Voltar pra casca antiga (admin v1). Dá pra voltar pro portal novo pelo mesmo menu."
+                  >
+                    <ArrowLeftRight size={15} /> Usar versão antiga (v1)
+                  </button>
+                )}
                 <button className="np-memenu-sair" onClick={() => { setMeOpen(false); void signOut(); }}>
                   <LogOut size={15} /> Sair
                 </button>

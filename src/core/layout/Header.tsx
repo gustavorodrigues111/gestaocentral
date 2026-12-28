@@ -6,8 +6,9 @@ import { useAuth } from "../auth/AuthContext";
 import { useRestaurant } from "../restaurant/RestaurantContext";
 import { MODULES } from "../../config/modules";
 import { ModuleIcon } from "../ui/ModuleIcon";
-import { PanelLeft, Menu, RotateCw, Mail } from "lucide-react";
+import { PanelLeft, Menu, RotateCw, Mail, ArrowLeftRight } from "lucide-react";
 import { APP_COMMIT, APP_BUILD_DATE, APP_VERSION_LABEL } from "../version";
+import { setCascaPref } from "./cascaPref";
 
 // Nome + descrição do módulo atual a partir da rota — mostrado no header
 // (o "Planejamento.app" e o seletor de restaurante vivem na sidebar agora).
@@ -148,6 +149,15 @@ export function Header({ onToggleSidebar, sidebarOpen = true }: { onToggleSideba
                   <RotateCw size={12} /> Atualizar agora
                 </button>
               </div>
+              {pessoa?.isMaster && (
+                <button
+                  onClick={() => { setMenuOpen(false); setCascaPref("v2"); window.location.reload(); }}
+                  title="Voltar pro portal novo (v2). Dá pra voltar pra esta versão pelo mesmo menu."
+                  className="w-full text-left px-3 py-2 text-sm hover:bg-gray-50 dark:hover:bg-gray-800 text-indigo-600 dark:text-indigo-400 inline-flex items-center gap-2 border-b border-gray-100 dark:border-gray-800"
+                >
+                  <ArrowLeftRight size={14} /> Portal novo (v2)
+                </button>
+              )}
               <button
                 onClick={() => { setMenuOpen(false); signOut(); }}
                 className="w-full text-left px-3 py-2 text-sm hover:bg-gray-50 dark:hover:bg-gray-800 text-gray-700 dark:text-gray-200"

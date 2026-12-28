@@ -23,6 +23,7 @@ import { useFilaEtiquetasCaixa } from "../../modules/estoqueValidade/filaImpress
 import { PessoasProvider } from "../pessoas/PessoasContext";
 import { LoginScreen } from "./LoginScreen";
 import { AppShell } from "../layout/AppShell";
+import { getCascaPref } from "../layout/cascaPref";
 import { HomePage } from "../layout/HomePage";
 import { ModulePlaceholder } from "../layout/ModulePlaceholder";
 import { PessoasPage } from "../../modules/pessoas/PessoasPage";
@@ -260,6 +261,11 @@ export function ProtectedShell() {
       ? (new URLSearchParams(typeof window !== "undefined" ? window.location.search : "").get("surface") === "op" ? "op" : "adm")
       : null;
 
+  // Toggle de casca do MASTER (transição v1 → v2): se o master escolheu "v1" no
+  // menu do usuário, cai no admin legado mesmo no host admin. Só afeta o master
+  // (os outros seguem o rollout de betaNovaUI). Ver core/layout/cascaPref.ts.
+  const prefereV1 = pessoa.isMaster && getCascaPref() === "v1";
+
   return (
     <RestaurantProvider>
       <SubdomainGuard>
@@ -271,7 +277,7 @@ export function ProtectedShell() {
             liberado nesses hosts/rotas cai no app normal (V1). Montamos sob um
             contexto de rota fixo "/novo" pra os módulos legados resolverem o
             :rid via <Routes location> sem tela branca (ver NovoPortal). */}
-        {novoSurface && (pessoa.isMaster || !!pessoa.betaNovaUI?.[novoSurface]) ? (
+        {novoSurface && !prefereV1 && (pessoa.isMaster || !!pessoa.betaNovaUI?.[novoSurface]) ? (
           <Suspense fallback={<div className="min-h-screen flex items-center justify-center text-sm text-gray-500">Carregando portal novo…</div>}>
             <Routes location="/novo">
               <Route path="/novo/*" element={<NovoPortal lockSurface={novoSurface} />} />
