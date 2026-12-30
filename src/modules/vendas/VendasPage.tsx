@@ -33,9 +33,12 @@ import {
 import { PageContainer } from "../../core/ui/PageContainer";
 import { Send, Search, Repeat, Banknote, Hourglass, MessageSquare, Pencil, Trash2, Paperclip, Package, Building2, User, CreditCard } from "lucide-react";
 import { useTabPersistida } from "../../core/hooks/useTabPersistida";
+import { ImportBlingModal } from "./ImportBlingModal";
 
 const MAX_COMPROV_MB = 20;
 type Tab = "vendas" | "produtos" | "clientes" | "formas";
+// Venda importada que precisa de conferência (vencida ou não finalizada na origem).
+const ehConferir = (v: Venda) => !!v.importado && (v.recebimentoOrigem === "atrasado_no_bling" || v.situacaoOrigem === "em_aberto" || v.situacaoOrigem === "aguardando_pagamento");
 const STATUS_COR: Record<VendaStatus, string> = {
   aberta: "bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300",
   cobranca_enviada: "bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300",
@@ -60,8 +63,9 @@ export function VendasPage() {
   const [editVenda, setEditVenda] = useState<Venda | null>(null);
   const [cobrando, setCobrando] = useState(false);
   const [pagarVenda, setPagarVenda] = useState<Venda | null>(null);
-  const [filtro, setFiltro] = useState<VendaStatus | "todas">("todas");
+  const [filtro, setFiltro] = useState<VendaStatus | "todas" | "conferir">("todas");
   const [busca, setBusca] = useState("");
+  const [importando, setImportando] = useState(false);
 
   const empresaNome = (id?: string | null) => restaurants.find(r => r.id === id)?.nome || "—";
 
@@ -82,7 +86,8 @@ export function VendasPage() {
 
   const vendasFiltradas = useMemo(() => {
     const q = busca.trim().toLowerCase();
-    const arr = (filtro === "todas" ? vendas : vendas.filter(v => v.status === filtro))
+    const base = filtro === "todas" ? vendas : filtro === "conferir" ? vendas.filter(ehConferir) : vendas.filter(v => v.status === filtro);
+    const arr = base
       .filter(v => !q || v.clienteNomeSnapshot.toLowerCase().includes(q) || (v.numero || "").toLowerCase().includes(q));
     return arr.slice().sort((a, b) => (b.data || "").localeCompare(a.data || "") || (b.numero || "").localeCompare(a.numero || ""));
   }, [vendas, filtro, busca]);
@@ -92,6 +97,7 @@ export function VendasPage() {
     aberta: vendas.filter(v => v.status === "aberta").length,
     cobranca_enviada: vendas.filter(v => v.status === "cobranca_enviada").length,
     quitada: vendas.filter(v => v.status === "quitada").length,
+    conferir: vendas.filter(ehConferir).length,
     aberto: Math.round(vendas.filter(v => v.status !== "quitada").reduce((s, v) => s + (v.saldo ?? v.valorTotal), 0) * 100) / 100,
   }), [vendas]);
 
@@ -178,6 +184,7 @@ export function VendasPage() {
       <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
         <p className="text-xs text-gray-500 min-w-0">{activeRestaurant?.nome} · registro fora do sistema fiscal (entre empresas, permutas)</p>
         <div className="flex gap-2">
+          {pessoa?.isMaster && <Button size="sm" variant="ghost" className="flex-1 sm:flex-none inline-flex items-center gap-1" onClick={() => setImportando(true)}>Importar Bling 2026</Button>}
           {podeCobrar && <Button size="sm" variant="secondary" className="flex-1 sm:flex-none inline-flex items-center gap-1" onClick={() => setCobrando(true)}><Send size={14} /> Gerar cobrança</Button>}
           {podeLancar && <Button className="flex-1 sm:flex-none" onClick={() => setNovaVenda(true)}>+ Nova venda</Button>}
         </div>
@@ -207,6 +214,7 @@ export function VendasPage() {
               <Seg ativo={filtro === "aberta"} onClick={() => setFiltro("aberta")}>Abertas ({cont.aberta})</Seg>
               <Seg ativo={filtro === "cobranca_enviada"} onClick={() => setFiltro("cobranca_enviada")}>Cobrança ({cont.cobranca_enviada})</Seg>
               <Seg ativo={filtro === "quitada"} onClick={() => setFiltro("quitada")}>Quitadas ({cont.quitada})</Seg>
+              {cont.conferir > 0 && <Seg ativo={filtro === "conferir"} onClick={() => setFiltro("conferir")}>A conferir ({cont.conferir})</Seg>}
             </div>
             <div className="flex items-center gap-2 px-3 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 shadow-sm w-full sm:w-auto sm:min-w-[200px]">
               <span className="text-gray-400"><Search size={14} /></span>
@@ -253,6 +261,9 @@ export function VendasPage() {
           meId={pessoa?.id} meNome={pessoa?.nome}
           onClose={() => setCobrando(false)}
         />
+      )}
+      {importando && (
+        <ImportBlingModal meId={pessoa?.id} meNome={pessoa?.nome} onClose={() => setImportando(false)} />
       )}
       {pagarVenda && (
         <PagamentoModal

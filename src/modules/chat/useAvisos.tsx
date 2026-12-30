@@ -154,7 +154,7 @@ export function AvisosProvider({ children }: { children: ReactNode }) {
     if (!rids.length) { setCobrancasInt([]); return; }
     const unsub = onSnapshot(
       query(collection(db, "vendas"), where("clienteRestauranteVinculadoId", "in", rids)),
-      (snap) => setCobrancasInt(snap.docs.map((d) => ({ id: d.id, ...d.data() }) as { id: string; status?: string }).filter((v) => v.status === "cobranca_enviada")),
+      (snap) => setCobrancasInt(snap.docs.map((d) => ({ id: d.id, ...d.data() }) as { id: string; status?: string; importado?: boolean }).filter((v) => v.status === "cobranca_enviada" && !v.importado)),
       () => setCobrancasInt([]),
     );
     return () => unsub();

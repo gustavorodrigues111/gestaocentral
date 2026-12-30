@@ -6755,6 +6755,10 @@ export type VendaProduto = {
   precoPadrao?: number | null;
   unidade?: string | null;             // "un", "kg", "cx"...
   ativo: boolean;
+  // ── Importação (ex.: Bling) ──
+  skuOrigem?: string | null;           // SKU original na origem (ex.: Bling)
+  importado?: boolean;
+  origem?: string;                     // "bling"
 };
 
 export type VendaClienteTipo = "interna" | "externa";
@@ -6766,7 +6770,11 @@ export type VendaCliente = {
   restauranteVinculadoId?: string | null; // se interna → id do outro restaurante
   whatsapp?: string | null;
   contato?: string | null;
+  cnpj?: string | null;                // CNPJ do cliente (só dígitos)
   ativo: boolean;
+  // ── Importação (ex.: Bling) ──
+  importado?: boolean;
+  origem?: string;                     // "bling"
 };
 
 export type VendaFormaPagamento = {
@@ -6834,6 +6842,14 @@ export type Venda = {
   criadoPor?: string;
   criadoPorNome?: string;
   quitadoEm?: string | null;
+  // ── Importação (ex.: Bling 2026). Registros só-histórico: gatilhos,
+  //    cobrança e rotinas agendadas devem IGNORAR vendas com importado=true. ──
+  importado?: boolean;
+  origem?: string;                     // "bling"
+  numeroExternoOrigem?: string;        // nº original ("2141")
+  vencimento?: string | null;          // YYYY-MM-DD (conta a receber vencida na origem)
+  recebimentoOrigem?: string | null;   // "atrasado_no_bling" | "a_confirmar"
+  situacaoOrigem?: string | null;      // "atendido" | "em_aberto" | "aguardando_pagamento"
 };
 
 export type VendaCobranca = {

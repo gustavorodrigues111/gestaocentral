@@ -134,9 +134,16 @@ async function main() {
 
   console.log(APPLY ? "\n★ MODO APPLY — vai gravar no Firestore.\n" : "\n○ DRY-RUN — nada será gravado. Rode com APPLY=1 pra aplicar.\n");
 
-  const email = unquote(process.env.SEED_EMAIL) || await pergunta("E-mail do admin", "gustavo@quibebe.com.br");
-  const senha = unquote(process.env.SEED_PASSWORD) || await pergunta("Senha do admin (vai aparecer na tela)");
-  if (!email || !senha) throw new Error("E-mail/senha vazios.");
+  const email = unquote(process.env.SEED_EMAIL) || "gustavo@quibebe.com.br";
+  const senha = unquote(process.env.SEED_PASSWORD);
+  if (!senha) {
+    console.error("\n✗ Falta a senha. Esse script é não-interativo (pra funcionar pelo botão Run).");
+    console.error("  Abra scripts/.env.seed no seu editor e adicione a linha:");
+    console.error("      SEED_PASSWORD=suaSenhaAqui");
+    console.error("  (opcional) SEED_EMAIL=outro@email  — senão usa " + email);
+    console.error("  Salve e rode de novo. Depois de aplicar, apague a linha SEED_PASSWORD.\n");
+    process.exit(1);
+  }
 
   const app = initializeApp(cfg);
   const auth = getAuth(app);
