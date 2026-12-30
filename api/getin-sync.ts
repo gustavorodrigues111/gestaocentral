@@ -32,7 +32,9 @@ export const config = { maxDuration: 300 };
 // iam parar no restaurante errado. Use a config explícita (restaurants.getin)
 // pra ligar outras unidades.
 const BUILTIN: Array<{ match: RegExp; unitId?: string; credKey: string }> = [
-  { match: /^sororoca$/i, unitId: "VPBoya1m", credKey: "SOROROCA" },
+  // unitId derivado do token (claim `units`). O Sororoca mudou de VPBoya1m →
+  // GPogYMPE quando o GetIn trocou o sistema de auth; por isso não fixamos mais.
+  { match: /^sororoca$/i, credKey: "SOROROCA" },
   { match: /^lobozó$/i, credKey: "LOBOZO" },   // unitId derivado do token
 ];
 
@@ -69,10 +71,16 @@ function unitIdDoToken(token: string): string {
   } catch { return ""; }
 }
 
-// Lê o token de sessão da página (sessionStorage ou persist:root). null se não achou.
+// Lê o token de sessão da página. O GetIn trocou o sistema de auth (2026): o JWT
+// agora vem num cookie `access_token_ad` no domínio login.getin.app, setado logo
+// após o login (página /app-decision). Mantém os caminhos antigos como fallback.
 async function lerToken(page: import("puppeteer-core").Page): Promise<string | null> {
   try {
     const h = await page.waitForFunction(() => {
+      // 1) Novo auth: cookie access_token_ad.
+      const m = document.cookie.match(/(?:^|;\s*)access_token_ad=([^;]+)/);
+      if (m && m[1]) return decodeURIComponent(m[1]);
+      // 2) Antigo: sessionStorage / persist:root.
       const s = sessionStorage.getItem("access_token");
       if (s) return s;
       try { const r = JSON.parse(localStorage.getItem("persist:root") || "{}"); const a = JSON.parse(r.auth || "{}"); return a.token || null; } catch { return null; }
@@ -100,9 +108,15 @@ async function loginGetin(email: string, senha: string): Promise<string> {
       page.click('button[type="submit"]').catch(() => {}),
       page.waitForNavigation({ waitUntil: "networkidle2", timeout: 45000 }).catch(() => {}),
     ]);
-    // Vai direto pro operacional (o cookie de sessão autoriza) e lê o token.
-    await page.goto("https://operacional.getin.app/reservation?mode=1", { waitUntil: "networkidle2", timeout: 45000 });
+    // Novo auth: logo após o login o cookie `access_token_ad` já está setado no
+    // domínio login.getin.app (página /app-decision). Lê direto, sem precisar
+    // entrar no operacional.
     let token = await lerToken(page);
+    // Fallback antigo: abre o operacional e tenta ler de lá (sessionStorage).
+    if (!token) {
+      await page.goto("https://operacional.getin.app/reservation?mode=1", { waitUntil: "networkidle2", timeout: 45000 }).catch(() => {});
+      token = await lerToken(page);
+    }
     // Fallback: se caiu no seletor de plataforma, clica em "Painel Operação".
     if (!token) {
       await page.goto("https://login.getin.app", { waitUntil: "networkidle2", timeout: 30000 }).catch(() => {});
