@@ -271,6 +271,10 @@ service cloud.firestore {
       allow update, delete: if podeModulo("vendas","cobrar", resource.data.restaurantId);
     }
     match /vendasImportLog/{id}         { allow read, write: if isMaster(); }
+    // Sessão salva do GetIn (cookies da conta p/ o conector reusar, sem login
+    // headless). É credencial de acesso → só master. A Cloud Function lê via
+    // service account (ignora regras).
+    match /getinSessions/{id}           { allow read, write: if isMaster(); }
     // Config global do módulo Vendas (ex.: linha fixa de cobrança). Leitura geral
     // (o módulo precisa ler a linha); escrita só master.
     match /vendasConfig/{id}            { allow read: if authed(); allow write: if isMaster(); }

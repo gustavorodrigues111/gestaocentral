@@ -137,13 +137,54 @@ async function loginGetin(email: string, senha: string): Promise<string> {
   } finally { if (browser) await browser.close().catch(() => {}); }
 }
 
+type SessaoCookie = { name: string; value: string; domain?: string; path?: string; httpOnly?: boolean; secure?: boolean; sameSite?: "Strict" | "Lax" | "None" };
+
+// Login SEM senha: restaura os cookies de uma sessão já autenticada (capturada
+// uma vez, em getinSessions/{rid}). O GetIn passou a exigir reCAPTCHA no login
+// por senha, que bloqueia o headless; reusar a sessão evita isso. O cookie
+// httpOnly persistente (_LLSU_GI_1) renova o access_token_ad no load da página.
+async function loginGetinComSessao(cookies: SessaoCookie[]): Promise<string> {
+  let browser: Awaited<ReturnType<typeof puppeteer.launch>> | null = null;
+  try {
+    browser = await puppeteer.launch({
+      args: chromium.args, executablePath: await chromium.executablePath(),
+      headless: true, defaultViewport: { width: 900, height: 1200, deviceScaleFactor: 1 },
+    });
+    const page = await browser.newPage();
+    await page.setCookie(...cookies.map((c) => ({
+      name: c.name, value: c.value,
+      domain: c.domain || ".getin.app", path: c.path || "/",
+      httpOnly: !!c.httpOnly, secure: c.secure !== false, sameSite: c.sameSite || "Lax",
+    })));
+    // Carrega o app-decision → a sessão renova o access_token_ad.
+    await page.goto("https://login.getin.app/app-decision", { waitUntil: "networkidle2", timeout: 45000 }).catch(() => {});
+    let token = await lerToken(page);
+    if (!token) {
+      await page.goto("https://operacional.getin.app/reservation?mode=1", { waitUntil: "networkidle2", timeout: 45000 }).catch(() => {});
+      token = await lerToken(page);
+    }
+    if (!token) throw new Error("sessão salva não renovou o token (pode ter expirado — refazer a captura)");
+    return token;
+  } finally { if (browser) await browser.close().catch(() => {}); }
+}
+
 // Sincroniza um restaurante: login → busca reservas → upsert.
 async function sincronizarUm(a: { rid: string; nome: string; unitId?: string; credKey: string }): Promise<Record<string, unknown>> {
-  const email = process.env[`GETIN_${a.credKey}_EMAIL`];
-  const senha = process.env[`GETIN_${a.credKey}_PASSWORD`];
-  if (!email || !senha) return { rid: a.rid, nome: a.nome, erro: `faltam secrets GETIN_${a.credKey}_EMAIL / _PASSWORD` };
-
-  const token = await loginGetin(email, senha);
+  // 1) Sessão salva (preferida): cookies da conta, sem login headless/reCAPTCHA.
+  let token: string;
+  const sessao = await firestoreLer("getinSessions", a.rid).catch(() => null);
+  let cookies: SessaoCookie[] = [];
+  const cj = sessao && (sessao as { cookiesJson?: unknown }).cookiesJson;
+  if (typeof cj === "string") { try { cookies = JSON.parse(cj) as SessaoCookie[]; } catch { cookies = []; } }
+  if (Array.isArray(cookies) && cookies.length) {
+    token = await loginGetinComSessao(cookies);
+  } else {
+    // 2) Fallback antigo: login por senha (quebra se o GetIn exigir reCAPTCHA).
+    const email = process.env[`GETIN_${a.credKey}_EMAIL`];
+    const senha = process.env[`GETIN_${a.credKey}_PASSWORD`];
+    if (!email || !senha) return { rid: a.rid, nome: a.nome, erro: `sem sessão salva (getinSessions/${a.rid}) e faltam secrets GETIN_${a.credKey}_EMAIL / _PASSWORD` };
+    token = await loginGetin(email, senha);
+  }
   const unitId = a.unitId || unitIdDoToken(token);
   if (!unitId) return { rid: a.rid, nome: a.nome, erro: "não encontrei o unitId (nem na config nem no token do GetIn)" };
   const hoje = new Date();
