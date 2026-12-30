@@ -10,6 +10,7 @@
 import { useState } from "react";
 import { CalendarDays, Ban, MessageSquare, Sparkles } from "lucide-react";
 import { addDoc, collection, deleteDoc, doc } from "firebase/firestore";
+import { mensagemErro } from "../../core/firebase/erroCache";
 import { db } from "../../core/firebase/config";
 import { sanitizeForFirestore } from "../../core/firebase/sanitize";
 import { Button } from "../../core/ui/Button";
@@ -64,7 +65,7 @@ export function DiaAcoesModal({
       await addDoc(collection(db, "excecoesReserva"), sanitizeForFirestore(exc));
       onClose();
     } catch (e) {
-      setErro("Erro ao bloquear: " + (e instanceof Error ? e.message : "?"));
+      setErro(mensagemErro(e, "Erro ao bloquear: "));
     } finally {
       setSalvando(false);
     }
@@ -78,7 +79,7 @@ export function DiaAcoesModal({
       await deleteDoc(doc(db, "excecoesReserva", bloqueioDiaInteiro.id));
       onClose();
     } catch (e) {
-      setErro("Erro ao remover: " + (e instanceof Error ? e.message : "?"));
+      setErro(mensagemErro(e, "Erro ao remover: "));
     } finally {
       setSalvando(false);
     }

@@ -4,6 +4,7 @@ import { Header } from "./Header";
 import { Sidebar } from "./Sidebar";
 import { applyPendingChanges } from "../audit/pendingChangesJob";
 import { ImpersonationBanner } from "../auth/ImpersonationBanner";
+import { CacheIndexedDbBanner } from "../ui/CacheIndexedDbBanner";
 import { ToastListener } from "../../modules/tarefas/ToastListener";
 
 export function AppShell({ children }: { children?: ReactNode }) {
@@ -43,6 +44,7 @@ export function AppShell({ children }: { children?: ReactNode }) {
     // visualizando como outra pessoa. Sidebar abre ABAIXO dele.
     <div className="h-screen overflow-hidden flex flex-col bg-gray-50 dark:bg-gray-950">
       <ImpersonationBanner />
+      <CacheIndexedDbBanner />
       <div className="flex-1 flex min-h-0">
         <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
         <div className="flex-1 flex flex-col min-w-0 min-h-0">

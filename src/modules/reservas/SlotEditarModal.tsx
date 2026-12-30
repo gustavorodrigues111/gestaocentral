@@ -14,6 +14,7 @@
 import { useState } from "react";
 import { MessageSquare, Palette, Ban, Undo2, Pencil, Trash2, type LucideIcon } from "lucide-react";
 import { addDoc, collection, deleteDoc, doc, updateDoc } from "firebase/firestore";
+import { mensagemErro } from "../../core/firebase/erroCache";
 import { db } from "../../core/firebase/config";
 import { sanitizeForFirestore } from "../../core/firebase/sanitize";
 import { Button } from "../../core/ui/Button";
@@ -102,7 +103,7 @@ export function SlotEditarModal({
       await addDoc(collection(db, "excecoesReserva"), sanitizeForFirestore(exc));
       onClose();
     } catch (e) {
-      setErro("Erro ao bloquear: " + (e instanceof Error ? e.message : "?"));
+      setErro(mensagemErro(e, "Erro ao bloquear: "));
     } finally {
       setSalvando(false);
     }
@@ -145,7 +146,7 @@ export function SlotEditarModal({
       }
       onClose();
     } catch (e) {
-      setErro("Erro ao salvar: " + (e instanceof Error ? e.message : "?"));
+      setErro(mensagemErro(e, "Erro ao salvar: "));
     } finally {
       setSalvando(false);
     }
@@ -171,7 +172,7 @@ export function SlotEditarModal({
       await updateDoc(doc(db, "excecoesReserva", excecaoAtual.id), sanitizeForFirestore(patch));
       onClose();
     } catch (e) {
-      setErro("Erro ao salvar: " + (e instanceof Error ? e.message : "?"));
+      setErro(mensagemErro(e, "Erro ao salvar: "));
     } finally {
       setSalvando(false);
     }
@@ -186,7 +187,7 @@ export function SlotEditarModal({
       await deleteDoc(doc(db, "excecoesReserva", excecaoAtual.id));
       onClose();
     } catch (e) {
-      setErro("Erro ao remover: " + (e instanceof Error ? e.message : "?"));
+      setErro(mensagemErro(e, "Erro ao remover: "));
     } finally {
       setSalvando(false);
     }
