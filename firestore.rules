@@ -271,6 +271,9 @@ service cloud.firestore {
       allow update, delete: if podeModulo("vendas","cobrar", resource.data.restaurantId);
     }
     match /vendasImportLog/{id}         { allow read, write: if isMaster(); }
+    // Config global do módulo Vendas (ex.: linha fixa de cobrança). Leitura geral
+    // (o módulo precisa ler a linha); escrita só master.
+    match /vendasConfig/{id}            { allow read: if authed(); allow write: if isMaster(); }
     match /ftInsumos/{id}              { allow read, write: if authed(); }
     match /ftFichas/{id}               { allow read, write: if authed(); }
     match /ftCategorias/{id}           { allow read, write: if authed(); }

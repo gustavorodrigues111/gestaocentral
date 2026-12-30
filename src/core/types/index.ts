@@ -6771,10 +6771,19 @@ export type VendaCliente = {
   whatsapp?: string | null;
   contato?: string | null;
   cnpj?: string | null;                // CNPJ do cliente (só dígitos)
+  // Grupo de WhatsApp (externo) p/ onde a cobrança é enviada via Evolution.
+  whatsappGrupoWaId?: string | null;   // jid do grupo (ex.: "<id>@g.us")
+  whatsappGrupoNome?: string | null;   // nome do grupo (snapshot)
   ativo: boolean;
   // ── Importação (ex.: Bling) ──
   importado?: boolean;
   origem?: string;                     // "bling"
+};
+
+// Config GLOBAL do módulo Vendas (doc único vendasConfig/cobranca).
+export type VendaConfigCobranca = {
+  instancia?: string | null;           // linha fixa do Evolution (id de whatsappNumeros) que envia
+  instanciaNome?: string | null;
 };
 
 export type VendaFormaPagamento = {

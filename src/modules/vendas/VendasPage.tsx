@@ -6,8 +6,9 @@
 // empresa; formas de pagamento globais.
 import { useEffect, useMemo, useState } from "react";
 import {
-  addDoc, collection, deleteDoc, doc, onSnapshot, query, setDoc, updateDoc, where,
+  addDoc, collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, query, setDoc, updateDoc, where,
 } from "firebase/firestore";
+import { authHeader } from "../../core/firebase/idToken";
 import { ref as storageRef, uploadBytesResumable, getDownloadURL } from "firebase/storage";
 import { db, storage } from "../../core/firebase/config";
 import { sanitizeForFirestore } from "../../core/firebase/sanitize";
@@ -19,12 +20,37 @@ import { Input } from "../../core/ui/Input";
 import { DateField } from "../../core/ui/DateField";
 import { Select } from "../../core/ui/Select";
 import { Modal } from "../../core/ui/Modal";
-import { useAbrirWhatsapp } from "../../core/whatsapp/roteios";
 import { fmtBR } from "../../core/utils/date";
 import type {
   Venda, VendaCliente, VendaCobranca, VendaFormaPagamento, VendaItem, VendaPagamento,
   VendaProduto, VendaStatus,
 } from "../../core/types";
+
+// Helper: normaliza o id do grupo pro jid que o Evolution espera.
+function grupoJid(waId?: string | null): string {
+  const w = (waId || "").trim();
+  if (!w) return "";
+  if (w.includes("@g.us")) return w;
+  if (w.startsWith("g:")) return w.slice(2) + "@g.us";
+  return w.replace(/\D/g, "") + "@g.us";
+}
+// Envia a cobrança pro GRUPO de WhatsApp do cliente, pela linha fixa (Evolution).
+async function enviarCobrancaGrupo(empresaNome: string, cliente: VendaCliente, vendasCob: Venda[], autorNome?: string): Promise<{ ok: boolean; error?: string }> {
+  const jid = grupoJid(cliente.whatsappGrupoWaId);
+  if (!jid) return { ok: false, error: `${cliente.nome} não tem grupo de WhatsApp cadastrado (aba Clientes).` };
+  const cfg = await getDoc(doc(db, "vendasConfig", "cobranca")).catch(() => null);
+  const instancia = cfg && cfg.exists() ? String((cfg.data() as Record<string, unknown>).instancia || "") : "";
+  if (!instancia) return { ok: false, error: "Defina a linha de WhatsApp da cobrança na aba Clientes." };
+  try {
+    const r = await fetch("/api/evolution-enviar", {
+      method: "POST", headers: { "Content-Type": "application/json", ...(await authHeader()) },
+      body: JSON.stringify({ instancia, to: jid, texto: montarMensagemCobranca(empresaNome, cliente, vendasCob), autorNome }),
+    });
+    const j = await r.json().catch(() => ({})) as { error?: string };
+    if (!r.ok) return { ok: false, error: j?.error || "Falha ao enviar." };
+    return { ok: true };
+  } catch (e) { return { ok: false, error: e instanceof Error ? e.message : "Erro ao enviar." }; }
+}
 import { VENDA_STATUS_LABEL } from "../../core/types";
 import {
   fmtMoeda, hojeYmd, maskMoeda, montarMensagemCobranca, parseMoeda, proximoNumero,
@@ -49,7 +75,6 @@ export function VendasPage() {
   const { activeRestaurant, restaurants } = useRestaurant();
   const rid = activeRestaurant?.id;
   const { can } = useCanAcao(rid || "");
-  const abrirWhatsapp = useAbrirWhatsapp();
   const [tab, setTab] = useTabPersistida<Tab>("vendas", "vendas");
 
   const [vendas, setVendas] = useState<Venda[]>([]);
@@ -154,19 +179,22 @@ export function VendasPage() {
     await deleteDoc(doc(db, "vendas", v.id));
   }
 
-  // Cobrança rápida de UMA venda: abre o WhatsApp do cliente e marca como
-  // "cobrança enviada".
+  // Cobrança rápida de UMA venda: envia no grupo de WhatsApp do cliente (Evolution)
+  // e marca como "cobrança enviada".
   async function cobrarUma(v: Venda) {
     const cliente = clientes.find(c => c.id === v.clienteId) || null;
-    if (v.status === "aberta") await updateDoc(doc(db, "vendas", v.id), { status: "cobranca_enviada" });
     // Cliente INTERNO (empresa do sistema): a cobrança vira aviso na Central de
-    // Avisos da empresa vinculada — não abre WhatsApp.
+    // Avisos da empresa vinculada — não vai por WhatsApp.
     if (v.clienteTipo === "interna" && v.clienteRestauranteVinculadoId) {
+      if (v.status === "aberta") await updateDoc(doc(db, "vendas", v.id), { status: "cobranca_enviada" });
       alert(`✅ Cobrança enviada pra Central de Avisos de ${v.clienteNomeSnapshot}.`);
       return;
     }
-    const msg = montarMensagemCobranca(activeRestaurant?.nome || "", cliente, [v]);
-    void abrirWhatsapp(rid || "", "vendas", v.clienteWhatsappSnapshot || cliente?.whatsapp || "", v.clienteNomeSnapshot, msg);
+    if (!cliente) { alert("Cliente não encontrado."); return; }
+    const res = await enviarCobrancaGrupo(activeRestaurant?.nome || "", cliente, [v], pessoa?.nome);
+    if (!res.ok) { alert("Não enviei a cobrança: " + res.error); return; }
+    if (v.status === "aberta") await updateDoc(doc(db, "vendas", v.id), { status: "cobranca_enviada" });
+    alert(`✅ Cobrança enviada no grupo de ${v.clienteNomeSnapshot}.`);
   }
 
   if (!rid) return <div className="text-center py-12 text-gray-500">Selecione uma empresa.</div>;
@@ -648,7 +676,6 @@ function CobrancaModal({ rid, empresaNome, vendas, clientes, meId, meNome, onClo
   const [clienteId, setClienteId] = useState("");
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [enviando, setEnviando] = useState(false);
-  const abrirWhatsapp = useAbrirWhatsapp();
   const cliente = clientes.find(c => c.id === clienteId) || null;
   const abertasDoCliente = useMemo(
     () => vendas.filter(v => v.clienteId === clienteId && v.status !== "quitada").sort((a, b) => (a.data || "").localeCompare(b.data || "")),
@@ -662,9 +689,13 @@ function CobrancaModal({ rid, empresaNome, vendas, clientes, meId, meNome, onClo
     if (!cliente || selecionadas.length === 0) { alert("Escolha o cliente e ao menos uma venda."); return; }
     setEnviando(true);
     try {
+      const interno = cliente.tipo === "interna" && cliente.restauranteVinculadoId;
+      // Externo: envia no grupo ANTES de registrar — se o envio falhar, não marca.
+      if (!interno) {
+        const res = await enviarCobrancaGrupo(empresaNome, cliente, selecionadas, meNome);
+        if (!res.ok) { alert("Não enviei a cobrança: " + res.error); return; }
+      }
       const ano = new Date().getFullYear();
-      const numeros = vendas.map(v => v.numero); // cobranças usam prefixo próprio, mas ano igual
-      void numeros;
       const id = `cob_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
       const numero = proximoNumero("COB", ano, []);
       const cob: VendaCobranca = {
@@ -674,20 +705,12 @@ function CobrancaModal({ rid, empresaNome, vendas, clientes, meId, meNome, onClo
         criadoEm: new Date().toISOString(), criadoPor: meId, criadoPorNome: meNome,
       };
       await addDoc(collection(db, "vendasCobrancas"), sanitizeForFirestore(cob));
-      // Marca as vendas como cobrança enviada.
       for (const v of selecionadas) {
         if (v.status === "aberta") await updateDoc(doc(db, "vendas", v.id), { status: "cobranca_enviada", cobrancaId: id });
         else await updateDoc(doc(db, "vendas", v.id), { cobrancaId: id });
       }
-      // Cliente INTERNO: a cobrança vira aviso na Central de Avisos da empresa
-      // vinculada (deriva do status cobranca_enviada) — não abre WhatsApp.
-      if (cliente.tipo === "interna" && cliente.restauranteVinculadoId) {
-        alert(`✅ Cobrança enviada pra Central de Avisos de ${cliente.nome}.`);
-        onClose();
-        return;
-      }
-      // Externo: abre a conversa do comprador no WhatsApp interno com a mensagem.
-      void abrirWhatsapp(rid, "vendas", cliente.whatsapp || "", cliente.nome, msg);
+      // Interno: vira aviso na Central de Avisos da empresa (deriva do status).
+      alert(interno ? `✅ Cobrança enviada pra Central de Avisos de ${cliente.nome}.` : `✅ Cobrança enviada no grupo de ${cliente.nome}.`);
       onClose();
     } catch (e) {
       alert("Erro: " + (e instanceof Error ? e.message : String(e)));
@@ -722,13 +745,13 @@ function CobrancaModal({ rid, empresaNome, vendas, clientes, meId, meNome, onClo
           <div className="rounded-lg border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-800/40 p-2 text-xs whitespace-pre-wrap text-gray-700 dark:text-gray-200 max-h-40 overflow-y-auto">{msg}</div>
         )}
 
-        {!cliente?.whatsapp && clienteId && <div className="text-[11px] text-amber-600">Esse cliente não tem WhatsApp cadastrado — vai abrir o WhatsApp sem número (você escolhe o contato).</div>}
+        {clienteId && cliente?.tipo === "externa" && !cliente?.whatsappGrupoWaId && <div className="text-[11px] text-amber-600">Esse cliente não tem grupo de WhatsApp cadastrado — defina na aba Clientes pra enviar a cobrança.</div>}
 
         <div className="flex items-center justify-between pt-1">
           <span className="text-sm text-gray-500">Total: <strong className="text-gray-800 dark:text-gray-200">{fmtMoeda(totalSel)}</strong></span>
           <div className="flex gap-2">
             <Button variant="secondary" onClick={onClose}>Cancelar</Button>
-            <Button onClick={gerar} disabled={enviando || selecionadas.length === 0} className="inline-flex items-center gap-1"><Send size={14} /> Abrir WhatsApp</Button>
+            <Button onClick={gerar} disabled={enviando || selecionadas.length === 0} className="inline-flex items-center gap-1"><Send size={14} /> {enviando ? "Enviando…" : "Enviar no grupo"}</Button>
           </div>
         </div>
       </div>
@@ -779,21 +802,42 @@ function CadastroClientes({ rid, clientes, restaurants }: { rid: string; cliente
   const [whats, setWhats] = useState("");
   const [cnpj, setCnpj] = useState("");
   const [contato, setContato] = useState("");
-  function limpar() { setEditId(null); setNome(""); setTipo("externa"); setRestVinc(""); setWhats(""); setCnpj(""); setContato(""); }
+  const [grupoWaId, setGrupoWaId] = useState("");
+  const [grupos, setGrupos] = useState<{ id: string; waId: string; nome: string }[]>([]);
+  const [linhas, setLinhas] = useState<{ id: string; nome: string }[]>([]);
+  const [linhaCobranca, setLinhaCobranca] = useState("");
+  useEffect(() => {
+    const s = (v: unknown) => (typeof v === "string" ? v : "");
+    getDocs(query(collection(db, "whatsappContatos"), where("ehGrupo", "==", true)))
+      .then(q => setGrupos(q.docs.map(d => { const x = d.data() as Record<string, unknown>; return { id: d.id, waId: s(x.waId) || d.id, nome: s(x.nome) || s(x.pushName) || d.id }; }).sort((a, b) => a.nome.localeCompare(b.nome)))).catch(() => {});
+    getDocs(collection(db, "whatsappNumeros"))
+      .then(q => setLinhas(q.docs.map(d => { const x = d.data() as Record<string, unknown>; return { id: d.id, nome: s(x.nome) || s(x.label) || d.id }; }))).catch(() => {});
+    getDoc(doc(db, "vendasConfig", "cobranca")).then(d => { if (d.exists()) setLinhaCobranca(s((d.data() as Record<string, unknown>).instancia)); }).catch(() => {});
+  }, []);
+  async function salvarLinha(id: string) {
+    setLinhaCobranca(id);
+    try { await setDoc(doc(db, "vendasConfig", "cobranca"), sanitizeForFirestore({ instancia: id || null, instanciaNome: linhas.find(l => l.id === id)?.nome || null })); }
+    catch (e) { alert("Não consegui salvar a linha (precisa ser master): " + (e instanceof Error ? e.message : String(e))); }
+  }
+  function limpar() { setEditId(null); setNome(""); setTipo("externa"); setRestVinc(""); setWhats(""); setCnpj(""); setContato(""); setGrupoWaId(""); }
   function editar(c: VendaCliente) {
     setEditId(c.id); setNome(c.nome || ""); setTipo(c.tipo === "interna" ? "interna" : "externa");
     setRestVinc(c.restauranteVinculadoId || ""); setWhats(c.whatsapp || ""); setCnpj(c.cnpj || ""); setContato(c.contato || "");
+    setGrupoWaId(c.whatsappGrupoWaId || "");
   }
   async function salvar() {
     const rest = restaurants.find(r => r.id === restVinc);
     const nomeFinal = tipo === "interna" ? (rest?.nome || nome.trim()) : nome.trim();
     if (!nomeFinal) { alert("Informe o nome do cliente."); return; }
     if (tipo === "interna" && !restVinc) { alert("Escolha a empresa interna."); return; }
+    const grupoSel = grupos.find(g => g.waId === grupoWaId);
     const dados = {
       nome: nomeFinal, tipo,
       restauranteVinculadoId: tipo === "interna" ? restVinc : null,
       whatsapp: whats.trim() || null, contato: contato.trim() || null,
       cnpj: cnpj.replace(/\D/g, "") || null,
+      whatsappGrupoWaId: tipo === "externa" ? (grupoWaId || null) : null,
+      whatsappGrupoNome: tipo === "externa" ? (grupoSel?.nome || null) : null,
     };
     if (editId) {
       await updateDoc(doc(db, "vendasClientes", editId), sanitizeForFirestore(dados));
@@ -808,6 +852,13 @@ function CadastroClientes({ rid, clientes, restaurants }: { rid: string; cliente
   const maskCnpj = (v: string) => { const d = v.replace(/\D/g, "").slice(0, 14); return d.replace(/^(\d{2})(\d)/, "$1.$2").replace(/^(\d{2})\.(\d{3})(\d)/, "$1.$2.$3").replace(/\.(\d{3})(\d)/, ".$1/$2").replace(/(\d{4})(\d)/, "$1-$2"); };
   return (
     <div className="space-y-4">
+      <FormCard titulo="Linha de WhatsApp da cobrança" nota="Linha única (número do WhatsApp conectado) que envia as cobranças pros grupos dos clientes.">
+        <Select label="Linha de envio" value={linhaCobranca} onChange={e => salvarLinha(e.target.value)}>
+          <option value="">Selecione a linha…</option>
+          {linhas.map(l => <option key={l.id} value={l.id}>{l.nome}</option>)}
+        </Select>
+        {!linhaCobranca && <div className="mt-2 text-[11px] text-amber-600">Sem linha definida, a cobrança no grupo não será enviada.</div>}
+      </FormCard>
       <FormCard titulo={editId ? "Editar cliente" : "Novo cliente"}>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
           <Select label="Tipo" value={tipo} onChange={e => setTipo(e.target.value as "externa" | "interna")}>
@@ -826,8 +877,12 @@ function CadastroClientes({ rid, clientes, restaurants }: { rid: string; cliente
           {tipo === "interna"
             ? <div className="text-[11px] text-gray-500 dark:text-gray-400 self-end pb-2.5 inline-flex items-center gap-1 sm:col-span-2"><MessageSquare size={12} /> Cobrança vai pela Central de Avisos da empresa — sem WhatsApp.</div>
             : <>
-                <Input label="WhatsApp" value={whats} onChange={e => setWhats(e.target.value)} placeholder="(91) 90000-0000" />
+                <Input label="WhatsApp (opcional)" value={whats} onChange={e => setWhats(e.target.value)} placeholder="(91) 90000-0000" />
                 <Input label="Contato (opcional)" value={contato} onChange={e => setContato(e.target.value)} placeholder="nome do responsável" />
+                <Select label="Grupo de cobrança (WhatsApp)" value={grupoWaId} onChange={e => setGrupoWaId(e.target.value)}>
+                  <option value="">Sem grupo</option>
+                  {grupos.map(g => <option key={g.id} value={g.waId}>{g.nome}</option>)}
+                </Select>
               </>}
         </div>
         <div className="flex gap-2 mt-3">
@@ -838,8 +893,8 @@ function CadastroClientes({ rid, clientes, restaurants }: { rid: string; cliente
       <ListaCard vazio={ativos.length === 0} vazioTexto="Nenhum cliente cadastrado.">
         {ativos.map(c => (
           <ItemLinha key={c.id} emoji={c.tipo === "interna" ? <Building2 size={18} /> : <User size={18} />}
-            titulo={c.nome} badge={c.tipo === "interna" ? "interna" : undefined}
-            sub={[c.whatsapp, c.cnpj ? maskCnpj(c.cnpj) : null, c.contato].filter(Boolean).join(" · ") || undefined}
+            titulo={c.nome} badge={c.tipo === "interna" ? "interna" : (c.whatsappGrupoWaId ? "grupo" : undefined)}
+            sub={[c.whatsapp, c.cnpj ? maskCnpj(c.cnpj) : null, c.contato, c.whatsappGrupoNome ? `grupo: ${c.whatsappGrupoNome}` : null].filter(Boolean).join(" · ") || undefined}
             onEditar={() => editar(c)}
             onExcluir={() => { if (confirm(`Excluir o cliente "${c.nome}"?`)) updateDoc(doc(db, "vendasClientes", c.id), { ativo: false }); }} />
         ))}
