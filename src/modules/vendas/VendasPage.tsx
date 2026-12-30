@@ -33,7 +33,6 @@ import {
 import { PageContainer } from "../../core/ui/PageContainer";
 import { Send, Search, Repeat, Banknote, Hourglass, MessageSquare, Pencil, Trash2, Paperclip, Package, Building2, User, CreditCard } from "lucide-react";
 import { useTabPersistida } from "../../core/hooks/useTabPersistida";
-import { ImportBlingModal } from "./ImportBlingModal";
 
 const MAX_COMPROV_MB = 20;
 type Tab = "vendas" | "produtos" | "clientes" | "formas";
@@ -65,7 +64,6 @@ export function VendasPage() {
   const [pagarVenda, setPagarVenda] = useState<Venda | null>(null);
   const [filtro, setFiltro] = useState<VendaStatus | "todas" | "conferir">("todas");
   const [busca, setBusca] = useState("");
-  const [importando, setImportando] = useState(false);
 
   const empresaNome = (id?: string | null) => restaurants.find(r => r.id === id)?.nome || "—";
 
@@ -184,8 +182,7 @@ export function VendasPage() {
       <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
         <p className="text-xs text-gray-500 min-w-0">{activeRestaurant?.nome} · registro fora do sistema fiscal (entre empresas, permutas)</p>
         <div className="flex gap-2">
-          {pessoa?.isMaster && <Button size="sm" variant="ghost" className="flex-1 sm:flex-none inline-flex items-center gap-1" onClick={() => setImportando(true)}>Importar Bling 2026</Button>}
-          {podeCobrar && <Button size="sm" variant="secondary" className="flex-1 sm:flex-none inline-flex items-center gap-1" onClick={() => setCobrando(true)}><Send size={14} /> Gerar cobrança</Button>}
+          {podeCobrar &&<Button size="sm" variant="secondary" className="flex-1 sm:flex-none inline-flex items-center gap-1" onClick={() => setCobrando(true)}><Send size={14} /> Gerar cobrança</Button>}
           {podeLancar && <Button className="flex-1 sm:flex-none" onClick={() => setNovaVenda(true)}>+ Nova venda</Button>}
         </div>
       </header>
@@ -261,9 +258,6 @@ export function VendasPage() {
           meId={pessoa?.id} meNome={pessoa?.nome}
           onClose={() => setCobrando(false)}
         />
-      )}
-      {importando && (
-        <ImportBlingModal meId={pessoa?.id} meNome={pessoa?.nome} onClose={() => setImportando(false)} />
       )}
       {pagarVenda && (
         <PagamentoModal
