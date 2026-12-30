@@ -248,6 +248,7 @@ service cloud.firestore {
     match /vendasClientes/{id}         { allow read: if podeModulo("vendas","ver", resource.data.restaurantId); allow write: if isMaster(); }
     match /vendasFormasPagamento/{id}  { allow read: if podeModulo("vendas","ver", resource.data.restaurantId); allow write: if isMaster(); }
     match /vendasCobrancas/{id}        { allow read: if podeModulo("vendas","ver", resource.data.restaurantId); allow write: if isMaster(); }
+    match /vendasImportLog/{id}         { allow read, write: if isMaster(); }
     match /ftInsumos/{id}              { allow read, write: if authed(); }
     match /ftFichas/{id}               { allow read, write: if authed(); }
     match /ftCategorias/{id}           { allow read, write: if authed(); }

@@ -199,13 +199,15 @@ export function ImportBlingModal({ meId, meNome, onClose }: { meId?: string; meN
         setProgresso(`Gravando ${Math.min(i + chunk.length, todos.length)}/${todos.length}…`);
         await batch.commit();
       }
-      // Log da carga.
-      await writeBatch(db).set(doc(db, "vendasImportLog", "bling-2026"), sanitizeForFirestore({
-        origem: ORIGEM, importadoPor: meId || null, importadoPorNome: meNome || null,
-        importadoEm: new Date().toISOString(),
-        nClientes: plano.clientes.length, nProdutos: plano.produtos.length, nVendas: plano.vendas.length,
-        total: plano.conf.total,
-      })).commit();
+      // Log da carga (best-effort: nunca derruba a importação se a regra barrar).
+      try {
+        await writeBatch(db).set(doc(db, "vendasImportLog", "bling-2026"), sanitizeForFirestore({
+          origem: ORIGEM, importadoPor: meId || null, importadoPorNome: meNome || null,
+          importadoEm: new Date().toISOString(),
+          nClientes: plano.clientes.length, nProdutos: plano.produtos.length, nVendas: plano.vendas.length,
+          total: plano.conf.total,
+        })).commit();
+      } catch { /* log é opcional */ }
       setResultado(`✅ Importado: ${plano.clientes.length} clientes, ${plano.produtos.length} produtos e ${plano.vendas.length} vendas (${fmtMoeda(plano.conf.total)}).`);
     } catch (e) {
       setResultado("❌ Erro ao gravar: " + (e instanceof Error ? e.message : String(e)));
