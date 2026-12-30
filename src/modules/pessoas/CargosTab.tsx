@@ -28,6 +28,25 @@ type Props = { restaurantId: string };
 const ehConfianca = (c: Cargo) => !(c.batePonto ?? defaultBatePontoPorVinculo(c.tipoVinculo));
 const brl = (v?: number | null) =>
   v == null ? "—" : "R$ " + Number(v).toLocaleString("pt-BR", { maximumFractionDigits: 0 });
+const brl2 = (v?: number | null) =>
+  v == null ? "—" : "R$ " + Number(v).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+// Soma dos adicionais e total fixo (base + adicionais). Total = null só quando
+// não há base nem adicional nenhum (cargo sem remuneração cadastrada).
+const adicSoma = (a?: Cargo["adicionais"] | null) =>
+  a ? (a.produtividade || 0) + (a.quebraCaixa || 0) + (a.insalubridade || 0) : 0;
+const totalFixo = (c: Pick<Cargo, "salarioBase" | "adicionais">): number | null =>
+  (c.salarioBase == null && adicSoma(c.adicionais) === 0) ? null : (c.salarioBase || 0) + adicSoma(c.adicionais);
+// Parse de valor monetário → number | null (vazio = null). Os inputs são
+// type="number" (decimal com ponto); aceita vírgula por segurança.
+const parseMoney = (s: string): number | null => {
+  const t = s.trim();
+  if (!t) return null;
+  const n = parseFloat(t.replace(",", "."));
+  return isNaN(n) ? null : n;
+};
+// Chave canônica dos adicionais, pra comparar no diff sem depender de ordem.
+const adicKey = (a?: Cargo["adicionais"] | null) =>
+  a ? `${a.produtividade ?? ""}|${a.quebraCaixa ?? ""}|${a.insalubridade ?? ""}|${a.insalubridade != null ? (a.insalubridadeConformeLaudo ? 1 : 0) : ""}` : "";
 const iniciais = (n: string) =>
   n.split(" ").filter((w) => w.length > 2).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || n.slice(0, 2).toUpperCase();
 
@@ -155,7 +174,7 @@ export function CargosTab({ restaurantId }: Props) {
         case "pontos": return c.semGorjeta ? -1 : (c.pontos ?? 0);
         case "recebeProducao": return c.recebeProducao ? 1 : 0;
         case "confianca": return ehConfianca(c) ? 1 : 0;
-        case "salarioBase": return c.salarioBase ?? -1;
+        case "salarioBase": return totalFixo(c) ?? -1;
         case "nAtivos": return nAtivosDe(c);
         default: return 0;
       }
@@ -294,7 +313,7 @@ export function CargosTab({ restaurantId }: Props) {
                         {ehConfianca(c) ? <span className="inline-flex items-center gap-1 text-indigo-600 dark:text-indigo-400 font-medium"><Crown size={13} /> Sim</span> : <span className="text-gray-400">Não</span>}
                       </td>
                       <td className="px-3 py-2.5 border-b border-gray-100 dark:border-gray-800 text-right tabular-nums text-gray-700 dark:text-gray-200">
-                        {c.salarioBase != null ? brl(c.salarioBase) : <span className="text-gray-400">—</span>}
+                        {totalFixo(c) != null ? brl(totalFixo(c)) : <span className="text-gray-400">—</span>}
                       </td>
                       <td className="px-3 py-2.5 border-b border-gray-100 dark:border-gray-800 text-right">
                         {n === 0 ? <span className="text-gray-400">—</span> : (
@@ -462,10 +481,33 @@ function CargoDetailModal({ cargo, empregados, podeConfig, onEdit, onHistory, on
       <div className="space-y-4">
         <div className="grid grid-cols-2 gap-2.5">
           {attr("Pontos de gorjeta", cargo.semGorjeta ? <span className="text-gray-400">Sem gorjeta</span> : `${cargo.pontos} pts`)}
-          {attr("Salário base", cargo.salarioBase != null ? brl(cargo.salarioBase) : <span className="text-gray-400">Não cadastrado</span>)}
+          {attr("Total fixo", totalFixo(cargo) != null ? <span className="font-semibold">{brl2(totalFixo(cargo))}</span> : <span className="text-gray-400">Não cadastrado</span>)}
           {attr("Recebe produção", cargo.recebeProducao ? <span className="text-amber-600 dark:text-amber-400">● Sim, todo dia</span> : <span className="text-gray-400">Não</span>)}
           {attr("Cargo de confiança", ehConfianca(cargo) ? <span className="inline-flex items-center gap-1 text-indigo-600 dark:text-indigo-400"><Crown size={14} /> Sim (não bate ponto)</span> : <span className="text-gray-400">Não</span>)}
         </div>
+
+        {(cargo.salarioBase != null || adicSoma(cargo.adicionais) > 0) && (
+          <div>
+            <div className="text-[11px] uppercase tracking-wider font-bold text-gray-400 mb-1.5">Composição da remuneração</div>
+            <div className="text-sm bg-gray-50 dark:bg-gray-800/50 border border-gray-200 dark:border-gray-800 rounded-lg divide-y divide-gray-200 dark:divide-gray-800">
+              <div className="flex justify-between px-3 py-2"><span className="text-gray-600 dark:text-gray-300">Salário base</span><span className="tabular-nums text-gray-800 dark:text-gray-100">{brl2(cargo.salarioBase)}</span></div>
+              {cargo.adicionais?.produtividade != null && (
+                <div className="flex justify-between px-3 py-2"><span className="text-gray-600 dark:text-gray-300">Produtividade</span><span className="tabular-nums text-gray-800 dark:text-gray-100">{brl2(cargo.adicionais.produtividade)}</span></div>
+              )}
+              {cargo.adicionais?.quebraCaixa != null && (
+                <div className="flex justify-between px-3 py-2"><span className="text-gray-600 dark:text-gray-300">Quebra de caixa</span><span className="tabular-nums text-gray-800 dark:text-gray-100">{brl2(cargo.adicionais.quebraCaixa)}</span></div>
+              )}
+              {cargo.adicionais?.insalubridade != null && (
+                <div className="flex justify-between px-3 py-2">
+                  <span className="text-gray-600 dark:text-gray-300">Insalubridade {cargo.adicionais.insalubridadeConformeLaudo && <span className="text-[11px] text-amber-600 dark:text-amber-400">(conforme laudo)</span>}</span>
+                  <span className="tabular-nums text-gray-800 dark:text-gray-100">{brl2(cargo.adicionais.insalubridade)}</span>
+                </div>
+              )}
+              <div className="flex justify-between px-3 py-2 font-semibold"><span className="text-gray-700 dark:text-gray-200">Total fixo</span><span className="tabular-nums text-gray-900 dark:text-gray-50">{brl2(totalFixo(cargo))}</span></div>
+            </div>
+            <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-1">Referência de folha. A gorjeta é paga à parte. O holerite discrimina cada parcela.</p>
+          </div>
+        )}
 
         <div>
           <div className="text-[11px] uppercase tracking-wider font-bold text-gray-400 mb-1.5">Descrição do cargo</div>
@@ -539,6 +581,11 @@ function CargoModal({
   const [recebeProducao, setRecebeProducao] = useState(cargo?.recebeProducao ?? false);
   const [salarioBase, setSalarioBase] = useState(cargo?.salarioBase != null ? String(cargo.salarioBase) : "");
   const [descricao, setDescricao] = useState(cargo?.descricao || "");
+  // Adicionais explícitos (compõem o total fixo com o salário base).
+  const [produtividade, setProdutividade] = useState(cargo?.adicionais?.produtividade != null ? String(cargo.adicionais.produtividade) : "");
+  const [quebraCaixa, setQuebraCaixa] = useState(cargo?.adicionais?.quebraCaixa != null ? String(cargo.adicionais.quebraCaixa) : "");
+  const [insalubridade, setInsalubridade] = useState(cargo?.adicionais?.insalubridade != null ? String(cargo.adicionais.insalubridade) : "");
+  const [insalubridadeConformeLaudo, setInsalubridadeConformeLaudo] = useState(cargo?.adicionais?.insalubridadeConformeLaudo ?? true);
   // batePonto opcional — default = true pra registrado/estagiario, false pra
   // freela/terceirizado. Quando o user marca/desmarca, vira valor explícito.
   // null = "herda do TipoVinculo" (não persiste).
@@ -560,6 +607,22 @@ function CargoModal({
   const trocouTipoVinculo = !!cargo && tipoOriginal && tipoOriginal !== tipoVinculo && empregadosAtivos > 0;
   const tipoExigePessoa = TIPOS_VINCULO_COM_PESSOA.includes(tipoVinculo);
 
+  // Monta o bloco de adicionais a partir do form. undefined = nenhum adicional
+  // (não grava o campo). insalubridadeConformeLaudo só vai quando há insalubridade.
+  function buildAdicionais(): Cargo["adicionais"] | undefined {
+    const p = parseMoney(produtividade);
+    const q = parseMoney(quebraCaixa);
+    const i = parseMoney(insalubridade);
+    if (p == null && q == null && i == null) return undefined;
+    const a: NonNullable<Cargo["adicionais"]> = {};
+    if (p != null) a.produtividade = p;
+    if (q != null) a.quebraCaixa = q;
+    if (i != null) { a.insalubridade = i; a.insalubridadeConformeLaudo = insalubridadeConformeLaudo; }
+    return a;
+  }
+  const totalFixoForm = (parseMoney(salarioBase) || 0)
+    + (parseMoney(produtividade) || 0) + (parseMoney(quebraCaixa) || 0) + (parseMoney(insalubridade) || 0);
+
   // Detecta diff entre cargo original e form atual.
   // Retorna { criticas, naoCriticas } separadas. Críticas vão pelo VigenciaModal.
   function diffAtual() {
@@ -576,6 +639,9 @@ function CargoModal({
     const novoSalario = salarioBase.trim() ? (parseFloat(salarioBase.replace(",", ".")) || null) : null;
     if ((cargo.salarioBase ?? null) !== novoSalario) naoCriticas.salarioBase = novoSalario;
     if ((cargo.descricao ?? "") !== descricao.trim()) naoCriticas.descricao = descricao.trim();
+    // Adicionais — não afetam gorjeta, aplicam imediato. null limpa o campo.
+    const novoAdic = buildAdicionais();
+    if (adicKey(cargo.adicionais) !== adicKey(novoAdic)) naoCriticas.adicionais = novoAdic ?? null;
     // batePonto: muda imediatamente — afeta só filtragem do relatório de ponto
     const batePontoAtualCargo = cargo.batePonto ?? null;
     if (batePontoAtualCargo !== batePonto) {
@@ -653,6 +719,7 @@ function CargoModal({
           ...(batePonto !== null ? { batePonto } : {}),
           ...(salarioBase.trim() ? { salarioBase: parseFloat(salarioBase.replace(",", ".")) || null } : {}),
           ...(descricao.trim() ? { descricao: descricao.trim() } : {}),
+          ...(buildAdicionais() ? { adicionais: buildAdicionais() } : {}),
           ativo,
         };
         const ref = await addDoc(collection(db, "cargos"), {
@@ -833,8 +900,50 @@ function CargoModal({
               min="0" step="0.01"
               value={salarioBase}
               onChange={(e) => setSalarioBase(e.target.value)}
-              placeholder="ex: 1800"
+              placeholder="ex: 1904.76"
             />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <Input
+                label="Produtividade (R$)"
+                type="number" min="0" step="0.01"
+                value={produtividade}
+                onChange={(e) => setProdutividade(e.target.value)}
+                placeholder="ex: 95.24"
+              />
+              <Input
+                label="Quebra de caixa (R$)"
+                type="number" min="0" step="0.01"
+                value={quebraCaixa}
+                onChange={(e) => setQuebraCaixa(e.target.value)}
+                placeholder="ex: 102.08"
+              />
+            </div>
+            <div>
+              <Input
+                label="Insalubridade (R$)"
+                type="number" min="0" step="0.01"
+                value={insalubridade}
+                onChange={(e) => setInsalubridade(e.target.value)}
+                placeholder="ex: 697.20"
+              />
+              {insalubridade.trim() !== "" && (
+                <label className="flex items-center gap-2 text-xs text-gray-600 dark:text-gray-300 mt-1.5">
+                  <input
+                    type="checkbox"
+                    checked={insalubridadeConformeLaudo}
+                    onChange={(e) => setInsalubridadeConformeLaudo(e.target.checked)}
+                  />
+                  Condicionada ao laudo técnico (recomendado)
+                </label>
+              )}
+            </div>
+            <div className="flex items-center justify-between rounded-lg bg-gray-50 dark:bg-gray-800/50 border border-gray-200 dark:border-gray-800 px-3 py-2 text-sm">
+              <span className="font-semibold text-gray-700 dark:text-gray-200">Total fixo</span>
+              <span className="font-bold tabular-nums text-gray-900 dark:text-gray-50">{brl2(totalFixoForm || null)}</span>
+            </div>
+            <p className="text-[11px] text-gray-500 dark:text-gray-400 -mt-1">
+              Base + adicionais. Referência de folha (holerite discrimina cada parcela). Não afeta gorjeta nem entra no contrato.
+            </p>
             <div>
               <label className="text-xs font-semibold text-gray-600 dark:text-gray-400">Descrição do cargo (job description)</label>
               <textarea

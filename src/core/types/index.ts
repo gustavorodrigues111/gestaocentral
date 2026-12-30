@@ -460,9 +460,23 @@ export type Cargo = {
 
   // Remuneração de referência do cargo (por empresa — cada Cargo já é de um
   // restaurantId). Base pra pré-preencher vagas/admissões. Não afeta gorjeta.
-  salarioBase?: number | null;   // R$/mês
+  salarioBase?: number | null;   // R$/mês (salário base "puro", sem adicionais)
   // Job description — o que o cargo faz, responsabilidades, requisitos.
   descricao?: string;
+
+  // ─── Adicionais de remuneração (explícitos, por parcela) ───────────────────
+  // salarioBase acima = salário base "puro". Estes adicionais compõem o total
+  // fixo (base + produtividade + quebra de caixa + insalubridade). São de
+  // referência/folha — NÃO afetam gorjeta e NÃO entram no contrato por padrão.
+  // Previstos em CCT; o holerite discrimina cada parcela (CLT 464, §único).
+  // Total fixo = salarioBase + produtividade + quebraCaixa + insalubridade
+  // (calculado na UI, não gravado, pra não desincronizar).
+  adicionais?: {
+    produtividade?: number | null;        // R$/mês (ex.: 5% da base, explícito)
+    quebraCaixa?: number | null;          // R$/mês (quem opera o caixa)
+    insalubridade?: number | null;        // R$/mês (valor fixo)
+    insalubridadeConformeLaudo?: boolean; // true → condicionada ao laudo técnico
+  };
 
   ativo: boolean;
   ordem: number;
