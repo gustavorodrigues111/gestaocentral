@@ -772,30 +772,44 @@ function CadastroProdutos({ rid, produtos }: { rid: string; produtos: VendaProdu
 }
 
 function CadastroClientes({ rid, clientes, restaurants }: { rid: string; clientes: VendaCliente[]; restaurants: { id: string; nome: string }[] }) {
+  const [editId, setEditId] = useState<string | null>(null);
   const [nome, setNome] = useState("");
   const [tipo, setTipo] = useState<"externa" | "interna">("externa");
   const [restVinc, setRestVinc] = useState("");
   const [whats, setWhats] = useState("");
-  async function add() {
-    if (!nome.trim() && tipo === "externa") return;
+  const [cnpj, setCnpj] = useState("");
+  const [contato, setContato] = useState("");
+  function limpar() { setEditId(null); setNome(""); setTipo("externa"); setRestVinc(""); setWhats(""); setCnpj(""); setContato(""); }
+  function editar(c: VendaCliente) {
+    setEditId(c.id); setNome(c.nome || ""); setTipo(c.tipo === "interna" ? "interna" : "externa");
+    setRestVinc(c.restauranteVinculadoId || ""); setWhats(c.whatsapp || ""); setCnpj(c.cnpj || ""); setContato(c.contato || "");
+  }
+  async function salvar() {
     const rest = restaurants.find(r => r.id === restVinc);
     const nomeFinal = tipo === "interna" ? (rest?.nome || nome.trim()) : nome.trim();
-    if (!nomeFinal) return;
+    if (!nomeFinal) { alert("Informe o nome do cliente."); return; }
     if (tipo === "interna" && !restVinc) { alert("Escolha a empresa interna."); return; }
-    const id = `cli_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-    await setDoc(doc(db, "vendasClientes", id), sanitizeForFirestore({
-      id, restaurantId: rid, nome: nomeFinal, tipo,
+    const dados = {
+      nome: nomeFinal, tipo,
       restauranteVinculadoId: tipo === "interna" ? restVinc : null,
-      whatsapp: whats.trim() || null, contato: null, ativo: true,
-    } as VendaCliente));
-    setNome(""); setWhats(""); setRestVinc("");
+      whatsapp: whats.trim() || null, contato: contato.trim() || null,
+      cnpj: cnpj.replace(/\D/g, "") || null,
+    };
+    if (editId) {
+      await updateDoc(doc(db, "vendasClientes", editId), sanitizeForFirestore(dados));
+    } else {
+      const id = `cli_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      await setDoc(doc(db, "vendasClientes", id), sanitizeForFirestore({ id, restaurantId: rid, ativo: true, ...dados } as VendaCliente));
+    }
+    limpar();
   }
   const ativos = clientes.filter(c => c.ativo !== false).sort((a, b) => a.nome.localeCompare(b.nome));
   const outrasEmpresas = restaurants.filter(r => r.id !== rid);
+  const maskCnpj = (v: string) => { const d = v.replace(/\D/g, "").slice(0, 14); return d.replace(/^(\d{2})(\d)/, "$1.$2").replace(/^(\d{2})\.(\d{3})(\d)/, "$1.$2.$3").replace(/\.(\d{3})(\d)/, ".$1/$2").replace(/(\d{4})(\d)/, "$1-$2"); };
   return (
     <div className="space-y-4">
-      <FormCard titulo="Novo cliente">
-        <div className="grid grid-cols-1 sm:grid-cols-[200px_1fr_180px_auto] gap-3 items-end">
+      <FormCard titulo={editId ? "Editar cliente" : "Novo cliente"}>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
           <Select label="Tipo" value={tipo} onChange={e => setTipo(e.target.value as "externa" | "interna")}>
             <option value="externa">Externa</option>
             <option value="interna">Interna (empresa do sistema)</option>
@@ -808,18 +822,26 @@ function CadastroClientes({ rid, clientes, restaurants }: { rid: string; cliente
           ) : (
             <Input label="Nome" value={nome} onChange={e => setNome(e.target.value)} placeholder="ex: Fulano / Empresa X" />
           )}
+          {tipo === "externa" && <Input label="CNPJ (opcional)" value={maskCnpj(cnpj)} onChange={e => setCnpj(e.target.value)} placeholder="00.000.000/0000-00" />}
           {tipo === "interna"
-            ? <div className="text-[11px] text-gray-500 dark:text-gray-400 self-end pb-2.5 inline-flex items-center gap-1"><MessageSquare size={12} /> Cobrança vai pela Central de Avisos da empresa — sem WhatsApp.</div>
-            : <Input label="WhatsApp" value={whats} onChange={e => setWhats(e.target.value)} placeholder="(91) 90000-0000" />}
-          <Button onClick={add}>+ Adicionar</Button>
+            ? <div className="text-[11px] text-gray-500 dark:text-gray-400 self-end pb-2.5 inline-flex items-center gap-1 sm:col-span-2"><MessageSquare size={12} /> Cobrança vai pela Central de Avisos da empresa — sem WhatsApp.</div>
+            : <>
+                <Input label="WhatsApp" value={whats} onChange={e => setWhats(e.target.value)} placeholder="(91) 90000-0000" />
+                <Input label="Contato (opcional)" value={contato} onChange={e => setContato(e.target.value)} placeholder="nome do responsável" />
+              </>}
+        </div>
+        <div className="flex gap-2 mt-3">
+          <Button onClick={salvar}>{editId ? "Salvar alterações" : "+ Adicionar"}</Button>
+          {editId && <Button variant="secondary" onClick={limpar}>Cancelar</Button>}
         </div>
       </FormCard>
       <ListaCard vazio={ativos.length === 0} vazioTexto="Nenhum cliente cadastrado.">
         {ativos.map(c => (
           <ItemLinha key={c.id} emoji={c.tipo === "interna" ? <Building2 size={18} /> : <User size={18} />}
             titulo={c.nome} badge={c.tipo === "interna" ? "interna" : undefined}
-            sub={c.whatsapp || undefined}
-            onExcluir={() => updateDoc(doc(db, "vendasClientes", c.id), { ativo: false })} />
+            sub={[c.whatsapp, c.cnpj ? maskCnpj(c.cnpj) : null, c.contato].filter(Boolean).join(" · ") || undefined}
+            onEditar={() => editar(c)}
+            onExcluir={() => { if (confirm(`Excluir o cliente "${c.nome}"?`)) updateDoc(doc(db, "vendasClientes", c.id), { ativo: false }); }} />
         ))}
       </ListaCard>
     </div>
@@ -873,8 +895,8 @@ function ListaCard({ vazio, vazioTexto, children }: { vazio: boolean; vazioTexto
   );
 }
 // Linha de item na lista de cadastros.
-function ItemLinha({ emoji, titulo, sub, badge, direita, onExcluir }: {
-  emoji: React.ReactNode; titulo: string; sub?: string; badge?: string; direita?: React.ReactNode; onExcluir: () => void;
+function ItemLinha({ emoji, titulo, sub, badge, direita, onEditar, onExcluir }: {
+  emoji: React.ReactNode; titulo: string; sub?: string; badge?: string; direita?: React.ReactNode; onEditar?: () => void; onExcluir: () => void;
 }) {
   return (
     <div className="flex items-center gap-3 px-4 py-3 hover:bg-gray-50 dark:hover:bg-gray-800/40 transition-colors group">
@@ -887,7 +909,8 @@ function ItemLinha({ emoji, titulo, sub, badge, direita, onExcluir }: {
         {sub && <div className="text-xs text-gray-500 truncate">{sub}</div>}
       </div>
       {direita}
-      <button type="button" onClick={onExcluir} className="text-gray-400 hover:text-red-600 text-xs opacity-0 group-hover:opacity-100 transition-opacity shrink-0">Excluir</button>
+      {onEditar && <button type="button" onClick={onEditar} className="text-gray-400 hover:text-indigo-600 text-xs sm:opacity-0 sm:group-hover:opacity-100 transition-opacity shrink-0">Editar</button>}
+      <button type="button" onClick={onExcluir} className="text-gray-400 hover:text-red-600 text-xs sm:opacity-0 sm:group-hover:opacity-100 transition-opacity shrink-0">Excluir</button>
     </div>
   );
 }
