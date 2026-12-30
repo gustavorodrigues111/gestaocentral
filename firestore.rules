@@ -240,14 +240,36 @@ service cloud.firestore {
     // Leitura aberta (o gate de confidencial precisa carregar p/ todo mundo);
     // escrita só pra quem configura o módulo nessa empresa (master incluso).
     match /arquivosPermissoes/{rid} { allow read: if authed(); allow write: if podeModulo('arquivos', 'configurar', rid); }
-    // FINANCEIRO (F2) — leitura só de quem tem permissão de VER Vendas na empresa
-    // do doc (hoje = só master; nenhum perfil não-master tem vendas.ver). Escrita
-    // só master (nenhum perfil concede lançar/quitar). Ver permUsuario/podeModulo.
-    match /vendas/{id}                 { allow read: if podeModulo("vendas","ver", resource.data.restaurantId); allow write: if isMaster(); }
-    match /vendasProdutos/{id}         { allow read: if podeModulo("vendas","ver", resource.data.restaurantId); allow write: if isMaster(); }
-    match /vendasClientes/{id}         { allow read: if podeModulo("vendas","ver", resource.data.restaurantId); allow write: if isMaster(); }
-    match /vendasFormasPagamento/{id}  { allow read: if podeModulo("vendas","ver", resource.data.restaurantId); allow write: if isMaster(); }
-    match /vendasCobrancas/{id}        { allow read: if podeModulo("vendas","ver", resource.data.restaurantId); allow write: if isMaster(); }
+    // FINANCEIRO — leitura de quem tem permissão de VER Vendas na empresa do doc.
+    // Escrita por permissão do módulo, SEMPRE escopada ao restaurantId: lançar cria,
+    // lançar/quitar/cobrar editam, lançar exclui. Master sempre pode. Ver permUsuario.
+    match /vendas/{id} {
+      allow read:   if podeModulo("vendas","ver", resource.data.restaurantId);
+      allow create: if podeModulo("vendas","lancar", request.resource.data.restaurantId);
+      allow update: if podeModulo("vendas","lancar", resource.data.restaurantId)
+                 || podeModulo("vendas","quitar", resource.data.restaurantId)
+                 || podeModulo("vendas","cobrar", resource.data.restaurantId);
+      allow delete: if podeModulo("vendas","lancar", resource.data.restaurantId);
+    }
+    // Cadastros por empresa — escrita de quem configura Vendas naquela empresa.
+    match /vendasProdutos/{id} {
+      allow read:   if podeModulo("vendas","ver", resource.data.restaurantId);
+      allow create: if podeModulo("vendas","config", request.resource.data.restaurantId);
+      allow update, delete: if podeModulo("vendas","config", resource.data.restaurantId);
+    }
+    match /vendasClientes/{id} {
+      allow read:   if podeModulo("vendas","ver", resource.data.restaurantId);
+      allow create: if podeModulo("vendas","config", request.resource.data.restaurantId);
+      allow update, delete: if podeModulo("vendas","config", resource.data.restaurantId);
+    }
+    // Formas de pagamento: lista GLOBAL (sem restaurantId). Qualquer um que veja
+    // Vendas pode ler (p/ registrar pagamento); escrita só master.
+    match /vendasFormasPagamento/{id}  { allow read: if authed(); allow write: if isMaster(); }
+    match /vendasCobrancas/{id} {
+      allow read:   if podeModulo("vendas","ver", resource.data.restaurantId);
+      allow create: if podeModulo("vendas","cobrar", request.resource.data.restaurantId);
+      allow update, delete: if podeModulo("vendas","cobrar", resource.data.restaurantId);
+    }
     match /vendasImportLog/{id}         { allow read, write: if isMaster(); }
     match /ftInsumos/{id}              { allow read, write: if authed(); }
     match /ftFichas/{id}               { allow read, write: if authed(); }
