@@ -151,7 +151,13 @@ async function loginGetinComSessao(cookies: SessaoCookie[]): Promise<string> {
       headless: true, defaultViewport: { width: 900, height: 1200, deviceScaleFactor: 1 },
     });
     const page = await browser.newPage();
-    await page.setCookie(...cookies.map((c) => ({
+    // NÃO restaura o access_token_ad salvo: ele é curto (~24min) e já veio
+    // expirado da captura. Se setá-lo, o lerToken lê esse cookie velho na hora e
+    // a API responde 401 forceLogout. Restaura só os cookies persistentes/de
+    // refresh (ex.: _LLSU_GI_1), que fazem a SPA cunhar um access_token_ad NOVO
+    // no load — aí o lerToken pega o fresco.
+    const cookiesPersist = cookies.filter((c) => c.name !== "access_token_ad" && c.name !== "g_state");
+    await page.setCookie(...cookiesPersist.map((c) => ({
       name: c.name, value: c.value,
       domain: c.domain || ".getin.app", path: c.path || "/",
       httpOnly: !!c.httpOnly, secure: c.secure !== false, sameSite: c.sameSite || "Lax",
