@@ -25,6 +25,15 @@ service cloud.firestore {
         && request.auth.token.email != null
         && exists(/databases/$(database)/documents/admins/$(request.auth.token.email));
     }
+    // Usuário de serviço do backend (Vercel). Faz login via Firebase Auth
+    // (email/senha) e as funções leem/escrevem o Firestore COM as rules — não é
+    // service account. É ele quem roda webhooks e conectores (ex.: GetIn). Dar
+    // master seria blast radius grande demais; isServico() libera só o que o
+    // backend precisa (menor privilégio).
+    function isServico() {
+      return authed()
+        && request.auth.token.email == "webhook@planejamento.app";
+    }
     // Lista de campos GENUINAMENTE sensíveis (escalada de privilégio).
     // Inativar/reativar, vincular novo restaurante, etc. são ops administrativas
     // NORMAIS que qualquer admin do app pode fazer — não exigem master.
@@ -272,9 +281,15 @@ service cloud.firestore {
     }
     match /vendasImportLog/{id}         { allow read, write: if isMaster(); }
     // Sessão salva do GetIn (cookies da conta p/ o conector reusar, sem login
-    // headless). É credencial de acesso → só master. A Cloud Function lê via
-    // service account (ignora regras).
-    match /getinSessions/{id}           { allow read, write: if isMaster(); }
+    // headless). É credencial de acesso → leitura só master OU usuário de
+    // serviço (o conector na Vercel roda COM as rules, logado como webhook@);
+    // escrita só master (o master grava a sessão capturada). NÃO abrir p/ authed:
+    // qualquer logado leria os cookies da conta GetIn.
+    match /getinSessions/{id}           { allow read: if isMaster() || isServico(); allow write: if isMaster(); }
+    // Status do último sync do GetIn por restaurante (sem credencial). O app lê
+    // p/ mostrar "última sincronização"; quem grava é o conector (usuário de
+    // serviço) ou master.
+    match /getinSyncStatus/{id}         { allow read: if authed(); allow write: if isMaster() || isServico(); }
     // Config global do módulo Vendas (ex.: linha fixa de cobrança). Leitura geral
     // (o módulo precisa ler a linha); escrita só master.
     match /vendasConfig/{id}            { allow read: if authed(); allow write: if isMaster(); }
