@@ -50,6 +50,16 @@ export function ReservasPublicaPage() {
     requireFeature: "hasReservas",
   });
 
+  // Modo externo (ex.: GetIn): a página pública interna de reservas NÃO deve
+  // aparecer pro cliente de jeito nenhum. Os botões do site já apontam pro
+  // link externo; isto cobre quem chega na rota crua /reservas/:rid direto.
+  const reservaExterna = siteConfig?.reservasModo === "externo"
+    ? (siteConfig?.reservasUrlExterna || "").trim()
+    : "";
+  useEffect(() => {
+    if (reservaExterna) window.location.replace(reservaExterna);
+  }, [reservaExterna]);
+
   // Salões + configuração de janelas
   const [saloes, setSaloes] = useState<Salao[]>([]);
   const [config, setConfig] = useState<ConfiguracaoReservas | null>(null);
@@ -574,6 +584,11 @@ export function ReservasPublicaPage() {
   }
 
   // ──────────────── Estados de carga/erro/sucesso ────────────────
+  // Reserva externa: não renderiza a página interna — só a tela de
+  // redirecionamento enquanto o navegador abre o link externo.
+  if (reservaExterna) {
+    return <SiteFormScreen siteConfig={siteConfig} icone="↗" titulo="Redirecionando…" mensagem="Abrindo o sistema de reservas…" />;
+  }
   const loading = loadingSite || loadingDados;
   if (loading) {
     return (
