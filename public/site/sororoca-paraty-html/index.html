@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt-BR" data-cidade="" data-solo="paraty">
+<html lang="pt-BR" data-cidade="paraty" data-solo="paraty">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -149,6 +149,7 @@
     background:transparent;border:1px solid rgba(247,242,232,.35);color:var(--cal);border-radius:999px;padding:9px 16px;cursor:pointer;}
   footer.fim .mini{margin-top:22px;font-size:11px;letter-spacing:.04em;opacity:.5;line-height:1.7;}
   /* modo solo (domínio de uma casa): sem seletor nem menção à outra cidade */
+  html[data-solo]:not([data-solo=""]) #splash{display:none !important;} /* sem flash do seletor antes do JS */
   html[data-solo]:not([data-solo=""]) .localChip .chev{display:none;}
   html[data-solo]:not([data-solo=""]) .localChip{cursor:default;pointer-events:none;}
   html[data-solo]:not([data-solo=""]) .troca,
