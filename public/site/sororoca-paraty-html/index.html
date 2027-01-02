@@ -120,6 +120,19 @@
   .reservaBox iframe{width:100%;height:660px;border:0;display:block;}
   .reservaFora{display:inline-block;margin-top:12px;font-size:13px;color:var(--baia);
     text-decoration:none;border-bottom:1px solid rgba(36,77,91,.22);padding-bottom:1px;}
+
+  /* LIGHTBOX DO CARDÁPIO */
+  .lightbox{position:fixed;inset:0;z-index:60;background:var(--azul);display:flex;flex-direction:column;}
+  .lightbox[hidden]{display:none;}
+  .lbBar{display:flex;align-items:center;gap:14px;color:var(--cal);
+    padding:12px 16px;padding-top:max(12px,env(safe-area-inset-top));}
+  .lbTit{font-family:var(--display);font-weight:400;font-size:21px;}
+  .lbAbrir{margin-left:auto;color:var(--cal);opacity:.82;text-decoration:none;font-size:12.5px;font-weight:600;}
+  .lbClose{background:rgba(247,242,232,.14);border:none;color:var(--cal);width:34px;height:34px;
+    border-radius:50%;font-size:14px;cursor:pointer;flex:none;}
+  .lbBody{flex:1;background:#fff;min-height:0;}
+  .lbFrame{width:100%;height:100%;border:0;display:block;}
+  button.card{width:100%;text-align:left;background:none;font:inherit;cursor:pointer;}
   a[data-site="contato"]{color:inherit;text-decoration:none;}
   .infoItem a[data-site="contato"]{border-bottom:1px solid rgba(36,77,91,.22);padding-bottom:1px;}
 
@@ -208,7 +221,7 @@
         <span data-site="cidade-uf"></span><span class="chev">▾</span>
       </button>
     </div>
-    <a class="cta" data-site="reserva-link" href="#" target="_blank" rel="noopener">Reservar</a>
+    <a class="cta" href="#reservar">Reservar</a>
   </header>
 
   <div class="hero">
@@ -218,8 +231,7 @@
       <h2 data-site="tagline"></h2>
       <p data-site="lede"></p>
       <div class="acoes">
-        <a class="btn btn-solido" data-site="reserva-link" href="#" target="_blank" rel="noopener">Reservar mesa</a>
-        <a class="btn btn-linha" href="#cardapio">Ver cardápio</a>
+        <button class="btn btn-solido" data-card-open type="button">Ver cardápio</button>
       </div>
     </div>
   </div>
@@ -237,11 +249,11 @@
       <div class="eyebrow">Cozinha</div>
       <h3 data-site="cozinha-titulo"></h3>
       <p data-site="cozinha-texto"></p>
-      <a class="card" data-site="cardapio-link" href="#" target="_blank" rel="noopener">
+      <button class="card" data-card-open type="button">
         <span class="ico" data-ico="cardapio" data-glyph="◍">◍</span>
         <span><span class="tt">Cardápio</span><span class="ds">Ver o menu da casa</span></span>
         <span class="seta">→</span>
-      </a>
+      </button>
     </section>
     <div class="divisor"></div>
 
@@ -295,6 +307,15 @@
       <div class="mini">Sororoca · São Paulo e Paraty.</div>
     </div>
   </footer>
+</div>
+
+<div id="cardLight" class="lightbox" hidden aria-hidden="true">
+  <div class="lbBar">
+    <span class="lbTit">Cardápio</span>
+    <a class="lbAbrir" data-site="cardapio-link" href="#" target="_blank" rel="noopener">Abrir PDF ↗</a>
+    <button class="lbClose" id="lbClose" type="button" aria-label="Fechar">✕</button>
+  </div>
+  <div class="lbBody"><iframe class="lbFrame" id="cardFrame" title="Cardápio" loading="lazy"></iframe></div>
 </div>
 
 <script>
@@ -403,8 +424,10 @@ function listaHorarios(horarios){
 }
 function setAll(attr,fn){document.querySelectorAll(`[data-site="${attr}"]`).forEach(fn);}
 
+let CIDADE_ATUAL="";
 function render(cidade){
   const d=DADOS[cidade]; if(!d) return;
+  CIDADE_ATUAL=cidade;
   document.documentElement.setAttribute("data-cidade",cidade);
   document.querySelector('meta[name=theme-color]').setAttribute("content", cidade==="paraty"?"#D8A83E":"#CBC3A6");
   setAll("mark",el=>el.src=d.mark);
@@ -427,6 +450,7 @@ function render(cidade){
   setAll("reserva-link",el=>{ if(d.reservaUrl){el.href=d.reservaUrl;el.style.opacity="";el.style.pointerEvents="";} else {el.href="#reservar";el.style.opacity=".45";} });
   setAll("reserva-embed",el=>{ const alvo=d.reservaUrl||""; if(alvo && el.getAttribute("src")!==alvo) el.setAttribute("src",alvo); });
   setAll("cardapio-link",el=>{ if(d.cardapioUrl){el.href=d.cardapioUrl;el.removeAttribute("aria-disabled");el.style.opacity="";} else {el.href="#cardapio";el.style.opacity=".5";} });
+  document.querySelectorAll("[data-card-open]").forEach(el=>{ const ok=!!d.cardapioUrl; el.disabled=!ok; el.style.display=ok?"":"none"; });
   setAll("maps-link",el=>el.href=d.mapsUrl||"#");
   setAll("instagram",el=>el.href=d.instagram||"#");
   const st=statusHoje(d.horarios,d.excecoes);
@@ -461,6 +485,24 @@ function mostrarSplash(){
 document.querySelectorAll("[data-ir]").forEach(b=>b.addEventListener("click",()=>irPara(b.dataset.ir)));
 document.getElementById("btnTroca").addEventListener("click",mostrarSplash);
 document.getElementById("chipCidade").addEventListener("click",mostrarSplash);
+
+// ── Lightbox do cardápio: preview do PDF dentro do site ──
+const cardLight=document.getElementById("cardLight");
+const cardFrame=document.getElementById("cardFrame");
+function abrirCardapio(){
+  const d=DADOS[CIDADE_ATUAL]||{}; const url=d.cardapioUrl;
+  if(!url){ return; }                          // sem cardápio: não abre
+  if(cardFrame.getAttribute("src")!==url) cardFrame.setAttribute("src",url);
+  cardLight.hidden=false; cardLight.setAttribute("aria-hidden","false");
+  document.body.style.overflow="hidden";
+}
+function fecharCardapio(){
+  cardLight.hidden=true; cardLight.setAttribute("aria-hidden","true");
+  document.body.style.overflow="";
+}
+document.querySelectorAll("[data-card-open]").forEach(b=>b.addEventListener("click",abrirCardapio));
+document.getElementById("lbClose").addEventListener("click",fecharCardapio);
+document.addEventListener("keydown",e=>{ if(e.key==="Escape"&&!cardLight.hidden) fecharCardapio(); });
 window.addEventListener("hashchange",()=>{
   if(SOLO){ if(DADOS[SOLO]) irPara(SOLO,false); return; }
   const h=(location.hash||"").replace("#/","").trim();
